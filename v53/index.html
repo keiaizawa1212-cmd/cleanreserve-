@@ -1942,7 +1942,13 @@ function connectFirebase(cfg){
       if(firebase.apps && firebase.apps.length) return firebase.app().delete();
     })
     .then(function(){
-      firebase.initializeApp(cfg);
+      /* 匿名ログイン：データベースのルールを「ログインした人だけ」にするため */
+      return loadScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js').then(function(){
+        firebase.initializeApp(cfg);
+        return firebase.auth().signInAnonymously();
+      });
+    })
+    .then(function(){
       fb.ref = firebase.database().ref('reservations');
       /* 行（予約対象）もクラウド共有：誰かが保存すると全端末に反映 */
       fbResRef = firebase.database().ref('meta/resources');
