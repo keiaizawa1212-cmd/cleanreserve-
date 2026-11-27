@@ -6,6 +6,7 @@
 <title>月別御勘定書 — 請求書発行フローアプリ</title>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
 :root{
   --ink:#14232E; --ink2:#4A5B66; --line:#DDE5EA;
@@ -543,8 +544,15 @@ function persist(){
   }else{renderAll()}
 }
 function fbInit(){
+  try{ firebase.initializeApp(CR_FB_PRESET); }catch(e){ console.error(e); return; }
+  /* 匿名ログインしてから接続（DBのルールが「ログインした人だけ」のため） */
+  firebase.auth().signInAnonymously().then(fbInitMain).catch(function(e){
+    console.error(e);
+    if(typeof toast==="function") toast("Firebaseに接続できませんでした");
+  });
+}
+function fbInitMain(){
   try{
-    firebase.initializeApp(CR_FB_PRESET);
     itemsRef=firebase.database().ref("seikyu/items");
     verRef=firebase.database().ref("seikyu/version");
     cfgRef=firebase.database().ref("seikyu/config/chatworkUrl");
