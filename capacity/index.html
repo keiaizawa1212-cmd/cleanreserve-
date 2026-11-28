@@ -257,7 +257,7 @@
     <div class="glass-card p-5">
       <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
         <h2 class="text-lg font-bold text-white"><i class="fas fa-user-clock text-indigo-400 mr-2"></i><span id="staffLoadTitle">担当者別 余裕度</span></h2>
-        <div class="text-xs text-slate-400"><span class="legend-face">😊</span> 余裕（2.5点未満）　<span class="legend-face">😐</span> 普通（2.5〜3点）　<span class="legend-face" style="color:#b42318;font-weight:800">×</span> 打ち止め（3点超）　※マスにマウスを乗せると会社名を表示<br>点数：低負荷 1〜3件=1点・4件=1.5点・5件=2点…（1件ごとに+0.5点）／中負荷 1〜3件=1.5点・4件目から1件ごとに+1.5点／高負荷 1〜3件=2点・4件目から1件ごとに+2.5点 を合計</div>
+        <div class="text-xs text-slate-400"><span class="legend-face">😄</span> ゆとり（〜1.5点）　<span class="legend-face">🙂</span> 余裕（2点）　<span class="legend-face">😐</span> 普通（2.5〜3点）　<span class="legend-face">😣</span> 注意（3.5〜4.5点）　<span class="legend-face" style="color:#b42318;font-weight:800">×</span> 打ち止め（5点以上）　※マスにマウスを乗せると会社名を表示<br>点数：低負荷 1〜3件=1点・4件=1.5点・5件=2点…（1件ごとに+0.5点）／中負荷 1〜3件=1.5点・4件目から1件ごとに+1.5点／高負荷 1〜3件=2点・4件目から1件ごとに+2.5点 を合計</div>
       </div>
       <div id="staffLoadGrid" class="overflow-x-auto"></div>
     </div>
@@ -850,7 +850,7 @@ const LOAD_NORMAL_MAX = 4;
 //   低負荷：1〜3件＝1点、4件＝1.5点、5件＝2点…と1件増えるごとに0.5点ずつ増える
 //   中負荷：1〜3件＝1.5点、4件目から1件ごとに+1.5点
 //   高負荷：1〜3件＝2点、4件目から1件ごとに+2.5点
-// 合計 2.5点未満＝余裕、2.5〜3点＝普通、3点超＝打ち止め（×）
+// 5段階：〜1.5点＝ゆとり、2点＝余裕、2.5〜3点＝普通、3.5〜4.5点＝注意、5点以上＝打ち止め（×）
 const LOAD_POINTS = { low:[1, 1.5], medium:[1.5, 2], high:[2, 2.5] };
 function loadScore(list) {
   const cnt = { high:0, medium:0, low:0 };
@@ -866,8 +866,10 @@ function loadScore(list) {
 }
 function loadFace(s) {
   if (!s) return { face:'', label:'', bg:'#fff', fg:'#a8adbd' };
-  if (s < 2.5) return { face:'😊', label:'余裕', bg:'#e7f6ee', fg:'#0a7a50' };
-  if (s <= 3) return { face:'😐', label:'普通', bg:'#fef3e2', fg:'#a15c07' };
+  if (s <= 1.5) return { face:'😄', label:'ゆとり', bg:'#dcf3e6', fg:'#08643f' };
+  if (s <= 2) return { face:'🙂', label:'余裕', bg:'#eef8e6', fg:'#3f7d20' };
+  if (s <= 3) return { face:'😐', label:'普通', bg:'#fef6e0', fg:'#a15c07' };
+  if (s <= 4.5) return { face:'😣', label:'注意', bg:'#ffe8d4', fg:'#c2410c' };
   return { face:'×', label:'打ち止め', bg:'#fdecea', fg:'#b42318' };
 }
 function renderStaffLoad() {
