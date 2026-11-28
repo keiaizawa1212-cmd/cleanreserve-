@@ -72,9 +72,15 @@ table.t tr.sel td{background:#e8eefc}
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import { getDatabase, ref, onValue, set, update, remove } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js';
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 const CR_CFG = { apiKey:"AIzaSyA1Hz7AmLAdqKO7uZdpB1JAVnenyaHHF3Y", authDomain:"cleanreserve-cd29a.firebaseapp.com", databaseURL:"https://cleanreserve-cd29a-default-rtdb.firebaseio.com", projectId:"cleanreserve-cd29a" };
 const ROOT = 'master';
+/* 反映先のアプリ。Re三郎・日誌郎は元締太郎を直接読む。割振郎（Firestore clients）と〆三郎（gekanjo_workspace/main の customers）には保存時に書き込む */
+const APPS = [['re', 'Re三郎'], ['shime', '〆三郎'], ['kap', '割振郎'], ['nippo', '日誌郎']];
+const CAP_CFG = { apiKey:"AIzaSyB729tKtfdqu8gXddqSSywoYLfg5T8o6JU", authDomain:"sinkokukyapakanri.firebaseapp.com", projectId:"sinkokukyapakanri", appId:"1:338723781519:web:e83b5e1e8eff7d7cab69fa" };
+const GK_KEY = 'AIzaSyDPrynTVKW3f1ZIiZnfnXIew5ix39PlEhE';
+const GK_DOC = 'https://firestore.googleapis.com/v1/projects/gekanjo-84221/databases/(default)/documents/gekanjo_workspace/main';
 const ADMIN_ID = 'r4';                       // 相澤さん（日誌郎の暗証番号で入る）
 const NOT_STAFF = ['会議室', 'プラウド貸出'];
 
@@ -126,9 +132,10 @@ const clientList = () => Object.entries(S.clients).map(([id, c]) => ({ id, ...c 
 
 /* ---------- Firebase ---------- */
 const app = initializeApp(CR_CFG, 'master');
-let db;
+const capApp = initializeApp(CAP_CFG, 'master-cap');
+let db, fsdb;
 async function boot() {
-  try { await signInAnonymously(getAuth(app)); } catch (e) { $('#app').innerHTML = '<p style="padding:40px;color:#b42318">接続できませんでした：' + esc(e.message) + '</p>'; return; }
+  try { await Promise.all([signInAnonymously(getAuth(app)), signInAnonymously(getAuth(capApp))]); fsdb = getFirestore(capApp); } catch (e) { $('#app').innerHTML = '<p style="padding:40px;color:#b42318">接続できませんでした：' + esc(e.message) + '</p>'; return; }
   db = getDatabase(app);
   onValue(ref(db, 'nippo/pins/' + ADMIN_ID), (s) => { S.pinHash = s.val(); const saved = LS.get('motojime.ok', null); S.ok = !!(saved && S.pinHash && saved === S.pinHash); S.ready.pin = true; dataRender(); });
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).map((r) => (r ? { id: String(r.id), name: String(r.name || ''), color: r.color || '' } : null)).filter(Boolean); S.ready.res = true; dataRender(); });
@@ -168,13 +175,13 @@ function clientsHTML() {
   const q = norm(S.q).toLowerCase();
   const list = all.filter((c) => (S.kind === 'all' || kindOf(c) === S.kind) && (!q || norm(c.name).toLowerCase().includes(q) || norm(c.kana).toLowerCase().includes(q)));
   const extra = fieldsOf('clients').slice(0, 2);
-  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td>' + (kindOf(c) === 'indiv' ? '個人' : '法人') + '</td><td class="num">' + (kindOf(c) === 'indiv' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + filingOf(c) + '月</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td>' +
+  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td>' + (kindOf(c) === 'indiv' ? '個人' : '法人') + '</td><td class="num">' + (kindOf(c) === 'indiv' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + filingOf(c) + '月</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
   return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
     '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人のみ']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
-    '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<div>' + clientFormHTML() + '</div></div>';
 }
 function clientFormHTML() {
@@ -193,6 +200,9 @@ function clientFormHTML() {
     '<label class="fld"><span>申告月</span><select class="input" id="c_filing">' + months(filingOf(c)) + '</select></label>' +
     '<label class="fld"><span>業種</span><input class="input" id="c_industry" value="' + esc(c.industry || '') + '"></label>' +
     '<label class="fld"><span>状態</span><select class="input" id="c_active"><option value="1"' + (c.active === false ? '' : ' selected') + '>契約中</option><option value="0"' + (c.active === false ? ' selected' : '') + '>休止・解約</option></select></label>' +
+    '<div class="sec full">反映先（チェックしたアプリにこのお客さんを出す）</div>' +
+    '<div class="full row" style="gap:6px 16px">' + APPS.map(([k, l]) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700"><input type="checkbox" id="c_app_' + k + '" style="width:18px;height:18px"' + (appsOf(c, isNew)[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>' +
+    '<p class="hint full" style="margin-top:-4px">外したとき：Re三郎・日誌郎は一覧に出なくなるだけ。割振郎は確認のうえ削除。〆三郎は請求データがある会社は外せません。</p>' +
     '<div class="sec full">報酬</div>' +
     '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
     '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
@@ -201,6 +211,7 @@ function clientFormHTML() {
     '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
     '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + '<button class="btn" data-act="cclose">閉じる</button><button class="btn primary" data-act="csave">保存</button></div></div>';
 }
+function appsOf(c, isNew) { const a = c.apps || {}; const d = (k) => (a[k] === undefined ? !!isNew || k === 're' || k === 'nippo' : !!a[k]); return { re: d('re'), shime: d('shime'), kap: d('kap'), nippo: d('nippo') }; }
 function fieldInput(id, f, v) {
   const cls = 'fld' + (f.wide || f.type === 'textarea' ? ' full' : '');
   if (f.type === 'textarea') return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><textarea class="input" id="' + id + '" rows="2">' + esc(v || '') + '</textarea></label>';
@@ -217,7 +228,55 @@ async function clientSave() {
     industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value),
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
-  try { await set(ref(db, ROOT + '/clients/' + id), rec); S.sel = id; toast('保存しました'); render(); } catch (e) { toast('保存できませんでした：' + e.message); }
+  const before = appsOf(prev, isNew && false), apps = {};
+  APPS.forEach(([k]) => { apps[k] = !!($('#c_app_' + k) || {}).checked; });
+  if (isNew) APPS.forEach(([k]) => { before[k] = false; });
+  rec.apps = apps;
+  const msgs = [];
+  try {
+    /* 割振郎 */
+    if (apps.kap) await kapUpsert(id, rec);
+    else if (before.kap) { if (confirm('割振郎から「' + name + '」を削除します（割振郎の担当者・作業量の情報も消えます）。よろしいですか？')) { await deleteDoc(doc(fsdb, 'clients', id)); msgs.push('割振郎から削除'); } else { rec.apps.kap = true; } }
+    /* 〆三郎 */
+    if (apps.shime || before.shime) { const r = await shimeSync(id, rec, apps.shime, before.shime); if (r) msgs.push(r); }
+    await set(ref(db, ROOT + '/clients/' + id), rec); S.sel = id; toast('保存しました' + (msgs.length ? '（' + msgs.join('・') + '）' : '')); render();
+  } catch (e) { toast('保存できませんでした：' + e.message); }
+}
+/* 割振郎（Firestore clients/{id}）に登録・更新。担当者・作業量などは割振郎側の値を残す */
+async function kapUpsert(id, rec) {
+  const r = doc(fsdb, 'clients', id), snap = await getDoc(r);
+  const base = { name: rec.name, fiscalMonth: rec.fiscalMonth, filingMonth: rec.filingMonth };
+  if (snap.exists()) await setDoc(r, base, { merge: true });
+  else await setDoc(r, Object.assign({ staff: '', volume: 'medium', industry: rec.industry || '', memo: '', changeFlag: false, changeNote: '', createdAt: serverTimestamp() }, base));
+}
+/* 〆三郎（gekanjo_workspace/main の data.customers）に登録・更新・削除。開いている〆三郎にもすぐ反映される */
+const fsv = (v) => (typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : v == null ? { nullValue: null } : { stringValue: String(v) });
+const fsObj = (f) => { const o = {}; for (const k in f) { const v = f[k]; o[k] = 'mapValue' in v ? fsObj(v.mapValue.fields || {}) : 'arrayValue' in v ? (v.arrayValue.values || []).map((x) => ('mapValue' in x ? fsObj(x.mapValue.fields || {}) : Object.values(x)[0])) : 'integerValue' in v ? Number(v.integerValue) : Object.values(v)[0]; } return o; };
+async function shimeSync(id, rec, on, was) {
+  const a = await (await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + GK_KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+  const H = { Authorization: 'Bearer ' + a.idToken, 'Content-Type': 'application/json' };
+  const j = await (await fetch(GK_DOC, { headers: H })).json();
+  const data = fsObj(((j.fields || {}).data || {}).mapValue ? j.fields.data.mapValue.fields : {});
+  const cs = data.customers || [], bills = data.bills || [];
+  let cid = rec.shimeId, i = cid ? cs.findIndex((c) => c.id === cid) : -1;
+  if (i < 0) { i = cs.findIndex((c) => norm(c.name) === norm(rec.name)); if (i >= 0) cid = cs[i].id; }
+  const indiv = rec.fiscalMonth === 'individual';
+  const month = String(indiv ? 3 : rec.fiscalMonth);
+  let msg = '';
+  if (on) {
+    if (i >= 0) { const o = cs[i], n = Object.assign({}, o, { name: rec.name, kana: rec.kana || o.kana || '', month, tax: indiv }); rec.shimeId = cid; if (o.name === n.name && o.kana === n.kana && String(o.month) === month && !!o.tax === indiv) return ''; cs[i] = n; }
+    else { cid = 'mj' + id; const d = new Date(); cs.push({ id: cid, name: rec.name, kana: rec.kana || '', reg: d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate(), month, tax: indiv, added: true }); msg = '〆三郎に追加'; }
+    rec.shimeId = cid;
+  } else if (was && i >= 0) {
+    if (bills.some((b) => b.customerId === cid)) { rec.apps.shime = true; toast('〆三郎に請求データがあるので外せません'); return ''; }
+    if (!confirm('〆三郎から「' + rec.name + '」を削除します。よろしいですか？')) { rec.apps.shime = true; return ''; }
+    cs.splice(i, 1); delete rec.shimeId; msg = '〆三郎から削除';
+  } else return '';
+  const enc = (c) => ({ mapValue: { fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, fsv(v)])) } });
+  const body = { fields: { data: { mapValue: { fields: { customers: { arrayValue: { values: cs.map(enc) } }, settings: { mapValue: { fields: { updatedAt: fsv(new Date().toISOString()) } } } } } } } };
+  const r = await fetch(GK_DOC + '?updateMask.fieldPaths=data.customers&updateMask.fieldPaths=data.settings.updatedAt', { method: 'PATCH', headers: H, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('〆三郎に書き込めませんでした（' + r.status + '）');
+  return msg;
 }
 
 /* ----- 担当者 ----- */
