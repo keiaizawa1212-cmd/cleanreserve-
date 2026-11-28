@@ -119,9 +119,10 @@
     .form-input{ background:#fff !important; color:var(--ink) !important; border:1px solid var(--line) !important; border-radius:6px !important; }
     .form-input:focus{ border-color:var(--blue) !important; box-shadow:0 0 0 3px rgba(26,70,216,.15) !important; }
     .form-input option{ background:#fff !important; color:var(--ink) !important; }
-    .badge-high{ background:#fdecea !important; color:#b42318 !important; border-color:#f5b5ae !important; }
-    .badge-medium{ background:#fef3e2 !important; color:#a15c07 !important; border-color:#f6d39b !important; }
-    .badge-low{ background:#e8effd !important; color:#1a46d8 !important; border-color:#b7c8f5 !important; }
+    /* 色は担当者別にしたので、負荷のラベルは控えめな色に */
+    .badge-high{ background:#fff !important; color:#b42318 !important; border-color:#e3a39c !important; }
+    .badge-medium{ background:#fff !important; color:#5c6270 !important; border-color:#c9ccd8 !important; }
+    .badge-low{ background:#fff !important; color:#8a8f9c !important; border-color:#e3e5ee !important; }
     .client-row{ background:#fff !important; border:1px solid var(--line2) !important; border-radius:6px !important; }
     .client-row:hover{ background:var(--stripe) !important; border-color:var(--line) !important; }
     .tab-btn{ color:#4a4f5e !important; background:linear-gradient(#f2f3f7,#dfe1ea) !important; border:1px solid var(--line) !important; border-radius:6px !important; font-size:14px !important; }
@@ -453,9 +454,7 @@ function setKind(k) {
 
 function rebuildStaffColorMap() {
   const staffList = [...new Set(clients.map(c => c.staff).filter(Boolean))];
-  staffList.forEach((s, i) => {
-    if (!staffColorMap[s]) staffColorMap[s] = STAFF_COLORS[i % STAFF_COLORS.length];
-  });
+  staffList.forEach(s => { const t = staffTint(s); staffColorMap[s] = { bg: t.bg, border: t.border }; });
 }
 
 function getFiltered() {
@@ -475,18 +474,22 @@ function buildChartData() {
   const filtered = getFiltered();
   const monthData = {};
   for (let m = 1; m <= 12; m++) monthData[m] = { high:[], medium:[], low:[] };
-  filtered.forEach(c => {
-    const fm = monthOf(c);
-    monthData[fm][c.volume || 'medium'].push(c.name);
+  filtered.forEach(c => { monthData[monthOf(c)][c.volume || 'medium'].push(c.name); });
+  // 色分けは担当者別（利三郎の担当者の色）
+  const staffs = STAFF_NAMES.filter(s => filtered.some(c => c.staff === s));
+  filtered.forEach(c => { if (c.staff && staffs.indexOf(c.staff) < 0) staffs.push(c.staff); });
+  if (filtered.some(c => !c.staff)) staffs.push('');
+  const datasets = staffs.map(s => {
+    const mine = filtered.filter(c => (c.staff || '') === s);
+    const col = staffTint(s);
+    return {
+      label: s || '未設定',
+      data: MONTH_NAMES.map((_, i) => mine.filter(c => monthOf(c) === i+1).length),
+      clientNames: MONTH_NAMES.map((_, i) => mine.filter(c => monthOf(c) === i+1).map(c => c.name)),
+      backgroundColor: col.bar, borderColor: col.border,
+      borderWidth: 1, borderRadius: 4, borderSkipped: false,
+    };
   });
-  const datasets = ['high','medium','low'].map(v => ({
-    label: VOLUME_CONFIG[v].label,
-    data: MONTH_NAMES.map((_, i) => monthData[i+1][v].length),
-    clientNames: MONTH_NAMES.map((_, i) => monthData[i+1][v]),
-    backgroundColor: VOLUME_CONFIG[v].colors.bg,
-    borderColor: VOLUME_CONFIG[v].colors.border,
-    borderWidth: 2, borderRadius: 6, borderSkipped: false,
-  }));
   return { labels: MONTH_NAMES, datasets, monthData };
 }
 
@@ -561,7 +564,7 @@ function renderMonthCards() {
     const names = list.map(c => {
       const vol = VOLUME_CONFIG[c.volume||'medium'];
       return `<div class="text-xs text-slate-300 py-0.5 flex items-center gap-1">
-        <span class="legend-dot" style="background:${vol.colors.bg};"></span>${c.name}
+        <span class="legend-dot" style="background:${staffTint(c.staff).border};"></span>${c.name}
       </div>`;
     }).join('');
     return `<div class="glass-card p-3 cursor-pointer hover:border-indigo-500 transition-all" style="border:1px solid #c9ccd8" onclick="switchTab('month')">
@@ -628,11 +631,8 @@ function setStaffFilter(staff) { filterStaff = staff; renderAll(); }
 function renderLegend() {
   const el = document.getElementById('legendContainer');
   if (!el) return;
-  el.innerHTML = [
-    { color:'#ef4444', label:'高負荷（Heavy）', desc:'工数大・複雑案件' },
-    { color:'#f59e0b', label:'中負荷（Standard）', desc:'標準案件' },
-    { color:'#3b82f6', label:'低負荷（Light）', desc:'記帳代行のみ等' },
-  ].map(item => `<div class="flex items-center gap-2">
+  el.innerHTML = STAFF_NAMES.map(s => ({ color: staffTint(s).border, label: s, desc: '' }))
+    .concat([{ color: staffTint('').border, label: '未設定', desc: '' }]).map(item => `<div class="flex items-center gap-2">
     <span class="legend-dot" style="background:${item.color};"></span>
     <span class="text-sm font-semibold text-white">${item.label}</span>
     <span class="text-xs text-slate-400">${item.desc}</span>
@@ -656,7 +656,7 @@ function renderClientList(searchQuery='') {
     const fm = filingOf(c);
     const flagHtml = c.changeFlag ? `<div class="flex items-center gap-1 text-xs mt-1"><span class="pulse-dot"></span><span class="text-amber-300">${c.changeNote||'決算月変更検討中'}</span></div>` : '';
     const memoHtml = c.memo ? `<span class="text-xs text-slate-400 ml-2"><i class="fas fa-sticky-note mr-1"></i>${c.memo}</span>` : '';
-    return `<div class="client-row p-3 flex flex-wrap items-center gap-2">
+    return `<div class="client-row p-3 flex flex-wrap items-center gap-2" style="border-left:5px solid ${staffTint(c.staff).border} !important;">
       <div class="flex-1 min-w-[160px]">
         <div class="font-semibold text-white text-sm">${c.name}</div>
         <div class="flex flex-wrap items-center gap-2 mt-0.5">
@@ -700,7 +700,7 @@ function renderMonthDetail() {
     list.forEach(c=>byVol[c.volume||'medium']++);
     const items = list.map(c => {
       const vol = VOLUME_CONFIG[c.volume||'medium'];
-      return `<div class="p-2 rounded-lg" style="background:${vol.colors.light};border:1px solid ${vol.colors.border}33;">
+      return `<div class="p-2 rounded-lg" style="background:${staffTint(c.staff).light};border:1px solid ${staffTint(c.staff).border}40;border-left:5px solid ${staffTint(c.staff).border};">
         <div class="flex items-start justify-between gap-2">
           <div>
             <div class="text-sm font-bold text-white">${c.name}</div>
@@ -838,6 +838,12 @@ function escapeAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&q
 // ============================================================
 const STAFF_NAMES = ['北村　恵美','相澤　系','橋口　周公','岡村　宏之','岡本　朗','田中　慎太朗','水谷　あき子','木村　由子','岡村　由樹子'];
 // 1か月あたりの件数の目安：〜2件＝余裕、3〜4件＝普通、5件以上＝激務
+// 担当者の色（利三郎の色。木村さん・岡村由樹子さんは利三郎で他の人と同じ色のため別の色）
+const STAFF_COLOR_HEX = { '北村　恵美':'#c2410c', '相澤　系':'#7c3aed', '橋口　周公':'#b91c5c', '岡村　宏之':'#0e7490', '岡本　朗':'#b45309', '田中　慎太朗':'#1a46d8', '水谷　あき子':'#0a8f72', '木村　由子':'#4d7c0f', '岡村　由樹子':'#475569' };
+function staffTint(name) {
+  const hex = STAFF_COLOR_HEX[name] || (name ? '#64748b' : '#9ca3af');
+  return { border: hex, bar: hex + 'd9', light: hex + '14', bg: hex };
+}
 const LOAD_RELAXED_MAX = 2;
 const LOAD_NORMAL_MAX = 4;
 function loadFace(n) {
