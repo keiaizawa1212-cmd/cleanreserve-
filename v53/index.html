@@ -2889,7 +2889,7 @@ function bindStaticEvents(){
       M.on = true;
     } catch (err) {}
   }
-  function all() { return Object.keys(M.clients || {}).map(function (id) { var c = M.clients[id] || {}; return { id: id, name: c.name || '', kana: c.kana || '', short: (c.ext || {}).short || '', active: c.active !== false }; }).filter(function (c) { return c.name; }); }
+  function all() { return Object.keys(M.clients || {}).map(function (id) { var c = M.clients[id] || {}; return { id: id, name: c.name || '', kana: c.kana || '', short: (c.ext || {}).short || '', active: c.active !== false, show: !(c.apps && c.apps.re === false) }; }).filter(function (c) { return c.name && c.show; }); }
   function nameOf(id) { var c = (M.clients || {})[id]; return c ? c.name : ''; }
   function rid() { var c = document.querySelector('#fMulti input:checked'); return c ? c.value : ''; }
   function chips() {
