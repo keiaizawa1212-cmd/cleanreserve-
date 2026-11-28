@@ -273,12 +273,35 @@ function loginHTML() {
 
 /* ----- 日報（1日） ----- */
 function dayEntries(rid, date) { const o = ((S.entries[rid] || {})[date]) || {}; return Object.entries(o).map(([id, e]) => ({ ...e, id, rid, date })).sort((a, b) => toMin(a.start) - toMin(b.start)); }
+// ほうれん草のひな形（押すと本文に追加）。増やすときはここに足すだけ
+const HRS_TPL = [
+  ['保険の提案検討中', '保険の見直し・新規加入の提案を検討しています。'],
+  ['節税商品の相談', '節税商品（倒産防止共済・小規模共済・保険など）について相談されました。'],
+  ['新規紹介の可能性', '新しいお客さんを紹介してもらえるかもしれません。'],
+  ['融資・資金繰り', '融資や資金繰りについて相談がありました。'],
+  ['相続・事業承継', '相続・事業承継について相談がありました。'],
+  ['業績の大きな変化', '売上・利益に大きな変化がありました。'],
+  ['報酬の見直し', '顧問料・決算料の見直しが必要かもしれません。'],
+  ['クレーム・トラブル', 'お客さんとの間で気になることがありました。'],
+  ['その他相談事項あり', '相談したいことがあります。'],
+];
+function hrsInsert(i) {
+  const el = $('#hrsText'), t = HRS_TPL[i]; if (!el || !t) return;
+  const cid = ($('#hrsClient') || {}).value || '', c = cid ? clientById(cid) : null;
+  const block = '■' + t[0] + (c ? '（' + c.name + '）' : '') + '\n　' + t[1] + '\n　詳細：';
+  const cur = el.value.replace(/\s+$/, '');
+  el.value = (cur ? cur + '\n\n' : '') + block;
+  S.hrsDraft = { key: S.me + '/' + S.date, text: el.value };
+  el.focus(); el.setSelectionRange(el.value.length, el.value.length);
+}
 function hrsHTML(rid) {
   const h = (((S.hrs || {})[rid] || {})[S.date]) || {};
   const mine = rid === S.me;
   return '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">ほうれん草（報告・連絡・相談）</h2>' +
     (h.sentAt ? '<span class="chip">相澤さんに送信済み ' + new Date(h.sentAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</span>' : '') + '</div>' +
-    (mine ? '<textarea id="hrsText" class="input" rows="4" style="width:100%;resize:vertical" placeholder="報告・連絡・相談があれば書いてください。保存すると相澤さんにメールで届きます。">' + esc(h.text || '') + '</textarea>' +
+    (mine ? '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><select id="hrsClient" class="input" style="max-width:260px" data-act="hrsclient"><option value="">お客さん（選ぶと文に入ります）</option>' + S.clients.filter((c) => isInvolved(c, S.me)).concat(S.clients.filter((c) => !isInvolved(c, S.me))).map((c) => '<option value="' + esc(c.id) + '"' + (S.hrsClient === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select><span class="hint">↓押すと文章が入ります（何個でも）</span></div>' +
+      '<div class="row" style="gap:6px;margin-bottom:8px">' + HRS_TPL.map((t, i) => '<button class="pill" data-act="hrstpl" data-i="' + i + '">＋ ' + esc(t[0]) + '</button>').join('') + '</div>' +
+      '<textarea id="hrsText" class="input" rows="6" style="width:100%;resize:vertical" placeholder="上のボタンを押すか、自由に書いてください。保存すると相澤さんにメールで届きます。">' + esc(S.hrsDraft && S.hrsDraft.key === S.me + '/' + S.date ? S.hrsDraft.text : (h.text || '')) + '</textarea>' +
       '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn primary" data-act="hrssave">保存して相澤さんに送る</button></div>'
       : (h.text ? '<div style="white-space:pre-wrap;font-size:14px;line-height:1.7">' + esc(h.text) + '</div>' : '<p class="hint">この日のほうれん草はありません。</p>')) + '</div>';
 }
@@ -286,7 +309,7 @@ async function hrsSave() {
   const el = $('#hrsText'); if (!el) return;
   const text = el.value.trim(), path = ROOT + '/hrs/' + S.me + '/' + S.date;
   const prev = (((S.hrs || {})[S.me] || {})[S.date]) || {};
-  if (!text) { await set(ref(db, path), null); toast('ほうれん草を消しました'); return; }
+  if (!text) { S.hrsDraft = null; await set(ref(db, path), null); toast('ほうれん草を消しました'); return; }
   const rec = { text, by: S.me, updatedAt: Date.now(), sentAt: prev.sentAt || null };
   let sent = false;
   if (MAIL_URL && text !== prev.sentText) {
@@ -295,6 +318,7 @@ async function hrsSave() {
       rec.sentAt = Date.now(); rec.sentText = text; sent = true;
     } catch (e) { toast('メールを送れませんでした：' + e.message); }
   } else if (prev.sentText) rec.sentText = prev.sentText;
+  S.hrsDraft = null;
   try { await set(ref(db, path), rec); toast(sent ? '保存して相澤さんに送りました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 function dayHTML() {
@@ -589,6 +613,7 @@ document.addEventListener('click', async (ev) => {
     case 'close': case 'ovclose': S.dlg = null; render(); break;
     case 'save': saveDlg(); break;
     case 'hrssave': hrsSave(); break;
+    case 'hrstpl': hrsInsert(+t.dataset.i); break;
     case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + S.date + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
     case 'import': importResv(); break;
     case 'aggmode': S.aggMode = t.dataset.v; render(); break;
@@ -606,6 +631,7 @@ document.addEventListener('click', async (ev) => {
   }
 });
 const pad4 = (n) => String(n).padStart(4, '0');
+document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'hrsText') S.hrsDraft = { key: S.me + '/' + S.date, text: ev.target.value }; });
 document.addEventListener('change', async (ev) => {
   const t = ev.target;
   if (t.dataset.act === 'lgname') { S.loginSel = t.value; render(); setTimeout(() => { const p = $('#lgPin'); if (p) p.focus(); }, 30); return; }
@@ -615,6 +641,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'aggs') { S.aggStaff = t.value; render(); return; }
   if (t.dataset.act === 'ploff') { S.plOffset = +t.value; render(); return; }
   if (t.dataset.act === 'plym') { S.plYm = t.value; render(); return; }
+  if (t.dataset.act === 'hrsclient') { S.hrsClient = t.value; return; }
   if (t.dataset.act === 'plrole' && isAdmin() && S.plClient) {
     const c = clientById(S.plClient), rid = t.dataset.rid, set1 = new Set(rolesOf(c, rid));
     if (t.checked) set1.add(t.dataset.k); else set1.delete(t.dataset.k);
