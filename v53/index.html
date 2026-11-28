@@ -2951,13 +2951,14 @@ function bindStaticEvents(){
   function fillFare(id, n) {
     var ff = g('fFare'), fr = g('fRoute'); if (!ff) return;
     var mem = memAll()[id], ext = ((M.clients || {})[id] || {}).ext || {};
-    var fare = mem ? mem.fare : (Number(String(ext.fare || '').normalize('NFKC').replace(/[^0-9]/g, '')) || 0);
+    var fare = mem ? (Number(mem.fare) || 0) : (Number(String(ext.fare || '').normalize('NFKC').replace(/[^0-9]/g, '')) || 0);
+    var has = !!mem || fare > 0;
     var route = mem ? (mem.route || '') : (ext.route || '');
     var canFare = !ff.value || ff.dataset.auto === '1', canRoute = fr && (!fr.value || fr.dataset.auto === '1');
-    if (canFare) { ff.value = fare || ''; ff.dataset.auto = fare ? '1' : ''; }
+    if (canFare) { ff.value = has ? String(fare) : ''; ff.dataset.auto = has ? '1' : ''; }
     if (canRoute) { fr.value = route || ''; fr.dataset.auto = route ? '1' : ''; }
     var pf = g('fPrevFare'), pt = g('fPrevTxt');
-    if (pf && pt && fare && canFare) { pt.textContent = (mem ? 'この端末で前回入れた交通費' : '元締太郎の登録額') + '：往復 ' + Number(fare).toLocaleString('ja-JP') + '円' + (route ? '　経路: ' + route : ''); pf.hidden = false; var ub = g('fUsePrev'); if (ub) ub.hidden = true; }
+    if (pf && pt && has && canFare) { pt.textContent = (mem ? 'この端末で前回入れた交通費' : '元締太郎の登録額') + '：往復 ' + Number(fare).toLocaleString('ja-JP') + '円' + (route ? '　経路: ' + route : ''); pf.hidden = false; var ub = g('fUsePrev'); if (ub) ub.hidden = true; }
     try { if (typeof updExpTotal === 'function') updExpTotal(); } catch (err) {}
   }
   function onOpen() {
@@ -2977,7 +2978,14 @@ function bindStaticEvents(){
     document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#fCoBox [data-coid]'); if (b) { ev.preventDefault(); pick(b.getAttribute('data-coid')); } });
     g('fCo').addEventListener('input', function () { g('fCoId').value = ''; render(); });
     g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
-    var sv = g('fSave'); if (sv) sv.addEventListener('click', function () { var id = g('fCoId').value, fare = Number((g('fFare') || {}).value) || 0; if (id && fare > 0) memSave(id, fare, ((g('fRoute') || {}).value || '').trim()); }, true);
+    /* 保存の直前（本体の保存より先）：会社欄が空でも、交通費の「クライアント」欄が元締太郎の会社名ならその会社として扱う。
+       交通費は0円でも、金額か経路が入っていればこの端末に覚える（徒歩・0円など） */
+    var sv = g('fSave'); if (sv) sv.addEventListener('click', function () {
+      var id = g('fCoId').value;
+      if (!id) { var fc = nz((g('fClient') || {}).value); if (fc) { var hit = all().filter(function (c) { return nz(c.name) === fc || (c.short && nz(c.short) === fc); })[0]; if (hit) { id = hit.id; g('fCoId').value = id; g('fCo').value = hit.name; } } }
+      var fv = ((g('fFare') || {}).value || '').trim(), fare = Number(fv) || 0, route = ((g('fRoute') || {}).value || '').trim();
+      if (id && (fv !== '' || route)) memSave(id, fare, route);
+    }, true);
     var mul = g('fMulti'); if (mul) mul.addEventListener('change', function () { var id = g('fCoId').value; if (id) fillFare(id, nameOf(id)); render(); });
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.addEventListener('input', function () { x.dataset.auto = ''; }); });
   }
