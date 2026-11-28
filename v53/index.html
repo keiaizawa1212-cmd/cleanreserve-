@@ -2765,6 +2765,18 @@ function bindStaticEvents(){
   link.style.textDecoration = 'none';
   link.style.whiteSpace = 'nowrap';
   phoneTab.after(link);
+
+  /* キャパシティ管理表（請求書の右） */
+  var cap = document.createElement('a');
+  cap.id = 'capacityLink';
+  cap.className = 'tab';
+  cap.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/capacity/';
+  cap.target = '_blank';
+  cap.rel = 'noopener noreferrer';
+  cap.textContent = 'キャパシティ管理表';
+  cap.style.textDecoration = 'none';
+  cap.style.whiteSpace = 'nowrap';
+  link.after(cap);
 })();
 </script>
 <style>
