@@ -549,6 +549,25 @@ function renderChart() {
 // ============================================================
 // MONTH CARDS
 // ============================================================
+// 月別カード用：その月の担当者ごとの顔マークと段階
+function shortStaff(s) {
+  const sur = String(s).split(/[\s\u3000]+/)[0];
+  const dup = STAFF_NAMES.filter(n => n.split(/[\s\u3000]+/)[0] === sur).length > 1;
+  return dup ? sur + (String(s).split(/[\s\u3000]+/)[1] || '').slice(0, 1) : sur;
+}
+function staffChips(list) {
+  const names = STAFF_NAMES.filter(s => list.some(c => c.staff === s));
+  list.forEach(c => { if (c.staff && names.indexOf(c.staff) < 0) names.push(c.staff); });
+  if (!names.length) return '';
+  return '<div class="mb-2" style="display:flex;flex-direction:column;gap:2px">' + names.map(s => {
+    const f = loadFace(loadScore(list.filter(c => c.staff === s)));
+    return '<div style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:' + f.fg + ';background:' + f.bg + ';border-radius:4px;padding:1px 6px">'
+      + '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;flex:none;background:' + staffTint(s).border + '"></span>'
+      + '<span style="color:#1f232e">' + shortStaff(s) + '</span>'
+      + '<span class="legend-face" style="margin-left:auto' + (f.face === '×' ? ';color:#b42318;font-weight:800' : '') + '">' + f.face + '</span>' + f.label + '</div>';
+  }).join('') + '</div>';
+}
+
 function renderMonthCards() {
   const el = document.getElementById('monthCards');
   if (!el) return;
@@ -570,10 +589,11 @@ function renderMonthCards() {
     return `<div class="glass-card p-3 cursor-pointer hover:border-indigo-500 transition-all" style="border:1px solid #c9ccd8" onclick="switchTab('month')">
       <div class="flex items-center justify-between mb-2">
         <span class="text-base font-bold text-white">${mn}</span>
-        ${loadText === '余裕あり' ? `<span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background:${loadColor}22;color:${loadColor};border:1px solid ${loadColor}66;">${loadText}</span>` : ''}
+        
       </div>
       <div class="text-2xl font-extrabold text-white mb-1">${total}<span class="text-sm font-normal text-slate-400 ml-1">件</span></div>
       <div class="progress-bar-bg mb-2"><div class="progress-bar-fill" style="width:${pct}%;background:${loadColor};"></div></div>
+      ${staffChips(list)}
       ${total>0 ? `<div class="border-t border-white/10 pt-2 space-y-0.5">${names}</div>` : '<div class="text-xs text-slate-500 text-center py-1">クライアントなし</div>'}
     </div>`;
   }).join('');
