@@ -182,8 +182,10 @@
     <button class="tab-btn active" id="tabChart" onclick="switchTab('chart')"><i class="fas fa-chart-bar mr-2"></i>グラフビュー</button>
     <button class="tab-btn" id="tabList" onclick="switchTab('list')"><i class="fas fa-list mr-2"></i>クライアント一覧</button>
     <button class="tab-btn" id="tabMonth" onclick="switchTab('month')"><i class="fas fa-calendar mr-2"></i>月別詳細</button>
-    <div class="ml-auto flex items-center gap-2">
-      <span class="text-slate-400 text-sm">月の基準：</span>
+    <div class="ml-auto flex items-center gap-2 flex-wrap">
+      <button class="tab-btn active" id="kindCorp" onclick="setKind('corp')"><i class="fas fa-building mr-2"></i>法人</button>
+      <button class="tab-btn" id="kindIndiv" onclick="setKind('indiv')"><i class="fas fa-user mr-2"></i>個人</button>
+      <span class="text-slate-400 text-sm ml-2">月の基準：</span>
       <select id="monthModeSel" onchange="setMonthMode(this.value)" class="form-input" style="width:auto;">
         <option value="fiscal">決算月で表示</option>
         <option value="filing">申告月で表示</option>
@@ -414,6 +416,16 @@ function monthOf(c) {
   return filingOf(c);
 }
 function setMonthMode(m) { monthMode = m; renderAll(); }
+// 表示対象：'corp'＝法人（標準）/ 'indiv'＝個人。個人は「個人」タブを選んだときだけ表示
+let kindMode = 'corp';
+function inKind(c) { return kindMode === 'indiv' ? isIndividual(c) : !isIndividual(c); }
+function visibleClients() { return clients.filter(inKind); }
+function setKind(k) {
+  kindMode = k; filterStaff = 'all';
+  document.getElementById('kindCorp')?.classList.toggle('active', k === 'corp');
+  document.getElementById('kindIndiv')?.classList.toggle('active', k === 'indiv');
+  renderAll();
+}
 
 function rebuildStaffColorMap() {
   const staffList = [...new Set(clients.map(c => c.staff).filter(Boolean))];
@@ -423,6 +435,7 @@ function rebuildStaffColorMap() {
 }
 
 function getFiltered() {
+  const clients = visibleClients();
   return clients.filter(c => {
     const vf = document.getElementById('volumeFilter')?.value || 'all';
     if (vf !== 'all' && c.volume !== vf) return false;
@@ -543,6 +556,7 @@ function renderMonthCards() {
 // STATS
 // ============================================================
 function renderStats() {
+  const clients = visibleClients();
   const el = document.getElementById('statsRow');
   if (!el) return;
   const byVol = { high:0, medium:0, low:0 };
@@ -550,7 +564,7 @@ function renderStats() {
   const staffSet = [...new Set(clients.map(c=>c.staff).filter(Boolean))];
   const flagCount = clients.filter(c=>c.changeFlag).length;
   el.innerHTML = [
-    { icon:'fa-building', label:'総クライアント数', value: clients.length+'社', color:'#6366f1' },
+    { icon:'fa-building', label:'総クライアント数', value: clients.length+(kindMode==='indiv'?'名':'社'), color:'#6366f1' },
     { icon:'fa-users', label:'担当者数', value: staffSet.length+'名', color:'#8b5cf6' },
     { icon:'fa-exclamation-triangle', label:'高負荷クライアント', value: byVol.high+'社', color:'#ef4444' },
     { icon:'fa-flag', label:'決算月変更検討中', value: flagCount+'社', color:'#f59e0b' },
@@ -567,6 +581,7 @@ function renderStats() {
 // STAFF FILTER
 // ============================================================
 function renderStaffFilter() {
+  const clients = visibleClients();
   const el = document.getElementById('staffFilterBtns');
   if (!el) return;
   const staffList = [...new Set(clients.map(c=>c.staff).filter(Boolean))];
@@ -604,6 +619,7 @@ function renderLegend() {
 // CLIENT LIST
 // ============================================================
 function renderClientList(searchQuery='') {
+  const clients = visibleClients();
   const el = document.getElementById('clientListContainer');
   if (!el) return;
   const filtered = clients.filter(c => !searchQuery || c.name.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -646,6 +662,7 @@ function filterClientList() {
 // MONTH DETAIL
 // ============================================================
 function renderMonthDetail() {
+  const clients = visibleClients();
   const el = document.getElementById('monthDetailGrid');
   if (!el) return;
   const monthData = {};
