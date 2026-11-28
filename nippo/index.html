@@ -431,7 +431,7 @@ async function importResv() {
     let filled = 0;
     add.forEach((x) => {
       const text = resvText(x);
-      const hit = matchClient(text);
+      const hit = (x.clientId && clientById(x.clientId)) || matchClient(text);
       let clientId = hit ? hit.id : '', clientName = hit ? hit.name : '', catCode = '';
       if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
       else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = '0010'; }
