@@ -1243,7 +1243,7 @@ function renderBoard(){
     /* 担当者ごとの色：名前の左に色の丸（名前は黒） */
     var rc = r.color || '#1a46d8';
     h += '<div class="row"><div class="rlabel">'
-      +  '<div class="nrow"><b style="display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;background:'+rc+'"></b><span>'+esc(r.name)+(colorNameJa(rc)?'<small style="display:block;font-size:11px;font-weight:700;color:#5c6270;line-height:1.2">（'+colorNameJa(rc)+'）</small>':'')+'</span>'
+      +  '<div class="nrow">'+(colorNameJa(rc)?'<b style="display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;background:'+rc+'"></b>':'')+'<span>'+esc(r.name)+(colorNameJa(rc)?'<small style="display:block;font-size:11px;font-weight:700;color:#5c6270;line-height:1.2">（'+colorNameJa(rc)+'）</small>':'')+'</span>'
       +  (calOn ? '<u class="calon" title="この行の予約はGoogleカレンダーに自動反映されます">同期中</u>' : '')
       +  '</div></div>'
       +  '<div class="track"'+(isCal?'':' data-rid="'+esc(r.id)+'"')+'>'+blks+nl+'</div></div>';
@@ -1375,7 +1375,7 @@ function renderMonthView(){
   if(bar){
     var bh = '<button class="mfchip'+(mf?'':' on')+'" data-mf="">全員</button>';
     state.resources.forEach(function(r){
-      bh += '<button class="mfchip'+(mf===r.id?' on':'')+'" data-mf="'+esc(r.id)+'"'+(calActive()&&(state.sync.calendar.rows||[]).some(function(n){n=String(n).trim();return n&&String(r.name).indexOf(n)>=0;})?' title="Googleカレンダー同期中の行"':'')+'><b style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0;background:'+(r.color||'#9ca3af')+'"></b>'+esc(r.name)+'</button>';
+      bh += '<button class="mfchip'+(mf===r.id?' on':'')+'" data-mf="'+esc(r.id)+'"'+(calActive()&&(state.sync.calendar.rows||[]).some(function(n){n=String(n).trim();return n&&String(r.name).indexOf(n)>=0;})?' title="Googleカレンダー同期中の行"':'')+'>'+(colorNameJa(r.color)?'<b style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0;background:'+r.color+'"></b>':'')+esc(r.name)+'</button>';
     });
     bar.innerHTML = bh;
   }
