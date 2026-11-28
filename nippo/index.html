@@ -322,20 +322,55 @@ async function saveDlg() {
 }
 
 /* ----- 利三郎の予定を取り込む ----- */
+const CLIENT_TYPES = ['外出', '来客', 'ウェブ打合せ', '所内打合せ'];   // 会社名が見つかれば作業区分を DEFAULT_CAT に
+const DEFAULT_CAT = '0002';                              // 月次業務
+const OFFICE_TYPES = ['所内打合せ', '事務所行事'];        // 会社名がなければ「事務所内」＋0010
+const SKIP_TYPES = ['休暇', '出勤日'];                    // 取り込まない
+// 用件「〔田中〕ピッコリーノ動物病院」→「ピッコリーノ動物病院」
+const resvText = (x) => String(x.purpose || '').replace(/^\s*[〔\[【(（][^〕\]】)）]*[〕\]】)）]\s*/, '').trim();
+// 会社名の比較用：全角半角・空白・法人格をそろえる
+const CORP_RE = /(株式会社|有限会社|合同会社|合資会社|合名会社|一般社団法人|一般財団法人|公益社団法人|公益財団法人|社会福祉法人|医療法人社団|医療法人財団|医療法人|特定非営利活動法人|NPO法人|税理士法人|司法書士法人|行政書士法人|弁護士法人|\(株\)|\(有\)|\(同\)|㈱|㈲)/g;
+const coreName = (s) => String(s || '').normalize('NFKC').replace(/\s+/g, '').replace(CORP_RE, '').toLowerCase();
+function matchClient(text) {
+  const t = coreName(text);
+  if (t.length < 2) return null;
+  // 「山昇冷機　総会」のように後ろに用件が付く場合に備え、区切りごとの語でも探す
+  const toks = String(text).normalize('NFKC').split(/[\s・、,，|｜\/／→]+/).map(coreName).filter((x) => x.length >= 3);
+  let best = null, bestLen = 0;
+  for (const c of S.clients) {
+    // 個人のお客さんは「屋号　氏名」なので、屋号と氏名それぞれでも探す
+    if (c.id === OFFICE.id) continue;
+    const w = String(c.name || '').normalize('NFKC').split(/\s+/).filter(Boolean);
+    const parts = [[c.name, 2], ...w.map((p) => [p, 3]), ...(w.length >= 3 ? [[w.slice(-2).join(''), 3]] : [])];
+    for (const [p, min] of parts) {
+      const k = coreName(p);
+      if (k.length < min) continue;
+      const ok = t.includes(k) || (t.length >= 3 && k.includes(t)) || toks.some((x) => k.includes(x));
+      if (ok && k.length > bestLen) { best = c; bestLen = k.length; }
+    }
+  }
+  return best;
+}
 async function importResv() {
   try {
     const snap = await get(ref(db, 'reservations'));
     const all = Object.entries(snap.val() || {}).map(([k, v]) => ({ ...v, id: v.id || k })).filter((x) => x.date === S.date && String(x.resourceId) === S.who && x.start && x.end);
     const have = new Set(dayEntries(S.who, S.date).map((e) => e.srcResv).filter(Boolean));
-    const add = all.filter((x) => !have.has(x.id));
-    if (!add.length) { toast(all.length ? 'この日の予定はすでに取り込み済みです' : 'この日の利三郎の予定はありません'); return; }
+    const add = all.filter((x) => !have.has(x.id) && !SKIP_TYPES.includes(x.type));
+    if (!add.length) { toast(all.length ? 'この日に取り込む予定はありません（取り込み済み・休暇など）' : 'この日の利三郎の予定はありません'); return; }
     const upd = {};
+    let filled = 0;
     add.forEach((x) => {
-      const hit = S.clients.find((c) => x.client && (norm(c.name).includes(norm(x.client)) && norm(x.client).length >= 2));
-      upd[ROOT + '/entries/' + S.who + '/' + S.date + '/' + uid()] = { start: x.start, end: x.end, clientId: hit ? hit.id : '', clientName: hit ? hit.name : (x.client || ''), catCode: '', memo: [x.type, x.purpose].filter(Boolean).join(' '), srcResv: x.id, by: S.me, updatedAt: Date.now() };
+      const text = resvText(x);
+      const hit = matchClient(text);
+      let clientId = hit ? hit.id : '', clientName = hit ? hit.name : '', catCode = '';
+      if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
+      else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = '0010'; }
+      if (clientId && catCode) filled++;
+      upd[ROOT + '/entries/' + S.who + '/' + S.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, by: S.me, updatedAt: Date.now() };
     });
     await update(ref(db), upd);
-    toast(add.length + '件取り込みました。会社と作業区分を入れてください');
+    toast(add.length + '件取り込みました' + (add.length - filled ? '（' + (add.length - filled) + '件はオレンジの点線：会社か作業区分を入れてください）' : ''));
   } catch (e) { toast('取り込めませんでした：' + e.message); }
 }
 
