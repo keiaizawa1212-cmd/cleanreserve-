@@ -141,7 +141,7 @@ const S = {
   resources: [], clients: [], cats: {}, entries: {}, pins: {}, sales: {}, settings: { rate: 5000 },
   me: LS.get('nippo.me', null), view: 'day', date: today(), who: null,
   aggMonth: ymOf(today()), aggMode: 'client', aggStaff: '',
-  plStaff: '', plScope: 'all', plOffset: 0, plClient: null,
+  plStaff: '', plScope: 'all', plOffset: 0, plClient: null, plMode: 'cum', plYm: '',
   dlg: null, drag: null
 };
 const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.name)));
@@ -161,6 +161,12 @@ function filingMonthOf(c) {
   return ((f - 1 + o) % 12) + 1;
 }
 /* お客さんごとの1年：前の申告の翌月〜次の申告月。offset=0 は今月を含む1年、-1はその前 */
+// ym（YYYY-MM）を含む、そのお客さんの1年（前の申告の翌月〜次の申告月）
+function cycleAt(c, ym) {
+  const F = filingMonthOf(c), Y = +ym.slice(0, 4), M = +ym.slice(5, 7);
+  const end = (M <= F ? Y : Y + 1) + '-' + pad(F);
+  return { start: ymAdd(end, -11), end };
+}
 function cycleOf(c, offset) {
   const F = filingMonthOf(c), t = ymOf(today()), Y = +t.slice(0, 4), M = +t.slice(5, 7);
   const endY = (M <= F ? Y : Y + 1) + (offset || 0);
@@ -415,26 +421,36 @@ function exportCsv() {
 
 /* ----- 担当先の損益 ----- */
 function plCalc(c) {
-  const cy = cycleOf(c, S.plOffset), key = cy.end;
+  const sel = S.plYm || ymOf(today()), single = S.plMode === 'month';
+  const cy = cycleAt(c, sel), key = cy.end;
   const sv = ((S.sales[c.id] || {})[key]) || {};
   const months = []; for (let i = 0; i < 12; i++) months.push(ymAdd(cy.start, i));
   // 計上ルール：顧問料は経過した月（今月まで）だけ、決算料・その他は申告月になったら計上
-  const cur = ymOf(today()), booked = months.filter((m) => m <= cur), filed = cy.end <= cur;
+  // 単月：選んだ月だけ／累計：その1年の始まり〜選んだ月
+  const booked = months.filter((m) => single ? m === sel : m <= sel), filed = single ? cy.end === sel : cy.end <= sel;
+  const range = { start: single ? sel : cy.start, end: sel };
   const mOf = (m) => num((sv.m || {})[m]);
   const monthlyAll = months.reduce((s, m) => s + mOf(m), 0);
   const monthly = booked.reduce((s, m) => s + mOf(m), 0);
   const extraAll = num(sv.kessan) + num(sv.o1v) + num(sv.o2v);
   const sales = monthly + (filed ? extraAll : 0), salesAll = monthlyAll + extraAll;
   const scopeAll = isAdmin() && S.plScope === 'all';
-  const ents = allEntries().filter((e) => e.clientId === c.id && inYm(ymOf(e.date), cy) && (scopeAll || e.rid === S.me));
+  const ents = allEntries().filter((e) => e.clientId === c.id && inYm(ymOf(e.date), range) && (scopeAll || e.rid === S.me));
   const min = ents.reduce((s, e) => s + dur(e), 0), cost = min / 60 * num(S.settings.rate);
   const gross = sales - cost;
-  return { cy, key, sv, months, booked, filed, monthly, monthlyAll, salesAll, sales, ents, min, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
+  return { cy, range, single, sel, key, sv, months, booked, filed, monthly, monthlyAll, salesAll, sales, ents, min, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
 }
 function plClients() {
   const myName = norm((meRes() || {}).name);
   return S.clients.filter((c) => isAdmin() ? (!S.plStaff || norm(c.staff) === norm(S.plStaff)) : norm(c.staff) === myName);
 }
+function plCtl() {
+  const cur = ymOf(today()), sel = S.plYm || cur, opts = [];
+  for (let i = 0; i < 24; i++) opts.push(ymAdd(cur, -i));
+  return '<span style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden">' + [['month', '単月'], ['cum', '累計']].map(([k, l], i) => '<button class="btn" style="border:0;border-radius:0;' + (i ? 'border-left:1px solid var(--line);' : '') + (S.plMode === k ? 'background:#1a46d8;color:#fff' : '') + '" data-act="plmode" data-v="' + k + '">' + l + '</button>').join('') + '</span>' +
+    '<select class="input" data-act="plym">' + opts.map((m) => '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + ymLabel(m) + (S.plMode === 'month' ? '' : 'まで') + '</option>').join('') + '</select>';
+}
+const plRangeLabel = (p) => p.single ? ymLabel(p.sel) : p.range.start.replace('-', '/') + '〜' + p.range.end.replace('-', '/');
 function plListHTML() {
   const list = plClients().map((c) => ({ c, p: plCalc(c) }));
   const T = list.reduce((t, x) => ({ sales: t.sales + x.p.sales, min: t.min + x.p.min, cost: t.cost + x.p.cost }), { sales: 0, min: 0, cost: 0 });
@@ -443,19 +459,19 @@ function plListHTML() {
     const low = p.salesAll && p.sales && p.rate !== null && p.rate < 0.3;
     const F = filingMonthOf(c);
     return '<tr class="' + (low ? 'bad' : '') + '"><td><a href="#" data-act="plopen" data-id="' + esc(c.id) + '"><b>' + esc(c.name) + '</b></a><div style="font-size:11px;color:#5c6270">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + F + '月申告' + (isAdmin() ? '・' + esc(c.staff || '担当未設定') : '') + '</div></td>' +
-      '<td style="white-space:nowrap">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + '</td>' +
-      '<td class="num">' + (p.salesAll ? yen(p.sales) + (p.filed ? '' : '<div style="font-size:11px;color:#8a8f9c">年間見込 ' + yen(p.salesAll) + '</div>') : '<span style="color:#8a8f9c">未入力</span>') + '</td><td class="num">' + hrs(p.min) + '</td><td class="num">' + yen(p.cost) + '</td>' +
+      '<td style="white-space:nowrap">' + plRangeLabel(p) + '</td>' +
+      '<td class="num">' + (p.salesAll ? yen(p.sales) + (p.filed || p.single ? '' : '<div style="font-size:11px;color:#8a8f9c">年間見込 ' + yen(p.salesAll) + '</div>') : '<span style="color:#8a8f9c">未入力</span>') + '</td><td class="num">' + hrs(p.min) + '</td><td class="num">' + yen(p.cost) + '</td>' +
       '<td class="num" style="font-weight:800' + (low ? ';color:#b42318' : '') + '">' + yen(p.gross) + '</td><td class="num"' + (low ? ' style="color:#b42318;font-weight:800"' : '') + '>' + (p.rate === null ? '–' : (p.rate * 100).toFixed(1) + '%') + '</td><td class="num">' + (p.perH ? yen(p.perH) + '円' : '–') + '</td></tr>';
   }).join('');
-  return '<div class="row"><h1>担当先の損益</h1><span class="hint">お客さんごとの1年（前の申告の翌月〜次の申告月）で集計</span><span class="grow"></span>' +
-    '<select class="input" data-act="ploff"><option value="0"' + (S.plOffset === 0 ? ' selected' : '') + '>今月を含む1年</option><option value="-1"' + (S.plOffset === -1 ? ' selected' : '') + '>その前の1年</option></select>' +
+  return '<div class="row"><h1>担当先の損益</h1><span class="hint">' + (S.plMode === 'month' ? '選んだ月だけの損益' : 'お客さんごとの1年の始まり（前の申告の翌月）から選んだ月までの累計') + '</span><span class="grow"></span>' +
+    plCtl() +
     (isAdmin() ? '<select class="input" data-act="plstaff"><option value="">担当者：全員</option>' + staffList().map((r) => '<option value="' + esc(r.name) + '"' + (S.plStaff === r.name ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' +
       '<span style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden">' + [['all', '全員分の時間'], ['own', '自分の時間だけ']].map(([k, l], i) => '<button class="btn" style="border:0;border-radius:0;' + (i ? 'border-left:1px solid var(--line);' : '') + (S.plScope === k ? 'background:#1a46d8;color:#fff' : '') + '" data-act="plscope" data-v="' + k + '">' + l + '</button>').join('') + '</span>' : '<span class="chip">工数：自分の時間だけ</span>') +
     '<span class="hint">工数単価 <b style="color:#1f232e">' + yen(S.settings.rate) + '円/h</b></span></div>' +
     '<div class="kpi"><div class="panel"><div class="l">売上（計上済み）</div><div class="v">' + yen(T.sales) + '円</div></div><div class="panel"><div class="l">工数</div><div class="v">' + hrs(T.min) + '<span style="font-size:13px;color:#5c6270">（' + yen(T.cost) + '円）</span></div></div>' +
     '<div class="panel"><div class="l">粗利</div><div class="v">' + yen(tg) + '円</div></div><div class="panel"><div class="l">粗利率</div><div class="v">' + (T.sales ? (tg / T.sales * 100).toFixed(1) + '%' : '–') + '</div></div></div>' +
-    '<div class="panel scroll">' + (rows ? '<table class="t"><thead><tr><th>お客さん</th><th>集計期間</th><th class="num">売上（計上済み）</th><th class="num">工数</th><th class="num">工数金額</th><th class="num">粗利</th><th class="num">粗利率</th><th class="num">1時間あたり売上</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="hint pad">担当先がありません（キャパシティ管理表で担当者を設定してください）。</p>') + '</div>' +
-    '<p class="hint">売上は、顧問料を今月までの分だけ、決算料・その他を申告月になってから計上しています。粗利率が30%未満の会社は赤で表示。会社名を押すと売上の入力と工数の内訳を開きます。</p>';
+    '<div class="panel scroll">' + (rows ? '<table class="t"><thead><tr><th>お客さん</th><th>' + (S.plMode === 'month' ? '月' : '集計期間') + '</th><th class="num">売上（計上済み）</th><th class="num">工数</th><th class="num">工数金額</th><th class="num">粗利</th><th class="num">粗利率</th><th class="num">1時間あたり売上</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="hint pad">担当先がありません（キャパシティ管理表で担当者を設定してください）。</p>') + '</div>' +
+    '<p class="hint">売上は、顧問料をその月ごとに、決算料・その他を申告月に計上しています。粗利率が30%未満の会社は赤で表示。会社名を押すと売上の入力と工数の内訳を開きます。</p>';
 }
 function plDetailHTML() {
   const c = S.clients.find((x) => x.id === S.plClient); if (!c) { S.plClient = null; return plListHTML(); }
@@ -465,9 +481,9 @@ function plDetailHTML() {
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const line = (l, v, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:5px 0">' + l + '</td><td style="padding:5px 0;text-align:right">' + v + '</td></tr>';
   return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">◀ 一覧へ</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(c.staff || '未設定') + '</span><span class="grow"></span>' +
-    '<select class="input" data-act="ploff"><option value="0"' + (S.plOffset === 0 ? ' selected' : '') + '>今月を含む1年</option><option value="-1"' + (S.plOffset === -1 ? ' selected' : '') + '>その前の1年</option></select>' +
-    '<span class="chip">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + '</span></div>' +
-    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力</h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
+    plCtl() +
+    '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
+    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
     '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
     '<div class="mgrid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">' +
     '<label class="fld">決算料<input class="input" style="text-align:right" inputmode="numeric" id="pKessan" value="' + (sv.kessan ? yen(sv.kessan) : '') + '"></label>' +
@@ -475,14 +491,14 @@ function plDetailHTML() {
     '<div class="fld"><label for="pO2n">その他2</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO2n" placeholder="項目名" value="' + esc(sv.o2n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO2v" aria-label="その他2の金額" value="' + (sv.o2v ? yen(sv.o2v) : '') + '"></div></div></div>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="plsave">売上を保存</button></div></div>' +
     '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">損益</h2><span class="hint">工数：' + (isAdmin() && S.plScope === 'all' ? '全員分の時間' : '自分の時間だけ') + '</span></div><table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>' +
-    line('顧問料（' + p.booked.length + 'か月分・今月まで）', yen(p.monthly)) +
+    line(p.single ? '顧問料（' + (+p.sel.slice(5, 7)) + '月分）' : '顧問料（' + p.booked.length + 'か月分）', yen(p.monthly)) +
     (p.filed ? line('決算料', yen(sv.kessan)) + (sv.o1n || sv.o1v ? line(esc(sv.o1n || 'その他1'), yen(sv.o1v)) : '') + (sv.o2n || sv.o2v ? line(esc(sv.o2n || 'その他2'), yen(sv.o2v)) : '')
       : line('<span style="color:#8a8f9c">決算料・その他（' + (+p.cy.end.slice(5, 7)) + '月の申告で計上）</span>', '<span style="color:#8a8f9c">' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '（未計上）</span>')) +
     line('<b>売上（計上済み）</b>', '<b>' + yen(p.sales) + '</b>', 'border-top:1px solid #c9ccd8') +
     line('工数 ' + hrs(p.min) + ' × ' + yen(S.settings.rate) + '円', '△' + yen(p.cost)) +
     line('<b>粗利</b>', '<b>' + yen(p.gross) + '円</b><span style="font-size:13px;color:#5c6270">（粗利率 ' + (p.rate === null ? '–' : (p.rate * 100).toFixed(1) + '%') + '／1時間あたり ' + (p.perH ? yen(p.perH) + '円' : '–') + '）</span>', 'border-top:2px solid #1f232e;font-size:16px') +
-    '</tbody></table>' + (p.filed ? '' : '<p class="hint" style="margin:8px 0 0">1年間の見込み：売上 ' + yen(p.salesAll) + '円（顧問料12か月 ' + yen(p.monthlyAll) + '円＋決算料・その他）</p>') + '</div>' +
-    '<div class="panel pad"><h2>工数の内訳（日報から自動集計）</h2>' + (cats.length ? '<div class="bar">' + cats.map(([k, m], i) => '<div title="' + esc(k) + '" style="width:' + (m / p.min * 100) + '%;background:' + PAL[i % PAL.length] + '"></div>').join('') + '</div>' +
+    '</tbody></table>' + (p.filed || p.single ? '' : '<p class="hint" style="margin:8px 0 0">1年間の見込み：売上 ' + yen(p.salesAll) + '円（顧問料12か月 ' + yen(p.monthlyAll) + '円＋決算料・その他）</p>') + '</div>' +
+    '<div class="panel pad"><h2>工数の内訳（日報から自動集計・' + plRangeLabel(p) + '）</h2>' + (cats.length ? '<div class="bar">' + cats.map(([k, m], i) => '<div title="' + esc(k) + '" style="width:' + (m / p.min * 100) + '%;background:' + PAL[i % PAL.length] + '"></div>').join('') + '</div>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px;font-size:13px;margin-top:8px">' + cats.map(([k, m], i) => '<div><i class="dot" style="background:' + PAL[i % PAL.length] + ';margin-right:6px"></i>' + esc(k === '__none' ? '区分未入力' : k + ' ' + catName(k)) + '　<b>' + hrs(m) + '</b></div>').join('') + '</div>' : '<p class="hint">この期間の記録はまだありません。</p>') + '</div>';
 }
 async function plSave() {
@@ -535,6 +551,7 @@ document.addEventListener('click', async (ev) => {
     case 'plopen': S.plClient = t.dataset.id; render(); break;
     case 'plback': S.plClient = null; render(); break;
     case 'plscope': S.plScope = t.dataset.v; render(); break;
+    case 'plmode': S.plMode = t.dataset.v; render(); break;
     case 'plsave': plSave(); break;
     case 'plfill': { let last = ''; for (let i = 0; i < 12; i++) { const x = $('#pm' + i); if (x.value.trim()) last = x.value; else if (last) x.value = last; } toast('空いた月に入れました（保存を押すと確定）'); break; }
     case 'catadd': { const codes = catsSorted().map((x) => +x.code).filter((n) => isFinite(n)); const next = pad4((codes.length ? Math.max(...codes) : 0) + 1); await set(ref(db, ROOT + '/categories/' + uid()), { code: next, name: '新しい区分' }); toast('追加しました。名前を書き換えてください'); break; }
@@ -552,6 +569,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'aggm') { S.aggMonth = t.value; render(); return; }
   if (t.dataset.act === 'aggs') { S.aggStaff = t.value; render(); return; }
   if (t.dataset.act === 'ploff') { S.plOffset = +t.value; render(); return; }
+  if (t.dataset.act === 'plym') { S.plYm = t.value; render(); return; }
   if (t.dataset.act === 'plstaff') { S.plStaff = t.value; render(); return; }
   if (t.dataset.act === 'client') { if (t.value === OFFICE.name || t.value === '事務所内') { const c = $('#dCat'); if (c && !c.value) c.value = '0010'; } return; }
   if (t.dataset.cat) { const v = t.value.trim(); if (!v) return; await update(ref(db, ROOT + '/categories/' + t.dataset.cat), { [t.dataset.f]: v }); toast('保存しました'); }
