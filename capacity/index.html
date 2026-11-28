@@ -185,8 +185,8 @@
     <div class="ml-auto flex items-center gap-2">
       <span class="text-slate-400 text-sm">月の基準：</span>
       <select id="monthModeSel" onchange="setMonthMode(this.value)" class="form-input" style="width:auto;">
-        <option value="filing">申告月で表示</option>
         <option value="fiscal">決算月で表示</option>
+        <option value="filing">申告月で表示</option>
       </select>
     </div>
   </div>
@@ -208,7 +208,7 @@
     </div>
     <div class="glass-card neon-border p-6 mb-4">
       <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-bold text-white"><i class="fas fa-chart-bar text-indigo-400 mr-2"></i><span id="chartTitle">申告月別 件数グラフ</span></h2>
+        <h2 class="text-lg font-bold text-white"><i class="fas fa-chart-bar text-indigo-400 mr-2"></i><span id="chartTitle">決算月別 件数グラフ</span></h2>
         <div class="text-xs text-slate-400"><i class="fas fa-info-circle mr-1"></i>ホバーで詳細表示</div>
       </div>
       <div class="chart-container"><canvas id="capacityChart"></canvas></div>
@@ -282,7 +282,18 @@
         </div>
         <div>
           <label class="block text-sm font-medium text-slate-300 mb-1">担当者</label>
-          <input type="text" id="inputStaff" placeholder="例：相澤" class="form-input" />
+          <select id="inputStaff" class="form-input">
+            <option value="">未設定</option>
+            <option value="北村　恵美">北村　恵美</option>
+            <option value="相澤　系">相澤　系</option>
+            <option value="橋口　周公">橋口　周公</option>
+            <option value="岡村　宏之">岡村　宏之</option>
+            <option value="岡本　朗">岡本　朗</option>
+            <option value="田中　慎太朗">田中　慎太朗</option>
+            <option value="水谷　あき子">水谷　あき子</option>
+            <option value="木村　由子">木村　由子</option>
+            <option value="岡村　由樹子">岡村　由樹子</option>
+          </select>
         </div>
         <div class="col-span-2">
           <label class="block text-sm font-medium text-slate-300 mb-1">業種</label>
@@ -327,6 +338,9 @@ const STAFF_COLORS = [
   { bg:'rgba(16,185,129,0.85)',  border:'rgba(5,150,105,1)' },
   { bg:'rgba(239,68,68,0.85)',   border:'rgba(220,38,38,1)' },
   { bg:'rgba(139,92,246,0.85)',  border:'rgba(124,58,237,1)' },
+  { bg:'rgba(20,184,166,0.85)',  border:'rgba(13,148,136,1)' },
+  { bg:'rgba(100,116,139,0.85)', border:'rgba(71,85,105,1)' },
+  { bg:'rgba(132,204,22,0.85)',  border:'rgba(101,163,13,1)' },
 ];
 
 let clients = [];
@@ -394,7 +408,7 @@ function filingOf(c) {
   return getFilingMonth(Number(c.fiscalMonth), c.deadlineOffset || 2);
 }
 // 表示の基準：'filing'＝申告月 / 'fiscal'＝決算月（個人は決算月表示では12月に含める）
-let monthMode = 'filing';
+let monthMode = 'fiscal';
 function monthOf(c) {
   if (monthMode === 'fiscal') return isIndividual(c) ? 12 : Number(c.fiscalMonth);
   return filingOf(c);
