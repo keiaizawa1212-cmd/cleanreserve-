@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>日報（仮）— 三村会計事務所</title>
+<title>日誌郎 — 三村会計事務所</title>
 <!--
-  日報（仮）
+  日誌郎
   ・Re三郎とは別ページ。データはRe三郎と同じFirebase（Realtime Database）の「nippo」の下だけに保存。
-  ・やめるときは：このフォルダ（nippo/）を削除、Re三郎(v53)の「日報（仮）」タブのコードを削除、
+  ・やめるときは：このフォルダ（nippo/）を削除、Re三郎(v53)の「日誌郎」タブのコードを削除、
     Firebaseのデータベースで「nippo」を削除、の3つで元どおり。
   ・会社の一覧はキャパシティ管理表（Firestore）から読み込むだけ（書き込みはしない）。
 -->
@@ -151,7 +151,7 @@ const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.nam
 const resById = (id) => S.resources.find((r) => r.id === id);
 const meRes = () => (S.me ? resById(S.me) : null);
 const isAdmin = () => { const r = meRes(); return !!r && norm(r.name) === ADMIN; };
-// 担当：キャパ担当＝キャパシティ管理表の担当者、役割は日報側で登録（nippo/roles）
+// 担当：キャパ担当＝キャパシティ管理表の担当者、役割は日誌側で登録（nippo/roles）
 const isPrimary = (c, rid) => !!c.staff && norm(c.staff) === norm((resById(rid) || {}).name);
 // 担当の役割（nippo/roles/会社ID/人ID = {in, ks, rv}）。false＝外したキャパ担当。未登録のキャパ担当は決算申告担当扱い
 const ROLES = [['in', '入力・給与担当', '入力'], ['ks', '決算申告担当', '決算'], ['rv', 'レビュー担当', 'レビュー']];
@@ -237,7 +237,7 @@ function render() {
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   const r = meRes();
-  const tabs = [['day', isAdmin() ? '日報（全員）' : '日報'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
   let body = '';
   if (S.view === 'day') body = dayHTML();
   else if (S.view === 'agg') body = aggHTML();
@@ -257,7 +257,7 @@ function render() {
 function loginHTML() {
   const sel = S.loginSel || '';
   const hasPin = sel && S.pins[sel];
-  return '<div class="panel login"><h1 style="margin-bottom:6px">日報（仮）</h1>' +
+  return '<div class="panel login"><h1 style="margin-bottom:6px">日誌郎</h1>' +
     '<p class="hint" style="margin-bottom:14px">自分の名前と暗証番号（4桁）で入ります。表示されるのは自分の分だけです。</p>' +
     '<div class="fld"><label for="lgName">名前</label><select id="lgName" class="input" data-act="lgname"><option value="">選んでください</option>' +
     staffList().map((r) => '<option value="' + esc(r.id) + '"' + (sel === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
@@ -271,7 +271,7 @@ function loginHTML() {
     '<p class="hint" style="margin-top:12px">暗証番号を忘れたときは相澤さんに初期化を頼んでください。一度入ればこの端末では次回から自動で入ります。</p></div>';
 }
 
-/* ----- 日報（1日） ----- */
+/* ----- 日誌（1日） ----- */
 function dayEntries(rid, date) { const o = ((S.entries[rid] || {})[date]) || {}; return Object.entries(o).map(([id, e]) => ({ ...e, id, rid, date })).sort((a, b) => toMin(a.start) - toMin(b.start)); }
 // ほうれん草のひな形（押すと本文に追加）。増やすときはここに足すだけ
 const HRS_TPL = [
@@ -565,7 +565,7 @@ function plDetailHTML() {
     Object.entries(p.byWho).sort((a, b) => b[1] - a[1]).map(([rid, m]) => line('<span style="padding-left:14px;font-size:13px;color:#5c6270"><i class="dot" style="background:' + colorOf(rid) + ';margin-right:5px"></i>' + esc((resById(rid) || {}).name || rid) + (rid === S.me ? '（自分）' : '') + '・' + roleText(c, rid) + '　' + hrs(m) + '</span>', '<span style="font-size:13px;color:#5c6270">' + yen(m / 60 * num(S.settings.rate)) + '</span>')).join('') +
     line('<b>粗利</b>', '<b>' + yen(p.gross) + '円</b><span style="font-size:13px;color:#5c6270">（粗利率 ' + (p.rate === null ? '–' : (p.rate * 100).toFixed(1) + '%') + '／1時間あたり ' + (p.perH ? yen(p.perH) + '円' : '–') + '）</span>', 'border-top:2px solid #1f232e;font-size:16px') +
     '</tbody></table>' + (p.filed || p.single ? '' : '<p class="hint" style="margin:8px 0 0">1年間の見込み：売上 ' + yen(p.salesAll) + '円（顧問料12か月 ' + yen(p.monthlyAll) + '円＋決算料・その他）</p>') + '</div>' +
-    '<div class="panel pad"><h2>工数の内訳（日報から自動集計・' + plRangeLabel(p) + '）</h2>' + (cats.length ? '<div class="bar">' + cats.map(([k, m], i) => '<div title="' + esc(k) + '" style="width:' + (m / p.min * 100) + '%;background:' + PAL[i % PAL.length] + '"></div>').join('') + '</div>' +
+    '<div class="panel pad"><h2>工数の内訳（日誌郎から自動集計・' + plRangeLabel(p) + '）</h2>' + (cats.length ? '<div class="bar">' + cats.map(([k, m], i) => '<div title="' + esc(k) + '" style="width:' + (m / p.min * 100) + '%;background:' + PAL[i % PAL.length] + '"></div>').join('') + '</div>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px;font-size:13px;margin-top:8px">' + cats.map(([k, m], i) => '<div><i class="dot" style="background:' + PAL[i % PAL.length] + ';margin-right:6px"></i>' + esc(k === '__none' ? '区分未入力' : k + ' ' + catName(k)) + '　<b>' + hrs(m) + '</b></div>').join('') + '</div>' : '<p class="hint">この期間の記録はまだありません。</p>') + '</div>';
 }
 async function plSave() {
@@ -583,7 +583,7 @@ function adminHTML() {
   return '<h1>作業区分・設定</h1>' +
     '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">作業区分</h2><button class="btn sm" data-act="catadd">＋ 区分を追加</button></div>' +
     '<div class="scroll"><table class="t"><thead><tr><th>番号</th><th>名前</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="hint" style="margin-top:8px">番号や名前を書き換えると、入力欄から離れたときに保存されます。削除しても、すでに記録した日報の番号は残ります。</p></div>' +
+    '<p class="hint" style="margin-top:8px">番号や名前を書き換えると、入力欄から離れたときに保存されます。削除しても、すでに記録した日誌の番号は残ります。</p></div>' +
     '<div class="panel pad"><h2>工数の単価</h2><div class="row"><input class="input" id="rate" style="width:140px;text-align:right" inputmode="numeric" value="' + yen(S.settings.rate) + '"><span>円 / 1時間</span><button class="btn sm primary" data-act="ratesave">保存</button></div><p class="hint" style="margin-top:6px">担当先の損益の「工数金額」に使います。</p></div>' +
     '<div class="panel pad"><h2>暗証番号</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>状態</th><th></th></tr></thead><tbody>' + pins + '</tbody></table></div><p class="hint" style="margin-top:6px">初期化すると、その人は次に入室するときに新しい暗証番号を決めます。</p></div>';
 }
