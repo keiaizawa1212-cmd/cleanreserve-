@@ -1240,8 +1240,10 @@ function renderBoard(){
       ? '<div class="nowline" style="left:'+((now-OPEN_MIN)/(CLOSE_MIN-OPEN_MIN)*100)+'%"></div>' : '';
     var calOn = calActive() && (state.sync.calendar.rows||[]).some(function(n){
       n = String(n).trim(); return n && String(r.name).indexOf(n) >= 0; });
-    h += '<div class="row"><div class="rlabel">'
-      +  '<div class="nrow"><span>'+esc(r.name)+'</span>'
+    /* 担当者ごとの色：名前の左に色の帯、名前もその色で表示 */
+    var rc = r.color || '#1a46d8';
+    h += '<div class="row"><div class="rlabel" style="box-shadow:inset 6px 0 0 '+rc+';padding-left:14px">'
+      +  '<div class="nrow"><span style="color:'+rc+'">'+esc(r.name)+'</span>'
       +  (calOn ? '<u class="calon" title="この行の予約はGoogleカレンダーに自動反映されます">同期中</u>' : '')
       +  '</div></div>'
       +  '<div class="track"'+(isCal?'':' data-rid="'+esc(r.id)+'"')+'>'+blks+nl+'</div></div>';
