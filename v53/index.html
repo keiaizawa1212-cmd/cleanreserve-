@@ -2914,7 +2914,7 @@ function bindStaticEvents(){
     var box = g('fCoList'); if (!box) return;
     var raw = g('fCo').value, q = nz(raw);
     if (!q || (g('fCoId').value && raw === nameOf(g('fCoId').value))) { box.innerHTML = ''; return; }
-    var hits = all().filter(function (c) { return nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0; })
+    var hits = all().filter(function (c) { return c.active && (nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0); })
       .sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name, 'ja'); }).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
       : '<div class="statline" style="padding:7px 10px">見つかりません（空欄のままでも保存できます）</div>';
