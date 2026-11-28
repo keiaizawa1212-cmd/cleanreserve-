@@ -93,6 +93,49 @@
     .loading-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.9); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
     .spinner { width: 48px; height: 48px; border: 4px solid rgba(99,102,241,0.3); border-top-color: #6366f1; border-radius: 50%; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+    /* ===== 利三郎と同じ見た目（ライトテーマ） ===== */
+    :root{ --bg:#f2f3f7; --panel:#ffffff; --ink:#1f232e; --sub:#5c6270; --line:#c9ccd8; --line2:#e3e5ee; --stripe:#f4f5fa; --blue:#1a46d8; }
+    *{ font-family:"Meiryo","Meiryo UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif !important; }
+    .fas,.far,.fa{ font-family:"Font Awesome 6 Free" !important; }
+    body{ background:var(--bg) !important; color:var(--ink) !important; font-size:14.5px; line-height:1.55; }
+    .text-white{ color:var(--ink) !important; }
+    .text-slate-300,.text-slate-400,.text-slate-500{ color:var(--sub) !important; }
+    .text-indigo-400{ color:var(--blue) !important; }
+    .text-amber-300{ color:#b45309 !important; }
+    .text-green-500{ color:#0a9c66 !important; }
+    .hover\:text-white:hover{ color:var(--ink) !important; }
+    .border-white\/10{ border-color:var(--line2) !important; }
+    .border-slate-600{ border-color:var(--line) !important; }
+    .glass-card{ background:var(--panel) !important; backdrop-filter:none !important; border:1px solid var(--line) !important; border-radius:8px !important; }
+    .neon-border{ box-shadow:none !important; }
+    .stat-card{ background:var(--panel) !important; border:1px solid var(--line) !important; border-radius:8px !important; }
+    .stat-card:hover{ transform:none !important; box-shadow:0 2px 8px rgba(31,35,46,.08) !important; }
+    .btn-primary{ background:var(--blue) !important; color:#fff !important; border:1px solid #12379f !important; border-radius:6px !important; padding:7px 14px !important; font-size:13.5px !important; font-weight:700 !important; }
+    .btn-primary:hover{ transform:none !important; box-shadow:none !important; filter:brightness(1.08); }
+    .btn-warning,.btn-danger{ background:#fff !important; border:1px solid var(--line) !important; border-radius:6px !important; }
+    .btn-warning{ color:#b45309 !important; }
+    .btn-danger{ color:#d0342c !important; }
+    .btn-warning:hover,.btn-danger:hover{ background:var(--stripe) !important; transform:none !important; }
+    .form-input{ background:#fff !important; color:var(--ink) !important; border:1px solid var(--line) !important; border-radius:6px !important; }
+    .form-input:focus{ border-color:var(--blue) !important; box-shadow:0 0 0 3px rgba(26,70,216,.15) !important; }
+    .form-input option{ background:#fff !important; color:var(--ink) !important; }
+    .badge-high{ background:#fdecea !important; color:#b42318 !important; border-color:#f5b5ae !important; }
+    .badge-medium{ background:#fef3e2 !important; color:#a15c07 !important; border-color:#f6d39b !important; }
+    .badge-low{ background:#e8effd !important; color:#1a46d8 !important; border-color:#b7c8f5 !important; }
+    .client-row{ background:#fff !important; border:1px solid var(--line2) !important; border-radius:6px !important; }
+    .client-row:hover{ background:var(--stripe) !important; border-color:var(--line) !important; }
+    .tab-btn{ color:#4a4f5e !important; background:linear-gradient(#f2f3f7,#dfe1ea) !important; border:1px solid var(--line) !important; border-radius:6px !important; font-size:14px !important; }
+    .tab-btn.active{ background:linear-gradient(#fdfdfd,#e9ebf2) !important; color:var(--ink) !important; box-shadow:inset 0 3px 0 var(--blue) !important; }
+    .tab-btn:not(.active):hover{ color:var(--ink) !important; background:linear-gradient(#f7f8fb,#e6e8ef) !important; }
+    .modal-overlay{ background:rgba(31,35,46,.45) !important; backdrop-filter:none !important; }
+    .modal-box{ background:#fff !important; border:1px solid var(--line) !important; border-radius:10px !important; box-shadow:0 20px 50px rgba(31,35,46,.35) !important; }
+    .progress-bar-bg{ background:var(--line2) !important; }
+    .firebase-badge{ background:#fff !important; border:1px solid var(--line) !important; color:var(--sub) !important; font-weight:700; font-size:12px !important; padding:4px 11px !important; }
+    .sync-dot{ background:#0a9c66 !important; width:8px !important; height:8px !important; animation:none !important; }
+    .loading-overlay{ background:rgba(242,243,247,.95) !important; }
+    .spinner{ border-color:rgba(26,70,216,.2) !important; border-top-color:var(--blue) !important; }
+    .scroll-thin::-webkit-scrollbar-track{ background:var(--line2) !important; }
+    .scroll-thin::-webkit-scrollbar-thumb{ background:#a8adbd !important; }
   </style>
 </head>
 <body class="text-white p-4 md:p-6">
@@ -108,8 +151,8 @@
   <div class="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
     <div>
       <div class="flex items-center gap-3 mb-1">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center">
-          <i class="fas fa-chart-bar text-white text-lg"></i>
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:#1a46d8;">
+          <i class="fas fa-chart-bar text-lg" style="color:#fff;"></i>
         </div>
         <div>
           <h1 class="text-2xl md:text-3xl font-bold text-white">キャパシティ管理表</h1>
@@ -125,7 +168,7 @@
       <button onclick="openModal()" class="btn-primary">
         <i class="fas fa-plus mr-2"></i>クライアント追加
       </button>
-      <button onclick="exportData()" class="btn-primary" style="background: linear-gradient(135deg, #059669, #047857);">
+      <button onclick="exportData()" class="btn-primary" style="background:#fff !important;color:#1f232e !important;border:1px solid #c9ccd8 !important;">
         <i class="fas fa-download mr-2"></i>CSVエクスポート
       </button>
     </div>
@@ -413,10 +456,10 @@ function renderChart() {
       barPercentage: 0.5,
       categoryPercentage: 0.6,
       scales: {
-        x: { stacked: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { size: 14, weight: '600' } } },
+        x: { stacked: true, grid: { color: '#e3e5ee' }, ticks: { color: '#5c6270', font: { size: 14, weight: '600' } } },
         y: { stacked: true, beginAtZero: true, max: Math.max(...totals, 1) + 2,
-             grid: { color: 'rgba(255,255,255,0.08)' },
-             ticks: { color: '#94a3b8', stepSize: 1, font: { size: 12 }, callback: v => Number.isInteger(v) ? v+'件' : null } }
+             grid: { color: '#e3e5ee' },
+             ticks: { color: '#5c6270', stepSize: 1, font: { size: 12 }, callback: v => Number.isInteger(v) ? v+'件' : null } }
       },
       plugins: {
         legend: { display: false },
@@ -470,7 +513,7 @@ function renderMonthCards() {
         <span class="legend-dot" style="background:${vol.colors.bg};"></span>${c.name}
       </div>`;
     }).join('');
-    return `<div class="glass-card p-3 cursor-pointer hover:border-indigo-500 transition-all" style="border:1px solid rgba(255,255,255,0.08)" onclick="switchTab('month')">
+    return `<div class="glass-card p-3 cursor-pointer hover:border-indigo-500 transition-all" style="border:1px solid #c9ccd8" onclick="switchTab('month')">
       <div class="flex items-center justify-between mb-2">
         <span class="text-base font-bold text-white">${mn}</span>
         <span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background:${loadColor}22;color:${loadColor};border:1px solid ${loadColor}66;">${loadText}</span>
@@ -519,7 +562,7 @@ function renderStaffFilter() {
       const col = staffColorMap[s]||STAFF_COLORS[0];
       const isActive = filterStaff===s;
       return `<button onclick="setStaffFilter('${s}')" class="text-xs py-1 px-3 rounded-lg font-semibold transition-all border"
-        style="background:${isActive?col.bg:'rgba(255,255,255,0.05)'};border-color:${isActive?col.border:'rgba(255,255,255,0.1)'};color:white;">${s}</button>`;
+        style="background:${isActive?col.bg:'#fff'};border-color:${isActive?col.border:'#c9ccd8'};color:${isActive?'#fff':'#1f232e'};">${s}</button>`;
     })
   ].join('');
 }
@@ -534,7 +577,7 @@ function renderLegend() {
   if (!el) return;
   el.innerHTML = [
     { color:'#ef4444', label:'高負荷（Heavy）', desc:'工数大・複雑案件' },
-    { color:'#6366f1', label:'中負荷（Standard）', desc:'標準案件' },
+    { color:'#f59e0b', label:'中負荷（Standard）', desc:'標準案件' },
     { color:'#3b82f6', label:'低負荷（Light）', desc:'記帳代行のみ等' },
   ].map(item => `<div class="flex items-center gap-2">
     <span class="legend-dot" style="background:${item.color};"></span>
