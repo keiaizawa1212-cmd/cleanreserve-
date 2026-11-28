@@ -2960,7 +2960,7 @@ function bindStaticEvents(){
     document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#fCoBox [data-coid]'); if (b) { ev.preventDefault(); pick(b.getAttribute('data-coid')); } });
     g('fCo').addEventListener('input', function () { g('fCoId').value = ''; render(); });
     g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
-    var mul = g('fMulti'); if (mul) mul.addEventListener('change', render);
+    var mul = g('fMulti'); if (mul) mul.addEventListener('change', function () { var id = g('fCoId').value; if (id) fillFare(id, nameOf(id)); render(); });
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.addEventListener('input', function () { x.dataset.auto = ''; }); });
   }
 })();
