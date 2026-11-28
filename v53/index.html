@@ -2784,6 +2784,18 @@ function bindStaticEvents(){
   cap.style.textDecoration = 'none';
   cap.style.whiteSpace = 'nowrap';
   link.after(cap);
+
+  /* 日報（仮）：やめるときはこのブロックを消す（ページは nippo/ フォルダ、データは nippo） */
+  var nip = document.createElement('a');
+  nip.id = 'nippoLink';
+  nip.className = 'tab';
+  nip.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/nippo/';
+  nip.target = '_blank';
+  nip.rel = 'noopener noreferrer';
+  nip.textContent = '日報（仮）';
+  nip.style.textDecoration = 'none';
+  nip.style.whiteSpace = 'nowrap';
+  cap.after(nip);
 })();
 </script>
 <style>
