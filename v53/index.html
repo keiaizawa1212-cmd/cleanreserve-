@@ -1375,7 +1375,7 @@ function renderMonthView(){
   if(bar){
     var bh = '<button class="mfchip'+(mf?'':' on')+'" data-mf="">全員</button>';
     state.resources.forEach(function(r){
-      bh += '<button class="mfchip'+(mf===r.id?' on':'')+'" data-mf="'+esc(r.id)+'"'+(calActive()&&(state.sync.calendar.rows||[]).some(function(n){n=String(n).trim();return n&&String(r.name).indexOf(n)>=0;})?' title="Googleカレンダー同期中の行"':'')+'>'+esc(r.name)+'</button>';
+      bh += '<button class="mfchip'+(mf===r.id?' on':'')+'" data-mf="'+esc(r.id)+'"'+(calActive()&&(state.sync.calendar.rows||[]).some(function(n){n=String(n).trim();return n&&String(r.name).indexOf(n)>=0;})?' title="Googleカレンダー同期中の行"':'')+'><b style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0;background:'+(r.color||'#9ca3af')+'"></b>'+esc(r.name)+'</button>';
     });
     bar.innerHTML = bh;
   }
@@ -1393,7 +1393,8 @@ function renderMonthView(){
          (hn2?'<span class="hol">'+esc(hn2)+'</span>':'')+
          (list.length?'<span class="cnt">'+list.length+'</span>':'');
     list.forEach(function(x){
-      var wc = WHO_PAL[(ridx[x.resourceId]||0)%WHO_PAL.length];
+      /* 担当者の色（設定の色）を使う。未設定なら従来の色 */
+      var wr = resById(x.resourceId); var wc = (wr && wr.color) || WHO_PAL[(ridx[x.resourceId]||0)%WHO_PAL.length];
       h += '<div class="pv"><span class="who" style="background:'+wc+'">'+esc(shorts[x.resourceId]||'?')+'</span>'+hm(toMin(x.start))+' '+typeIcon(x.type)+(x.purpose?'『'+esc(x.purpose.slice(0,10))+'』':'')+'</div>';
     });
     h += '</div>';
