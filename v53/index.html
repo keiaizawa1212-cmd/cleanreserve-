@@ -2940,7 +2940,7 @@ function bindStaticEvents(){
     var canFare = !ff.value || ff.dataset.auto === '1', canRoute = fr && (!fr.value || fr.dataset.auto === '1');
     if (canFare) { ff.value = fare || ''; ff.dataset.auto = fare ? '1' : ''; }
     if (canRoute) { fr.value = route || ''; fr.dataset.auto = route ? '1' : ''; }
-    try { if (last && typeof showPrevFare === 'function') showPrevFare(last, '前回の交通費（' + String(last.date).slice(5).replace('-', '/') + '分）'); else if (fare) { var pf = g('fPrevFare'); if (pf) pf.hidden = true; } } catch (err) {}
+    try { if (last && typeof showPrevFare === 'function') showPrevFare(last, 'この会社の前回の交通費'); else if (fare) { var pf = g('fPrevFare'); if (pf) pf.hidden = true; } } catch (err) {}
     try { if (typeof updExpTotal === 'function') updExpTotal(); } catch (err) {}
   }
   function onOpen() {
