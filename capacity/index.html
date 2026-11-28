@@ -257,7 +257,7 @@
     <div class="glass-card p-5">
       <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
         <h2 class="text-lg font-bold text-white"><i class="fas fa-user-clock text-indigo-400 mr-2"></i><span id="staffLoadTitle">担当者別 余裕度</span></h2>
-        <div class="text-xs text-slate-400"><span class="legend-face">😊</span> 余裕（2.5点未満）　<span class="legend-face">😐</span> 普通（2.5〜3点）　<span class="legend-face">😫</span> 激務（3点超）　※マスにマウスを乗せると会社名を表示<br>点数：低負荷 1〜3件=1点・4件以上=1.5点／中負荷 1〜3件=1.5点・4件以上=2点／高負荷 1〜3件=2点・4件以上=2.5点 を合計</div>
+        <div class="text-xs text-slate-400"><span class="legend-face">😊</span> 余裕（2.5点未満）　<span class="legend-face">😐</span> 普通（2.5〜3点）　<span class="legend-face">😫</span> 激務（3点超）　※マスにマウスを乗せると会社名を表示<br>点数：低負荷 1〜3件=1点・4件=1.5点・5件=2点…（1件ごとに+0.5点）／中負荷 1〜3件=1.5点・4件以上=2点／高負荷 1〜3件=2点・4件以上=2.5点 を合計</div>
       </div>
       <div id="staffLoadGrid" class="overflow-x-auto"></div>
     </div>
@@ -847,7 +847,7 @@ function staffTint(name) {
 const LOAD_RELAXED_MAX = 2;
 const LOAD_NORMAL_MAX = 4;
 // 余裕度の点数：担当者×月ごとに、負荷の区分ごとの件数で点数を決めて合計する
-//   低負荷：1〜3件＝1点、4件以上＝1.5点
+//   低負荷：1〜3件＝1点、4件＝1.5点、5件＝2点…と1件増えるごとに0.5点ずつ増える
 //   中負荷：1〜3件＝1.5点、4件以上＝2点
 //   高負荷：1〜3件＝2点、4件以上＝2.5点（4件以上は仮の点数）
 // 合計 2.5点未満＝余裕、2.5〜3点＝普通、3点超＝激務
@@ -856,7 +856,11 @@ function loadScore(list) {
   const cnt = { high:0, medium:0, low:0 };
   list.forEach(c => { cnt[c.volume || 'medium']++; });
   let s = 0;
-  ['high','medium','low'].forEach(k => { if (cnt[k] > 0) s += LOAD_POINTS[k][cnt[k] >= 4 ? 1 : 0]; });
+  ['high','medium','low'].forEach(k => {
+    const n = cnt[k]; if (!n) return;
+    if (k === 'low') s += n <= 3 ? 1 : 1 + 0.5 * (n - 3);
+    else s += LOAD_POINTS[k][n >= 4 ? 1 : 0];
+  });
   return s;
 }
 function loadFace(s) {
