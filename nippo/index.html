@@ -10,7 +10,7 @@
   ・Re三郎とは別ページ。データはRe三郎と同じFirebase（Realtime Database）の「nippo」の下だけに保存。
   ・やめるときは：このフォルダ（nippo/）を削除、Re三郎(v53)の「日誌郎」タブのコードを削除、
     Firebaseのデータベースで「nippo」を削除、の3つで元どおり。
-  ・会社の一覧はキャパシティ管理表（Firestore）から読み込むだけ（書き込みはしない）。
+  ・会社の一覧は割振郎（Firestore）から読み込むだけ（書き込みはしない）。
 -->
 <style>
 :root{
@@ -151,7 +151,7 @@ const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.nam
 const resById = (id) => S.resources.find((r) => r.id === id);
 const meRes = () => (S.me ? resById(S.me) : null);
 const isAdmin = () => { const r = meRes(); return !!r && norm(r.name) === ADMIN; };
-// 担当：キャパ担当＝キャパシティ管理表の担当者、役割は日誌側で登録（nippo/roles）
+// 担当：キャパ担当＝割振郎の担当者、役割は日誌側で登録（nippo/roles）
 const isPrimary = (c, rid) => !!c.staff && norm(c.staff) === norm((resById(rid) || {}).name);
 // 担当の役割（nippo/roles/会社ID/人ID = {in, ks, rv}）。false＝外したキャパ担当。未登録のキャパ担当は決算申告担当扱い
 const ROLES = [['in', '入力・給与担当', '入力'], ['ks', '決算申告担当', '決算'], ['rv', 'レビュー担当', 'レビュー']];
@@ -167,7 +167,7 @@ const clientById = (id) => (id === OFFICE.id ? OFFICE : S.clients.find((c) => c.
 const catName = (code) => { const c = Object.values(S.cats).find((x) => x.code === code); return c ? c.name : ''; };
 const catsSorted = () => Object.entries(S.cats).map(([k, v]) => ({ key: k, ...v })).sort((a, b) => String(a.code).localeCompare(String(b.code)));
 
-/* 申告月（キャパシティ管理表と同じ考え方） */
+/* 申告月（割振郎と同じ考え方） */
 function filingMonthOf(c) {
   if (c.filingMonth) return Number(c.filingMonth);
   if (c.fiscalMonth === 'individual') return 3;
@@ -535,7 +535,7 @@ function plListHTML() {
     '<span class="hint">工数単価 <b style="color:#1f232e">' + yen(S.settings.rate) + '円/h</b></span></div>' +
     '<div class="kpi"><div class="panel"><div class="l">売上（計上済み）</div><div class="v">' + yen(T.sales) + '円</div></div><div class="panel"><div class="l">工数</div><div class="v">' + hrs(T.min) + '<span style="font-size:13px;color:#5c6270">（' + yen(T.cost) + '円）</span></div></div>' +
     '<div class="panel"><div class="l">粗利</div><div class="v">' + yen(tg) + '円</div></div><div class="panel"><div class="l">粗利率</div><div class="v">' + (T.sales ? (tg / T.sales * 100).toFixed(1) + '%' : '–') + '</div></div></div>' +
-    '<div class="panel scroll">' + (rows ? '<table class="t"><thead><tr><th>お客さん</th><th>' + (S.plMode === 'month' ? '月' : '集計期間') + '</th><th class="num">売上（計上済み）</th><th class="num">工数</th><th class="num">工数金額</th><th class="num">粗利</th><th class="num">粗利率</th><th class="num">1時間あたり売上</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="hint pad">担当先がありません（キャパシティ管理表で担当者を設定してください）。</p>') + '</div>' +
+    '<div class="panel scroll">' + (rows ? '<table class="t"><thead><tr><th>お客さん</th><th>' + (S.plMode === 'month' ? '月' : '集計期間') + '</th><th class="num">売上（計上済み）</th><th class="num">工数</th><th class="num">工数金額</th><th class="num">粗利</th><th class="num">粗利率</th><th class="num">1時間あたり売上</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="hint pad">担当先がありません（割振郎で担当者を設定してください）。</p>') + '</div>' +
     '<p class="hint">売上は、顧問料をその月ごとに、決算料・その他を申告月に計上しています。粗利率が30%未満の会社は赤で表示。会社名を押すと売上・担当メンバー・工数の内訳を開きます。</p>';
 }
 function plDetailHTML() {
@@ -548,7 +548,7 @@ function plDetailHTML() {
   return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">◀ 一覧へ</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span>' +
     plCtl() +
     '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
-    (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（キャパ担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。売上を変えられるのは決算申告担当と相澤さんです。</p></div>' : '') +
+    (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（割振郎の担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。売上を変えられるのは決算申告担当と相澤さんです。</p></div>' : '') +
     '<div class="panel pad"' + (canEditSales(c) ? '' : ' style="opacity:.75;pointer-events:none"') + '><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
     '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
     '<div class="mgrid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">' +
