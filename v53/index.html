@@ -1126,7 +1126,7 @@ function exportExpCsv(){
   var from = document.getElementById('expFrom').value, to = document.getElementById('expTo').value;
   var who = document.getElementById('expWho').value;
   if(!from || !to){ toast('期間を指定してください', true); return; }
-  var rows = [];
+  var rows = [], miss = [];
   state.reservations.slice().sort(function(a,b){ return a.date===b.date ? toMin(a.start)-toMin(b.start) : (a.date<b.date?-1:1); })
   .forEach(function(x){
     if(x.date < from || x.date > to) return;
@@ -1136,8 +1136,10 @@ function exportExpCsv(){
     var res = x.resourceName || '';
     if(x.fare > 0) rows.push([x.date, res, cli, (purp||'移動') + (x.route ? '（'+x.route+'）' : '（往復）'), '電車', x.fare]);
     (x.extra||[]).forEach(function(e){ if(e && Number(e.c) > 0) rows.push([x.date, res, cli, (purp||e.n)+'・'+e.n, e.n, Number(e.c)]); });
+    /* 外出なのに交通費もその他の費用も空欄のものは、入れ忘れに気づけるよう別枠に出す */
+    if(x.type === '外出' && !(x.fare > 0) && !(x.extra||[]).some(function(e){ return e && Number(e.c) > 0; })) miss.push([x.date, res, cli, (purp||'外出') + '（' + x.start + '〜' + x.end + '）', '交通費未入力', '']);
   });
-  if(!rows.length){ toast('期間内に交通費の入力がありません', true); return; }
+  if(!rows.length && !miss.length){ toast('期間内に交通費の入力がありません', true); return; }
   var L = [['日付','担当','クライアント','摘要','種別','金額']];
   rows.forEach(function(r){ L.push(r); });
   var byT = {}, tot = 0;
@@ -1145,6 +1147,7 @@ function exportExpCsv(){
   L.push([]); L.push(['■種別別小計']);
   Object.keys(byT).sort().forEach(function(k){ L.push(['','','小計：'+k,'','',''+byT[k]]); });
   L.push([]); L.push(['','','合計（'+rows.length+'明細）','','',''+tot]);
+  if(miss.length){ L.push([]); L.push(['■交通費が未入力の外出（'+miss.length+'件）※必要なら予約を開いて交通費を入れてください']); miss.forEach(function(r){ L.push(r); }); }
   var csv = '\uFEFF' + L.map(function(r){
     return r.map(function(c){ c = String(c==null?'':c); return /[",\n]/.test(c) ? '"'+c.replace(/"/g,'""')+'"' : c; }).join(',');
   }).join('\r\n');
@@ -1154,7 +1157,7 @@ function exportExpCsv(){
   a.download = '交通費_'+from+'_'+to+'.csv';
   document.body.appendChild(a); a.click();
   setTimeout(function(){ a.remove(); }, 500);
-  toast('交通費CSV（'+rows.length+'明細・合計 '+tot.toLocaleString()+'円）を出力しました');
+  toast('交通費CSV（'+rows.length+'明細・合計 '+tot.toLocaleString()+'円' + (miss.length ? '・未入力の外出 '+miss.length+'件' : '') + '）を出力しました');
 }
 function renderValues(){
   var box=document.getElementById('vList');
@@ -1740,6 +1743,9 @@ document.getElementById('fSave').addEventListener('click', function(){
   var recs=[], dup=[];
   var prefix = username ? ('〔'+username+'〕') : '';
   var dates = [date].concat((window.__multiDates||[]).filter(function(d){ return d && d!==date; }));
+  /* 複数人をまとめて登録するときは、交通費・経路・その他の費用は登録した本人の行にだけ入れる（人によって交通費が違うため）。1人だけなら今までどおり */
+  var myRid = (function(){ var u = String(username||'').replace(/[\s　]+/g,''); if(!u) return ''; var m = state.resources.filter(function(r){ return String(r.name||'').replace(/[\s　]+/g,'').indexOf(u) === 0; }); return m.length ? m[0].id : ''; })();
+  var expOk = function(rid){ return sel.length === 1 || rid === myRid; };
   sel.forEach(function(rid){
   dates.forEach(function(dd){
     var r = { id:uid(), date:dd, resourceId:rid, resourceName:resName(rid),
@@ -1750,9 +1756,9 @@ document.getElementById('fSave').addEventListener('click', function(){
       client: document.getElementById('fClient').value.trim(),
       clientId: (document.getElementById('fCoId')||{}).value || '',
       clientName: (document.getElementById('fCoId')||{}).value ? document.getElementById('fCo').value.trim() : '',
-      fare: Number(document.getElementById('fFare').value) || 0,
-      route: document.getElementById('fRoute').value.trim(),
-      extra: readExtraRows(),
+      fare: expOk(rid) ? (Number(document.getElementById('fFare').value) || 0) : 0,
+      route: expOk(rid) ? document.getElementById('fRoute').value.trim() : '',
+      extra: expOk(rid) ? readExtraRows() : [],
       createdAt:Date.now(), updatedAt:Date.now() };
     var c = findConflict(r, null);
     if(c){ dup.push(resName(rid)+'（'+c.start+'〜'+c.end+'）'); return; }
