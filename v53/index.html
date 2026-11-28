@@ -2796,6 +2796,18 @@ function bindStaticEvents(){
   nip.style.textDecoration = 'none';
   nip.style.whiteSpace = 'nowrap';
   cap.after(nip);
+
+  /* 元締太郎（共通マスター） */
+  var mj = document.createElement('a');
+  mj.id = 'masterLink';
+  mj.className = 'tab';
+  mj.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/master/';
+  mj.target = '_blank';
+  mj.rel = 'noopener noreferrer';
+  mj.textContent = '元締太郎';
+  mj.style.textDecoration = 'none';
+  mj.style.whiteSpace = 'nowrap';
+  nip.after(mj);
 })();
 </script>
 <style>
