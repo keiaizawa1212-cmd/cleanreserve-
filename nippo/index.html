@@ -7,8 +7,8 @@
 <title>日報（仮）— 三村会計事務所</title>
 <!--
   日報（仮）
-  ・利三郎とは別ページ。データは利三郎と同じFirebase（Realtime Database）の「nippo」の下だけに保存。
-  ・やめるときは：このフォルダ（nippo/）を削除、利三郎(v53)の「日報（仮）」タブのコードを削除、
+  ・Re三郎とは別ページ。データはRe三郎と同じFirebase（Realtime Database）の「nippo」の下だけに保存。
+  ・やめるときは：このフォルダ（nippo/）を削除、Re三郎(v53)の「日報（仮）」タブのコードを削除、
     Firebaseのデータベースで「nippo」を削除、の3つで元どおり。
   ・会社の一覧はキャパシティ管理表（Firestore）から読み込むだけ（書き込みはしない）。
 -->
@@ -246,7 +246,7 @@ function render() {
   $('#app').innerHTML =
     '<nav class="tabbar"><div class="tabs">' +
     tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
-    '<a class="tab" href="../start/">利三郎へ</a></div><span class="grow"></span>' +
+    '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span>' +
     '<span class="chip"><i class="dot" style="background:' + colorOf(r.id) + '"></i>' + esc(r.name) + (isAdmin() ? '（管理者）' : '') + ' で入室中</span>' +
     '<button class="btn sm" data-act="logout">退室</button></nav>' +
     '<div class="wrap">' + body + '</div>' + (S.dlg ? dlgHTML() : '');
@@ -340,7 +340,7 @@ function dayHTML() {
   return '<div class="row"><h1>' + dateLabel(S.date) + '</h1>' +
     '<button class="pill" data-act="day" data-n="-1" aria-label="前日">◀</button><button class="pill" data-act="today">本日</button><button class="pill" data-act="day" data-n="1" aria-label="翌日">▶</button>' +
     '<input type="date" class="input" data-act="date" value="' + S.date + '">' + whoSel +
-    '<button class="btn" data-act="import">利三郎の予定を取り込む</button><span class="grow"></span>' +
+    '<button class="btn" data-act="import">Re三郎の予定を取り込む</button><span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">この日の合計</span><span style="font-size:21px;font-weight:800">' + Math.floor(total / 60) + '時間' + (total % 60 ? (total % 60) + '分' : '') + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">担当 / 時間</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
@@ -390,7 +390,7 @@ async function saveDlg() {
   catch (e) { err('保存できませんでした：' + e.message); }
 }
 
-/* ----- 利三郎の予定を取り込む ----- */
+/* ----- Re三郎の予定を取り込む ----- */
 const CLIENT_TYPES = ['外出', '来客', 'ウェブ打合せ', '所内打合せ'];   // 会社名が見つかれば作業区分を DEFAULT_CAT に
 const DEFAULT_CAT = '0002';                              // 月次業務
 const OFFICE_TYPES = ['所内打合せ', '事務所行事'];        // 会社名がなければ「事務所内」＋0010
@@ -426,7 +426,7 @@ async function importResv() {
     const all = Object.entries(snap.val() || {}).map(([k, v]) => ({ ...v, id: v.id || k })).filter((x) => x.date === S.date && String(x.resourceId) === S.who && x.start && x.end);
     const have = new Set(dayEntries(S.who, S.date).map((e) => e.srcResv).filter(Boolean));
     const add = all.filter((x) => !have.has(x.id) && !SKIP_TYPES.includes(x.type));
-    if (!add.length) { toast(all.length ? 'この日に取り込む予定はありません（取り込み済み・休暇など）' : 'この日の利三郎の予定はありません'); return; }
+    if (!add.length) { toast(all.length ? 'この日に取り込む予定はありません（取り込み済み・休暇など）' : 'この日のRe三郎の予定はありません'); return; }
     const upd = {};
     let filled = 0;
     add.forEach((x) => {
