@@ -887,7 +887,7 @@ function renderStaffLoad() {
     const mine = list.filter(c => (c.staff || '') === name);
     const counts = new Array(13).fill(0);
     mine.forEach(c => { counts[monthOf(c)]++; });
-    html += '<tr><td class="name" style="box-shadow:inset 6px 0 0 ' + staffTint(name).border + ';padding-left:14px;color:' + staffTint(name).border + '">' + (name || '未設定') + '</td>';
+    html += '<tr><td class="name"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px;background:' + staffTint(name).border + '"></span>' + (name || '<span style="color:#a8adbd">未設定</span>') + '</td>';
     for (let m = 1; m <= 12; m++) {
       const n = counts[m]; colTotals[m] += n;
       const sc = loadScore(mine.filter(c => monthOf(c) === m));
