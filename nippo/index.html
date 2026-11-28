@@ -100,7 +100,10 @@ import { getFirestore, collection, onSnapshot } from 'https://www.gstatic.com/fi
 const CR_CFG = { apiKey:"AIzaSyA1Hz7AmLAdqKO7uZdpB1JAVnenyaHHF3Y", authDomain:"cleanreserve-cd29a.firebaseapp.com", databaseURL:"https://cleanreserve-cd29a-default-rtdb.firebaseio.com", projectId:"cleanreserve-cd29a" };
 const CAP_CFG = { apiKey:"AIzaSyB729tKtfdqu8gXddqSSywoYLfg5T8o6JU", authDomain:"sinkokukyapakanri.firebaseapp.com", projectId:"sinkokukyapakanri", appId:"1:338723781519:web:e83b5e1e8eff7d7cab69fa" };
 const ROOT = 'nippo';                 // このアプリのデータはすべてここ
-const ADMIN = '相澤系';               // 管理者（空白を除いた名前）
+const ADMIN = '相澤系';
+// ほうれん草：保存すると相澤さんのGmailへ自動送信（Google Apps Script 経由）。空なら送らない
+const MAIL_URL = '';
+const MAIL_TOKEN = '306e53bb5c715b908ce01692';               // 管理者（空白を除いた名前）
 const NOT_STAFF = ['会議室','プラウド貸出'];
 const OFFICE = { id:'__office', name:'事務所内（会社に紐づかない作業）' };
 const DEFAULT_CATS = [
@@ -150,10 +153,10 @@ const meRes = () => (S.me ? resById(S.me) : null);
 const isAdmin = () => { const r = meRes(); return !!r && norm(r.name) === ADMIN; };
 // 担当：主担当＝キャパシティ管理表の担当者、一緒にやる人＝日報側で登録（nippo/members/会社ID/人ID）
 const isPrimary = (c, rid) => !!c.staff && norm(c.staff) === norm((resById(rid) || {}).name);
-const isInvolved = (c, rid) => isPrimary(c, rid) || !!((S.members || {})[c.id] || {})[rid];
+const isInvolved = (c, rid) => { const m = ((S.members || {})[c.id] || {})[rid]; return m === false ? false : (m === true || isPrimary(c, rid)); };
 const teamOf = (c) => staffList().filter((r) => isInvolved(c, r.id));
 const teamLabel = (c) => { const t = teamOf(c); return t.length ? t.map((r) => (isPrimary(c, r.id) ? '★' : '') + String(r.name).split(/[\s　]+/)[0]).join('・') : '担当未設定'; };
-const canEditSales = (c) => isAdmin() || isPrimary(c, S.me);
+const canEditSales = (c) => isAdmin() || (isPrimary(c, S.me) && isInvolved(c, S.me));
 const colorOf = (id) => (resById(id) || {}).color || '#9ca3af';
 const clientById = (id) => (id === OFFICE.id ? OFFICE : S.clients.find((c) => c.id === id));
 const catName = (code) => { const c = Object.values(S.cats).find((x) => x.code === code); return c ? c.name : ''; };
@@ -201,7 +204,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.members = v.members || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.members = v.members || {}; S.hrs = v.hrs || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -265,6 +268,30 @@ function loginHTML() {
 
 /* ----- 日報（1日） ----- */
 function dayEntries(rid, date) { const o = ((S.entries[rid] || {})[date]) || {}; return Object.entries(o).map(([id, e]) => ({ ...e, id, rid, date })).sort((a, b) => toMin(a.start) - toMin(b.start)); }
+function hrsHTML(rid) {
+  const h = (((S.hrs || {})[rid] || {})[S.date]) || {};
+  const mine = rid === S.me;
+  return '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">ほうれん草（報告・連絡・相談）</h2>' +
+    (h.sentAt ? '<span class="chip">相澤さんに送信済み ' + new Date(h.sentAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</span>' : '') + '</div>' +
+    (mine ? '<textarea id="hrsText" class="input" rows="4" style="width:100%;resize:vertical" placeholder="報告・連絡・相談があれば書いてください。保存すると相澤さんにメールで届きます。">' + esc(h.text || '') + '</textarea>' +
+      '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn primary" data-act="hrssave">保存して相澤さんに送る</button></div>'
+      : (h.text ? '<div style="white-space:pre-wrap;font-size:14px;line-height:1.7">' + esc(h.text) + '</div>' : '<p class="hint">この日のほうれん草はありません。</p>')) + '</div>';
+}
+async function hrsSave() {
+  const el = $('#hrsText'); if (!el) return;
+  const text = el.value.trim(), path = ROOT + '/hrs/' + S.me + '/' + S.date;
+  const prev = (((S.hrs || {})[S.me] || {})[S.date]) || {};
+  if (!text) { await set(ref(db, path), null); toast('ほうれん草を消しました'); return; }
+  const rec = { text, by: S.me, updatedAt: Date.now(), sentAt: prev.sentAt || null };
+  let sent = false;
+  if (MAIL_URL && text !== prev.sentText) {
+    try {
+      await fetch(MAIL_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: MAIL_TOKEN, from: (meRes() || {}).name || '', date: S.date, text, url: location.origin + location.pathname }) });
+      rec.sentAt = Date.now(); rec.sentText = text; sent = true;
+    } catch (e) { toast('メールを送れませんでした：' + e.message); }
+  } else if (prev.sentText) rec.sentText = prev.sentText;
+  try { await set(ref(db, path), rec); toast(sent ? '保存して相澤さんに送りました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
+}
 function dayHTML() {
   const rid = S.who, r = resById(rid) || {}, list = dayEntries(rid, S.date);
   const total = list.reduce((s, e) => s + dur(e), 0);
@@ -291,7 +318,8 @@ function dayHTML() {
     '<div class="tl-row"><div class="tl-lab"><i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b></div>' +
     '<div class="track" id="track">' + slots + blocks + sel + '</div></div></div></div>' +
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。</p>' +
-    '<div class="panel pad"><h2>この日の内訳</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr><th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>';
+    '<div class="panel pad"><h2>この日の内訳</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr><th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>' +
+    hrsHTML(rid);
 }
 
 /* ----- 記録ダイアログ ----- */
@@ -491,7 +519,7 @@ function plDetailHTML() {
   return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">◀ 一覧へ</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span>' +
     plCtl() +
     '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
-    (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div class="row" style="gap:6px 14px">' + staffList().map((r) => '<label style="display:inline-flex;align-items:center;gap:5px;font-size:14px' + (isPrimary(c, r.id) ? ';font-weight:800' : '') + '"><input type="checkbox" data-act="plmem" data-rid="' + esc(r.id) + '"' + (isInvolved(c, r.id) ? ' checked' : '') + (isPrimary(c, r.id) ? ' disabled' : '') + '><i class="dot" style="background:' + colorOf(r.id) + '"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '（主担当）' : '') + '</label>').join('') + '</div><p class="hint" style="margin:6px 0 0">主担当はキャパシティ管理表の担当者です（ここでは変えられません）。チェックした人の一覧にこの会社が出ます。</p></div>' : '') +
+    (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div class="row" style="gap:6px 14px">' + staffList().map((r) => '<label style="display:inline-flex;align-items:center;gap:5px;font-size:14px' + (isPrimary(c, r.id) ? ';font-weight:800' : '') + '"><input type="checkbox" data-act="plmem" data-rid="' + esc(r.id) + '"' + (isInvolved(c, r.id) ? ' checked' : '') + '><i class="dot" style="background:' + colorOf(r.id) + '"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '（主担当）' : '') + '</label>').join('') + '</div><p class="hint" style="margin:6px 0 0">チェックした人の一覧にこの会社が出ます（★＝キャパシティ管理表の主担当。外すとその人の一覧からも消えます）。</p></div>' : '') +
     '<div class="panel pad"' + (canEditSales(c) ? '' : ' style="opacity:.75;pointer-events:none"') + '><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
     '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
     '<div class="mgrid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">' +
@@ -555,6 +583,7 @@ document.addEventListener('click', async (ev) => {
     case 'edit': { const e = dayEntries(S.who, S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
     case 'save': saveDlg(); break;
+    case 'hrssave': hrsSave(); break;
     case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + S.date + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
     case 'import': importResv(); break;
     case 'aggmode': S.aggMode = t.dataset.v; render(); break;
@@ -582,7 +611,9 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'ploff') { S.plOffset = +t.value; render(); return; }
   if (t.dataset.act === 'plym') { S.plYm = t.value; render(); return; }
   if (t.dataset.act === 'plmem' && isAdmin() && S.plClient) {
-    try { await set(ref(db, ROOT + '/members/' + S.plClient + '/' + t.dataset.rid), t.checked ? true : null); toast('担当メンバーを保存しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
+    const c = clientById(S.plClient), prim = c && isPrimary(c, t.dataset.rid);
+    const v = t.checked ? (prim ? null : true) : (prim ? false : null);
+    try { await set(ref(db, ROOT + '/members/' + S.plClient + '/' + t.dataset.rid), v); toast('担当メンバーを保存しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
     return;
   }
   if (t.dataset.act === 'plstaff') { S.plStaff = t.value; render(); return; }
