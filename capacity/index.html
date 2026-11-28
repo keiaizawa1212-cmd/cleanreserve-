@@ -136,6 +136,18 @@
     .spinner{ border-color:rgba(26,70,216,.2) !important; border-top-color:var(--blue) !important; }
     .scroll-thin::-webkit-scrollbar-track{ background:var(--line2) !important; }
     .scroll-thin::-webkit-scrollbar-thumb{ background:#a8adbd !important; }
+    /* 担当者別余裕度の表 */
+    .load-table{ width:100%; border-collapse:collapse; font-size:13px; min-width:900px; }
+    .load-table th,.load-table td{ border:1px solid var(--line2); text-align:center; padding:6px 4px; }
+    .load-table thead th{ background:linear-gradient(#f2f3f7,#dfe1ea); color:#4a4f5e; font-weight:700; }
+    .load-table .name{ text-align:left; padding-left:10px; white-space:nowrap; font-weight:700; background:#fff; min-width:120px; }
+    .load-table .face{ font-size:22px; line-height:1.1; font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif !important; }
+    .load-table .cnt{ font-weight:700; font-size:12px; }
+    .load-table .lbl{ font-size:10.5px; }
+    .load-table .zero{ color:#c9ccd8; }
+    .load-table .total{ font-weight:700; background:var(--stripe); }
+    .load-table tfoot td{ background:var(--stripe); font-weight:700; }
+    .legend-face{ font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif !important; font-size:15px; }
   </style>
 </head>
 <body class="text-white p-4 md:p-6">
@@ -182,6 +194,7 @@
     <button class="tab-btn active" id="tabChart" onclick="switchTab('chart')"><i class="fas fa-chart-bar mr-2"></i>グラフビュー</button>
     <button class="tab-btn" id="tabList" onclick="switchTab('list')"><i class="fas fa-list mr-2"></i>クライアント一覧</button>
     <button class="tab-btn" id="tabMonth" onclick="switchTab('month')"><i class="fas fa-calendar mr-2"></i>月別詳細</button>
+    <button class="tab-btn" id="tabStaff" onclick="switchTab('staff')"><i class="fas fa-user-clock mr-2"></i>担当者別余裕度</button>
     <div class="ml-auto flex items-center gap-2 flex-wrap">
       <button class="tab-btn active" id="kindCorp" onclick="setKind('corp')"><i class="fas fa-building mr-2"></i>法人</button>
       <button class="tab-btn" id="kindIndiv" onclick="setKind('indiv')"><i class="fas fa-user mr-2"></i>個人</button>
@@ -236,6 +249,17 @@
   <!-- MONTH DETAIL VIEW -->
   <div id="viewMonth" class="hidden">
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" id="monthDetailGrid"></div>
+  </div>
+
+  <!-- STAFF LOAD VIEW（担当者別余裕度） -->
+  <div id="viewStaff" class="hidden">
+    <div class="glass-card p-5">
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h2 class="text-lg font-bold text-white"><i class="fas fa-user-clock text-indigo-400 mr-2"></i><span id="staffLoadTitle">担当者別 余裕度</span></h2>
+        <div class="text-xs text-slate-400"><span class="legend-face">😊</span> 余裕（〜2件）　<span class="legend-face">😐</span> 普通（3〜4件）　<span class="legend-face">😫</span> 激務（5件以上）　※マスにマウスを乗せると会社名を表示</div>
+      </div>
+      <div id="staffLoadGrid" class="overflow-x-auto"></div>
+    </div>
   </div>
 </div>
 
@@ -779,13 +803,14 @@ document.getElementById('clientForm').addEventListener('submit', async function(
 // ============================================================
 function switchTab(tab) {
   currentTab=tab;
-  ['chart','list','month'].forEach(t => {
+  ['chart','list','month','staff'].forEach(t => {
     document.getElementById('view'+t.charAt(0).toUpperCase()+t.slice(1))?.classList.toggle('hidden',t!==tab);
     document.getElementById('tab'+t.charAt(0).toUpperCase()+t.slice(1))?.classList.toggle('active',t===tab);
   });
   if(tab==='chart'){renderChart();renderMonthCards();}
   if(tab==='list') renderClientList();
   if(tab==='month') renderMonthDetail();
+  if(tab==='staff') renderStaffLoad();
 }
 
 // ============================================================
@@ -806,6 +831,57 @@ function exportData() {
   a.click();
 }
 
+function escapeAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+// ============================================================
+// STAFF LOAD（担当者別余裕度）
+// ============================================================
+const STAFF_NAMES = ['北村　恵美','相澤　系','橋口　周公','岡村　宏之','岡本　朗','田中　慎太朗','水谷　あき子','木村　由子','岡村　由樹子'];
+// 1か月あたりの件数の目安：〜2件＝余裕、3〜4件＝普通、5件以上＝激務
+const LOAD_RELAXED_MAX = 2;
+const LOAD_NORMAL_MAX = 4;
+function loadFace(n) {
+  if (!n) return { face:'', label:'', bg:'#fff', fg:'#a8adbd' };
+  if (n <= LOAD_RELAXED_MAX) return { face:'😊', label:'余裕', bg:'#e7f6ee', fg:'#0a7a50' };
+  if (n <= LOAD_NORMAL_MAX) return { face:'😐', label:'普通', bg:'#fef3e2', fg:'#a15c07' };
+  return { face:'😫', label:'激務', bg:'#fdecea', fg:'#b42318' };
+}
+function renderStaffLoad() {
+  const el = document.getElementById('staffLoadGrid');
+  if (!el) return;
+  const list = visibleClients();
+  const names = STAFF_NAMES.slice();
+  list.forEach(c => { if (c.staff && names.indexOf(c.staff) < 0) names.push(c.staff); });
+  if (list.some(c => !c.staff)) names.push('');
+  const unit = monthMode === 'fiscal' ? '決算' : '申告';
+  const hd = document.getElementById('staffLoadTitle');
+  if (hd) hd.textContent = '担当者別 余裕度（月別の' + unit + '件数）';
+  const colTotals = new Array(13).fill(0);
+  let html = '<table class="load-table"><thead><tr><th class="name">担当者</th>';
+  for (let m = 1; m <= 12; m++) html += '<th>' + m + '月</th>';
+  html += '<th>合計</th></tr></thead><tbody>';
+  names.forEach(name => {
+    const mine = list.filter(c => (c.staff || '') === name);
+    const counts = new Array(13).fill(0);
+    mine.forEach(c => { counts[monthOf(c)]++; });
+    html += '<tr><td class="name">' + (name || '<span style="color:#a8adbd">未設定</span>') + '</td>';
+    for (let m = 1; m <= 12; m++) {
+      const n = counts[m]; colTotals[m] += n;
+      const f = name ? loadFace(n) : { face:'', label:'', bg:'#f4f5fa', fg:'#5c6270' };
+      const tip = mine.filter(c => monthOf(c) === m).map(c => c.name).join('\n');
+      html += '<td style="background:' + f.bg + ';color:' + f.fg + '" title="' + escapeAttr(tip) + '">'
+        + (n ? (f.face ? '<div class="face">' + f.face + '</div>' : '') + '<div class="cnt">' + n + '件</div>' + (f.label ? '<div class="lbl">' + f.label + '</div>' : '') : '<span class="zero">–</span>')
+        + '</td>';
+    }
+    html += '<td class="total">' + mine.length + '件</td></tr>';
+  });
+  html += '</tbody><tfoot><tr><td class="name">合計</td>';
+  let all = 0;
+  for (let m = 1; m <= 12; m++) { html += '<td class="total">' + colTotals[m] + '件</td>'; all += colTotals[m]; }
+  html += '<td class="total">' + all + '件</td></tr></tfoot></table>';
+  el.innerHTML = html;
+}
+
 // ============================================================
 // RENDER ALL
 // ============================================================
@@ -817,6 +893,7 @@ function renderAll() {
   if(currentTab==='chart'){renderChart();renderMonthCards();}
   else if(currentTab==='list') renderClientList();
   else if(currentTab==='month') renderMonthDetail();
+  else if(currentTab==='staff') renderStaffLoad();
 }
 
 // Modal overlay close
