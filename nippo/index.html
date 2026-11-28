@@ -10,7 +10,7 @@
   ・Re三郎とは別ページ。データはRe三郎と同じFirebase（Realtime Database）の「nippo」の下だけに保存。
   ・やめるときは：このフォルダ（nippo/）を削除、Re三郎(v53)の「日誌郎」タブのコードを削除、
     Firebaseのデータベースで「nippo」を削除、の3つで元どおり。
-  ・会社の一覧は割振郎（Firestore）から読み込むだけ（書き込みはしない）。
+  ・会社の一覧は元締太郎（master/clients）から読み込むだけ（書き込みはしない）。
 -->
 <style>
 :root{
@@ -214,10 +214,16 @@ async function boot() {
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
   });
+  /* 会社の一覧は元締太郎（master/clients）から。「日誌郎」にチェックした会社だけ出す。
+     割振郎の担当者（staff）は割振郎（Firestore）から名前で引き当てるだけ（割振郎の区分は別物として扱う） */
+  const rebuild = () => {
+    S.clients = Object.entries(S.mclients || {}).map(([id, c]) => ({ ...c, id, staff: (S.kapStaff || {})[id] || '' }))
+      .filter((c) => c.name && !(c.apps && c.apps.nippo === false)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  };
+  onValue(ref(db, 'master/clients'), (s) => { S.mclients = s.val() || {}; rebuild(); S.ready.clients = true; dataRender(); }, () => { S.ready.clients = true; toast('会社一覧を読み込めませんでした'); dataRender(); });
   onSnapshot(collection(getFirestore(capApp), 'clients'), (snap) => {
-    S.clients = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.name).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
-    S.ready.clients = true; dataRender();
-  }, (e) => { S.ready.clients = true; toast('会社一覧を読み込めませんでした'); dataRender(); });
+    const m = {}; snap.docs.forEach((d) => { m[d.id] = (d.data() || {}).staff || ''; }); S.kapStaff = m; rebuild(); dataRender();
+  }, () => {});
 }
 
 /* ---------- 画面 ---------- */
