@@ -2927,11 +2927,13 @@ function bindStaticEvents(){
     fillFare(id, n);
     render();
   }
-  /* 交通費：①この会社の前回の予約 ②名前が近い過去の予約 ③元締太郎の「往復交通費」「交通経路」の順で入れる。手で入れた額は上書きしない */
+  /* 交通費：①本人がこの会社で前回登録した額 ②本人の過去の予約で名前が近いもの ③元締太郎の「往復交通費」「交通経路」。他の人の記録は使わない。手で入れた額は上書きしない */
   function core(s) { return nz(s).replace(/^〔[^〕]*〕/, '').replace(/(株式会社|有限会社|合同会社|一般社団法人|医療法人社団|医療法人|\(株\)|\(有\))/g, ''); }
   function fillFare(id, n) {
     var ff = g('fFare'), fr = g('fRoute'); if (!ff) return;
-    var rs = (state.reservations || []).filter(function (x) { return x.fare > 0; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    /* 予約する本人の記録だけを見る（同じ会社でも人によって交通費が違うため） */
+    var who = rid();
+    var rs = (state.reservations || []).filter(function (x) { return x.fare > 0 && who && x.resourceId === who; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
     var cn = core(n), last = rs.filter(function (x) { return x.clientId === id; })[0];
     if (!last && cn.length >= 2) last = rs.filter(function (x) { var c = core(x.client || '') || core(x.purpose || ''); return c.length >= 2 && (cn.indexOf(c) >= 0 || c.indexOf(cn) >= 0); })[0];
     var ext = ((M.clients || {})[id] || {}).ext || {};
@@ -2940,7 +2942,7 @@ function bindStaticEvents(){
     var canFare = !ff.value || ff.dataset.auto === '1', canRoute = fr && (!fr.value || fr.dataset.auto === '1');
     if (canFare) { ff.value = fare || ''; ff.dataset.auto = fare ? '1' : ''; }
     if (canRoute) { fr.value = route || ''; fr.dataset.auto = route ? '1' : ''; }
-    try { if (last && typeof showPrevFare === 'function') showPrevFare(last, 'この会社の前回の交通費'); else if (fare) { var pf = g('fPrevFare'); if (pf) pf.hidden = true; } } catch (err) {}
+    try { if (last && typeof showPrevFare === 'function') showPrevFare(last, 'あなたの前回の交通費'); else if (fare) { var pf = g('fPrevFare'); if (pf) pf.hidden = true; } } catch (err) {}
     try { if (typeof updExpTotal === 'function') updExpTotal(); } catch (err) {}
   }
   function onOpen() {
