@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>元締太郎 — 三村会計事務所</title>
+<!--
+  元締太郎（マスター）
+  ・事務所のアプリ（Re三郎・〆三郎・割振郎・日誌郎）に共通する基本情報をここで管理する。
+  ・データはRe三郎と同じFirebase（Realtime Database）の「master」の下。
+      master/clients/{会社ID}   … お客さんの基本情報（会社IDは割振郎と同じ）
+      master/staff/{担当者ID}    … 担当者の追加情報（メール・電話など）
+      master/fields/clients, master/fields/staff … あとから足した項目の定義
+  ・担当者の「名前・色」は Re三郎の設定（meta/resources）をそのまま使う（ここで変えるとRe三郎・日誌郎にも反映）。
+  ・割振郎の担当者、日誌郎の担当区分（入力・決算・レビュー）は各アプリ側で別に持つ（ここでは扱わない）。
+  ・編集できるのは相澤さんだけ（日誌郎の暗証番号で入る）。
+-->
+<style>
+:root{--bg:#f2f3f7;--panel:#fff;--ink:#1f232e;--sub:#5c6270;--line:#c9ccd8;--line2:#e3e5ee;--stripe:#f4f5fa;--blue:#1a46d8}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Meiryo","Meiryo UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.55}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.tabbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#e8eaf1;border-bottom:1px solid var(--line);padding:0 10px}
+.tabs{display:flex;flex-wrap:wrap}
+.tab{padding:9px 18px 8px;font-size:14px;font-weight:700;color:#4a4f5e;border:0;border-right:1px solid var(--line);background:linear-gradient(#f2f3f7,#dfe1ea);text-decoration:none;white-space:nowrap}
+.tab.on{background:linear-gradient(#fdfdfd,#e9ebf2);color:var(--ink);box-shadow:inset 0 3px 0 var(--blue)}
+.brand{font-weight:800;font-size:15px;padding:0 12px 0 4px;color:var(--ink)}
+.grow{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.btn{border-radius:6px;padding:7px 14px;font-weight:700;font-size:13.5px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.btn:hover{background:var(--stripe)}
+.btn.primary{background:var(--blue);color:#fff;border-color:#12379f}
+.btn.danger{color:#b42318}
+.btn.sm{padding:4px 10px;font-size:12.5px}
+.wrap{padding:16px 20px;display:flex;flex-direction:column;gap:14px;max-width:1500px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.pad{padding:14px 18px}
+h1{font-size:21px;margin:0}
+h2{font-size:15px;margin:0 0 10px}
+.hint{font-size:12px;color:var(--sub);margin:0}
+.input{border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:#fff;min-width:0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{background:#e8eaf1;color:#4a4f5e;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0}
+table.t td{padding:7px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+table.t tr.click{cursor:pointer}
+table.t tr.click:hover td{background:var(--stripe)}
+table.t tr.sel td{background:#e8eefc}
+.num{text-align:right;white-space:nowrap}
+.scroll{overflow:auto}
+.split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(360px,1fr);gap:14px;align-items:start}
+@media(max-width:1000px){.split{grid-template-columns:1fr}}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.form .full{grid-column:1/-1}
+.fld{display:flex;flex-direction:column;gap:4px}
+.fld>label,.fld>span{font-size:12.5px;font-weight:700;color:#4a4f5e}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2f3a;color:#fff;font-size:13px;font-weight:700;padding:9px 18px;border-radius:999px;z-index:99;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+.login{max-width:440px;margin:60px auto;padding:26px}
+.muted{color:#8a8f9c}
+.sec{font-size:13px;font-weight:800;color:#4a4f5e;border-bottom:1px solid var(--line2);padding-bottom:4px;margin-top:4px}
+</style>
+</head>
+<body>
+<div id="app"><p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getDatabase, ref, onValue, set, update, remove } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js';
+
+const CR_CFG = { apiKey:"AIzaSyA1Hz7AmLAdqKO7uZdpB1JAVnenyaHHF3Y", authDomain:"cleanreserve-cd29a.firebaseapp.com", databaseURL:"https://cleanreserve-cd29a-default-rtdb.firebaseio.com", projectId:"cleanreserve-cd29a" };
+const ROOT = 'master';
+const ADMIN_ID = 'r4';                       // 相澤さん（日誌郎の暗証番号で入る）
+const NOT_STAFF = ['会議室', 'プラウド貸出'];
+
+/* 最初から用意しておく「足せる項目」。画面の「項目の設定」から追加・名前変更・削除できる */
+const DEFAULT_FIELDS = {
+  clients: [
+    { key: 'zip', label: '郵便番号', type: 'text' },
+    { key: 'address', label: '住所', type: 'text', wide: true },
+    { key: 'tel', label: '電話番号', type: 'tel' },
+    { key: 'fax', label: 'FAX', type: 'tel' },
+    { key: 'rep', label: '代表者', type: 'text' },
+    { key: 'contact', label: '担当窓口', type: 'text' },
+    { key: 'email', label: 'メール', type: 'email' },
+    { key: 'corpNo', label: '法人番号', type: 'text' },
+  ],
+  staff: [
+    { key: 'kana', label: 'ふりがな', type: 'text' },
+    { key: 'email', label: 'メール', type: 'email' },
+    { key: 'tel', label: '電話番号', type: 'tel' },
+    { key: 'qual', label: '資格', type: 'text' },
+    { key: 'joined', label: '入所日', type: 'date' },
+  ],
+};
+const COLORS = [['#ea580c','オレンジ'],['#1a46d8','青'],['#1f2937','黒'],['#92400e','茶'],['#7c3aed','紫'],['#16a34a','緑'],['#db2777','ピンク'],['#dc2626','赤'],['#eab308','黄色'],['#0d9488','青緑'],['#0284c7','水色'],['#6b7280','グレー']];
+
+/* ---------- 小道具 ---------- */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = (s) => String(s || '').replace(/[\s　]+/g, '');
+const yen = (n) => Math.round(n || 0).toLocaleString('ja-JP');
+const num = (v) => { const n = Number(String(v ?? '').normalize('NFKC').replace(/[,，円\s]/g, '')); return isFinite(n) ? n : 0; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
+const colorName = (c) => (COLORS.find((x) => x[0] === String(c || '').toLowerCase()) || [, ''])[1];
+const kindOf = (c) => (c.fiscalMonth === 'individual' ? 'indiv' : 'corp');
+const filingOf = (c) => { if (c.filingMonth) return Number(c.filingMonth); if (c.fiscalMonth === 'individual') return 3; const f = Number(c.fiscalMonth) || 3; return ((f - 1 + 2) % 12) + 1; };
+
+/* ---------- 状態 ---------- */
+const S = {
+  ok: false, pinHash: null, view: 'clients', q: '', kind: 'all', sel: null, staffSel: null,
+  resources: [], clients: {}, staff: {}, fields: { clients: null, staff: null }, ready: {},
+};
+const fieldsOf = (k) => (S.fields[k] && S.fields[k].length ? S.fields[k] : DEFAULT_FIELDS[k]);
+const staffList = () => S.resources.map((r, i) => ({ ...r, idx: i })).filter((r) => !NOT_STAFF.includes(norm(r.name)));
+const clientList = () => Object.entries(S.clients).map(([id, c]) => ({ id, ...c })).filter((c) => c.name).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+
+/* ---------- Firebase ---------- */
+const app = initializeApp(CR_CFG, 'master');
+let db;
+async function boot() {
+  try { await signInAnonymously(getAuth(app)); } catch (e) { $('#app').innerHTML = '<p style="padding:40px;color:#b42318">接続できませんでした：' + esc(e.message) + '</p>'; return; }
+  db = getDatabase(app);
+  onValue(ref(db, 'nippo/pins/' + ADMIN_ID), (s) => { S.pinHash = s.val(); const saved = LS.get('motojime.ok', null); S.ok = !!(saved && S.pinHash && saved === S.pinHash); S.ready.pin = true; dataRender(); });
+  onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).map((r) => (r ? { id: String(r.id), name: String(r.name || ''), color: r.color || '' } : null)).filter(Boolean); S.ready.res = true; dataRender(); });
+  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.clients = v.clients || {}; S.staff = v.staff || {}; S.fields = { clients: toArr(v.fields && v.fields.clients), staff: toArr(v.fields && v.fields.staff) }; S.ready.master = true; dataRender(); });
+}
+const toArr = (x) => (Array.isArray(x) ? x.filter(Boolean) : x && typeof x === 'object' ? Object.values(x) : null);
+
+/* 入力中は描き直しを待つ（書きかけが消えないように） */
+function dataRender() {
+  const a = document.activeElement;
+  if (a && a.closest && a.closest('#app') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && S.ok) { S.pending = true; return; }
+  render();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (S.pending) { S.pending = false; dataRender(); } }, 0));
+
+/* ---------- 画面 ---------- */
+function render() {
+  const app = $('#app');
+  if (!(S.ready.pin && S.ready.res && S.ready.master)) { app.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
+  if (!S.ok) { app.innerHTML = loginHTML(); return; }
+  const tabs = [['clients', 'お客さん'], ['staff', '担当者'], ['fields', '項目の設定']];
+  app.innerHTML = '<div class="tabbar"><span class="brand">元締太郎</span><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
+    '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span><span class="chip">相澤さんで入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
+    '<div class="wrap">' + (S.view === 'clients' ? clientsHTML() : S.view === 'staff' ? staffHTML() : fieldsHTML()) + '</div>';
+}
+
+function loginHTML() {
+  return '<div class="panel login"><h1 style="margin-bottom:6px">元締太郎</h1><p class="hint" style="margin-bottom:16px">事務所の共通マスター（お客さん・担当者）です。編集できるのは相澤さんだけです。</p>' +
+    (S.pinHash ? '<div class="fld"><label for="pin">相澤さんの暗証番号（日誌郎と同じ4桁）</label><input id="pin" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
+      '<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn primary" data-act="login">入る</button></div>'
+      : '<p class="hint">先に日誌郎で相澤さんの暗証番号を決めてください。</p>') + '</div>';
+}
+
+/* ----- お客さん ----- */
+function clientsHTML() {
+  const all = clientList();
+  const q = norm(S.q).toLowerCase();
+  const list = all.filter((c) => (S.kind === 'all' || kindOf(c) === S.kind) && (!q || norm(c.name).toLowerCase().includes(q) || norm(c.kana).toLowerCase().includes(q)));
+  const extra = fieldsOf('clients').slice(0, 2);
+  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td>' + (kindOf(c) === 'indiv' ? '個人' : '法人') + '</td><td class="num">' + (kindOf(c) === 'indiv' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + filingOf(c) + '月</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td>' +
+    extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
+  return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
+    '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
+    '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人のみ']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
+    '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div>' + clientFormHTML() + '</div></div>';
+}
+function clientFormHTML() {
+  if (!S.sel) return '<div class="panel pad"><p class="hint">左の一覧から会社を選ぶと、ここで編集できます。</p></div>';
+  const isNew = S.sel === '__new', c = isNew ? { name: '', fiscalMonth: 3 } : (S.clients[S.sel] || {});
+  const indiv = !isNew && kindOf(c) === 'indiv';
+  const months = (v) => Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '"' + (Number(v) === i + 1 ? ' selected' : '') + '>' + (i + 1) + '月</option>').join('');
+  const ext = c.ext || {};
+  return '<div class="panel pad"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1">' + (isNew ? 'お客さんを追加' : esc(c.name)) + '</h2>' + (isNew ? '' : '<span class="hint">ID: ' + esc(S.sel) + '</span>') + '</div>' +
+    '<div class="form">' +
+    '<div class="sec full">基本</div>' +
+    '<label class="fld full"><span>会社名・お名前</span><input class="input" id="c_name" value="' + esc(c.name) + '"></label>' +
+    '<label class="fld"><span>ふりがな</span><input class="input" id="c_kana" value="' + esc(c.kana || '') + '"></label>' +
+    '<label class="fld"><span>区分</span><select class="input" id="c_kind" data-act="ckind"><option value="corp"' + (indiv ? '' : ' selected') + '>法人</option><option value="indiv"' + (indiv ? ' selected' : '') + '>個人</option></select></label>' +
+    '<label class="fld"><span>決算月</span><select class="input" id="c_fiscal"' + (indiv ? ' disabled' : '') + '>' + months(indiv ? 12 : c.fiscalMonth) + '</select></label>' +
+    '<label class="fld"><span>申告月</span><select class="input" id="c_filing">' + months(filingOf(c)) + '</select></label>' +
+    '<label class="fld"><span>業種</span><input class="input" id="c_industry" value="' + esc(c.industry || '') + '"></label>' +
+    '<label class="fld"><span>状態</span><select class="input" id="c_active"><option value="1"' + (c.active === false ? '' : ' selected') + '>契約中</option><option value="0"' + (c.active === false ? ' selected' : '') + '>休止・解約</option></select></label>' +
+    '<div class="sec full">報酬</div>' +
+    '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
+    '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
+    '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
+    fieldsOf('clients').map((f) => fieldInput('cx_' + f.key, f, ext[f.key])).join('') +
+    '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
+    '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + '<button class="btn" data-act="cclose">閉じる</button><button class="btn primary" data-act="csave">保存</button></div></div>';
+}
+function fieldInput(id, f, v) {
+  const cls = 'fld' + (f.wide || f.type === 'textarea' ? ' full' : '');
+  if (f.type === 'textarea') return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><textarea class="input" id="' + id + '" rows="2">' + esc(v || '') + '</textarea></label>';
+  const t = ['tel', 'email', 'date', 'number'].includes(f.type) ? f.type : 'text';
+  return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><input class="input" id="' + id + '" type="' + t + '" value="' + esc(v || '') + '"></label>';
+}
+async function clientSave() {
+  const name = $('#c_name').value.trim(); if (!name) { toast('会社名を入れてください'); return; }
+  const indiv = $('#c_kind').value === 'indiv';
+  const ext = {}; fieldsOf('clients').forEach((f) => { const v = ($('#cx_' + f.key) || {}).value; if (v && v.trim()) ext[f.key] = v.trim(); });
+  const isNew = S.sel === '__new', id = isNew ? 'm' + uid() : S.sel, prev = isNew ? {} : (S.clients[id] || {});
+  const rec = Object.assign({}, prev, {
+    name, kana: $('#c_kana').value.trim(), fiscalMonth: indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: Number($('#c_filing').value),
+    industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value),
+    ext, memo: $('#c_memo').value, updatedAt: Date.now(),
+  });
+  try { await set(ref(db, ROOT + '/clients/' + id), rec); S.sel = id; toast('保存しました'); render(); } catch (e) { toast('保存できませんでした：' + e.message); }
+}
+
+/* ----- 担当者 ----- */
+function staffHTML() {
+  const list = staffList();
+  const extra = fieldsOf('staff');
+  const rows = list.map((r) => { const m = S.staff[r.id] || {}; return '<tr class="click' + (S.staffSel === r.id ? ' sel' : '') + '" data-act="ssel" data-id="' + esc(r.id) + '"><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b>' + (m.active === false ? ' <span class="chip">退職・休職</span>' : '') + '</td><td>' + esc(colorName(r.color) || r.color) + '</td>' + extra.slice(0, 3).map((f) => '<td>' + esc((m.ext || {})[f.key] || '') + '</td>').join('') + '</tr>'; }).join('');
+  return '<div class="row"><h1>担当者</h1><span class="chip">' + list.length + '名</span><span class="grow"></span><p class="hint">名前と色はRe三郎・日誌郎と共通です。〆三郎・割振郎の色は次の段階でここに合わせます。</p></div>' +
+    '<div class="split"><div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th>色</th>' + extra.slice(0, 3).map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div><div>' + staffFormHTML() + '</div></div>';
+}
+function staffFormHTML() {
+  const r = staffList().find((x) => x.id === S.staffSel);
+  if (!r) return '<div class="panel pad"><p class="hint">左の一覧から担当者を選ぶと、ここで編集できます。担当者の追加はRe三郎の設定から行ってください。</p></div>';
+  const m = S.staff[r.id] || {}, ext = m.ext || {};
+  return '<div class="panel pad"><h2>' + esc(r.name) + '</h2><div class="form">' +
+    '<label class="fld full"><span>名前（Re三郎の表示名）</span><input class="input" id="s_name" value="' + esc(r.name) + '"></label>' +
+    '<div class="fld full"><span>色</span><div class="row" style="gap:6px">' + COLORS.map(([c, l]) => '<label style="display:inline-flex;align-items:center;gap:4px;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;cursor:pointer' + (String(r.color).toLowerCase() === c ? ';background:#e8eefc;border-color:var(--blue)' : '') + '"><input type="radio" name="s_color" value="' + c + '"' + (String(r.color).toLowerCase() === c ? ' checked' : '') + '><i class="dot" style="background:' + c + '"></i>' + l + '</label>').join('') + '</div></div>' +
+    '<label class="fld"><span>状態</span><select class="input" id="s_active"><option value="1"' + (m.active === false ? '' : ' selected') + '>在籍</option><option value="0"' + (m.active === false ? ' selected' : '') + '>退職・休職</option></select></label>' +
+    '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
+    fieldsOf('staff').map((f) => fieldInput('sx_' + f.key, f, ext[f.key])).join('') +
+    '<label class="fld full"><span>メモ</span><textarea class="input" id="s_memo" rows="2">' + esc(m.memo || '') + '</textarea></label>' +
+    '</div><p class="hint" style="margin-top:10px">名前を変えると、Re三郎・日誌郎の表示も変わります。割振郎・〆三郎は担当者を名前で覚えているので、名前を変えるときは先に相談してください。</p>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="sclose">閉じる</button><button class="btn primary" data-act="ssave">保存</button></div></div>';
+}
+async function staffSave() {
+  const r = staffList().find((x) => x.id === S.staffSel); if (!r) return;
+  const name = $('#s_name').value.trim(); if (!name) { toast('名前を入れてください'); return; }
+  const colorEl = document.querySelector('input[name="s_color"]:checked'); const color = colorEl ? colorEl.value : r.color;
+  const ext = {}; fieldsOf('staff').forEach((f) => { const v = ($('#sx_' + f.key) || {}).value; if (v && v.trim()) ext[f.key] = v.trim(); });
+  const upd = {};
+  if (name !== r.name) upd['meta/resources/' + r.idx + '/name'] = name;
+  if (color !== r.color) upd['meta/resources/' + r.idx + '/color'] = color;
+  upd[ROOT + '/staff/' + r.id] = { active: $('#s_active').value === '1', ext, memo: $('#s_memo').value, updatedAt: Date.now() };
+  try { await update(ref(db), upd); toast('保存しました'); render(); } catch (e) { toast('保存できませんでした：' + e.message); }
+}
+
+/* ----- 項目の設定 ----- */
+function fieldsHTML() {
+  const block = (k, title) => '<div class="panel pad"><h2>' + title + '</h2><table class="t"><thead><tr><th style="width:46%">項目名</th><th>種類</th><th>幅</th><th></th></tr></thead><tbody>' +
+    fieldsOf(k).map((f, i) => '<tr><td><input class="input" style="width:100%" data-act="fl" data-k="' + k + '" data-i="' + i + '" value="' + esc(f.label) + '"></td><td><select class="input" data-act="ft" data-k="' + k + '" data-i="' + i + '">' + [['text', '文字'], ['textarea', '長い文'], ['tel', '電話'], ['email', 'メール'], ['date', '日付'], ['number', '数字']].map(([t, l]) => '<option value="' + t + '"' + (f.type === t ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></td><td><select class="input" data-act="fw" data-k="' + k + '" data-i="' + i + '"><option value="0"' + (f.wide ? '' : ' selected') + '>半分</option><option value="1"' + (f.wide ? ' selected' : '') + '>全幅</option></select></td>' +
+      '<td class="num"><button class="btn sm" data-act="fup" data-k="' + k + '" data-i="' + i + '"' + (i ? '' : ' disabled') + '>↑</button> <button class="btn sm danger" data-act="fdel" data-k="' + k + '" data-i="' + i + '">削除</button></td></tr>').join('') +
+    '</tbody></table><div class="row" style="margin-top:10px"><input class="input" id="fnew_' + k + '" placeholder="追加する項目名（例：顧問契約日、銀行口座、MF請求先名）" style="flex:1"><button class="btn primary" data-act="fadd" data-k="' + k + '">＋ 項目を追加</button></div></div>';
+  return '<div class="row"><h1>項目の設定</h1><span class="grow"></span><p class="hint">ここで足した項目は、お客さん・担当者の入力欄にすぐ出ます。項目を消しても、入っていたデータは残ります（項目を戻せばまた見えます）。</p></div>' +
+    block('clients', 'お客さんの項目') + block('staff', '担当者の項目');
+}
+async function saveFields(k, arr) { try { await set(ref(db, ROOT + '/fields/' + k), arr.map((f) => ({ key: f.key, label: f.label, type: f.type || 'text', wide: !!f.wide }))); toast('項目を保存しました'); } catch (e) { toast('保存できませんでした：' + e.message); } }
+
+/* ---------- 操作 ---------- */
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-act]'); if (!t) return;
+  const a = t.dataset.act;
+  if (a === 'login') {
+    const p = ($('#pin') || {}).value || '';
+    if (!/^\d{4}$/.test(p)) { toast('数字4桁で入れてください'); return; }
+    const h = await sha('nippo:' + ADMIN_ID + ':' + p);
+    if (h !== S.pinHash) { toast('暗証番号が違います'); return; }
+    LS.set('motojime.ok', h); S.ok = true; render(); return;
+  }
+  if (a === 'logout') { LS.del('motojime.ok'); S.ok = false; render(); return; }
+  if (a === 'view') { S.view = t.dataset.v; render(); return; }
+  if (a === 'csel') { S.sel = t.dataset.id; render(); return; }
+  if (a === 'cnew') { S.sel = '__new'; render(); return; }
+  if (a === 'cclose') { S.sel = null; render(); return; }
+  if (a === 'csave') { clientSave(); return; }
+  if (a === 'cdel') {
+    const c = S.clients[S.sel]; if (!c) return;
+    if (!confirm('「' + c.name + '」を元締太郎から削除します。元に戻せません。よろしいですか？')) return;
+    try { await remove(ref(db, ROOT + '/clients/' + S.sel)); S.sel = null; toast('削除しました'); render(); } catch (e) { toast('削除できませんでした：' + e.message); }
+    return;
+  }
+  if (a === 'ssel') { S.staffSel = t.dataset.id; render(); return; }
+  if (a === 'sclose') { S.staffSel = null; render(); return; }
+  if (a === 'ssave') { staffSave(); return; }
+  if (a === 'fadd') {
+    const k = t.dataset.k, el = $('#fnew_' + k), label = (el.value || '').trim(); if (!label) { toast('項目名を入れてください'); return; }
+    saveFields(k, fieldsOf(k).concat([{ key: 'f' + uid(), label, type: 'text' }])); return;
+  }
+  if (a === 'fdel') {
+    const k = t.dataset.k, i = +t.dataset.i, arr = fieldsOf(k).slice();
+    if (!confirm('項目「' + arr[i].label + '」を消しますか？（入っていたデータは残ります）')) return;
+    arr.splice(i, 1); saveFields(k, arr); return;
+  }
+  if (a === 'fup') { const k = t.dataset.k, i = +t.dataset.i, arr = fieldsOf(k).slice(); if (i < 1) return; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; saveFields(k, arr); return; }
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
+  if (a === 'kind') { S.kind = t.value; render(); return; }
+  if (a === 'ckind') { const f = $('#c_fiscal'); if (f) f.disabled = t.value === 'indiv'; return; }
+  if (a === 'fl' || a === 'ft' || a === 'fw') {
+    const k = t.dataset.k, i = +t.dataset.i, arr = fieldsOf(k).map((x) => ({ ...x }));
+    if (a === 'fl') { if (!t.value.trim()) { toast('項目名を入れてください'); return; } arr[i].label = t.value.trim(); }
+    if (a === 'ft') arr[i].type = t.value;
+    if (a === 'fw') arr[i].wide = t.value === '1';
+    saveFields(k, arr);
+  }
+});
+document.addEventListener('input', (ev) => { if (ev.target.dataset && ev.target.dataset.act === 'q') { S.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = document.querySelector('[data-act="q"]'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } } });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'pin') document.querySelector('[data-act="login"]').click(); });
+
+boot();
+</script>
+</body>
+</html>
