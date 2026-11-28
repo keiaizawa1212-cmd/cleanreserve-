@@ -81,6 +81,7 @@ const NOT_STAFF = ['会議室', 'プラウド貸出'];
 /* 最初から用意しておく「足せる項目」。画面の「項目の設定」から追加・名前変更・削除できる */
 const DEFAULT_FIELDS = {
   clients: [
+    { key: 'short', label: '略称（検索用）', type: 'text' },
     { key: 'zip', label: '郵便番号', type: 'text' },
     { key: 'address', label: '住所', type: 'text', wide: true },
     { key: 'tel', label: '電話番号', type: 'tel' },
