@@ -123,6 +123,7 @@
     .badge-high{ background:#fff !important; color:#b42318 !important; border-color:#e3a39c !important; }
     .badge-medium{ background:#fff !important; color:#5c6270 !important; border-color:#c9ccd8 !important; }
     .badge-low{ background:#fff !important; color:#8a8f9c !important; border-color:#e3e5ee !important; }
+    .badge-none{ background:#f4f5fa !important; color:#8a8f9c !important; border:1px dashed #c9ccd8 !important; }
     .client-row{ background:#fff !important; border:1px solid var(--line2) !important; border-radius:6px !important; }
     .client-row:hover{ background:var(--stripe) !important; border-color:var(--line) !important; }
     .tab-btn{ color:#4a4f5e !important; background:linear-gradient(#f2f3f7,#dfe1ea) !important; border:1px solid var(--line) !important; border-radius:6px !important; font-size:14px !important; }
@@ -219,6 +220,7 @@
           <option value="high">高負荷</option>
           <option value="medium">中負荷</option>
           <option value="low">低負荷</option>
+          <option value="none">未区分</option>
         </select>
       </div>
     </div>
@@ -390,8 +392,12 @@
 const VOLUME_CONFIG = {
   high:   { label: '高負荷', weight: 3, colors: { bg:'rgba(239,68,68,0.85)', border:'rgba(220,38,38,1)', light:'rgba(239,68,68,0.1)' } },
   medium: { label: '中負荷', weight: 2, colors: { bg:'rgba(245,158,11,0.85)', border:'rgba(217,119,6,1)', light:'rgba(245,158,11,0.1)' } },
-  low:    { label: '低負荷', weight: 1, colors: { bg:'rgba(59,130,246,0.85)',  border:'rgba(37,99,235,1)',  light:'rgba(59,130,246,0.1)' } }
+  low:    { label: '低負荷', weight: 1, colors: { bg:'rgba(59,130,246,0.85)',  border:'rgba(37,99,235,1)',  light:'rgba(59,130,246,0.1)' } },
+  none:   { label: '未区分', weight: 0, colors: { bg:'rgba(156,163,175,0.85)', border:'rgba(107,114,128,1)', light:'rgba(156,163,175,0.1)' } }
 };
+// 4つの質問にすべて答えた会社だけ負荷を表示。それ以外は「未区分」
+function isJudged(c) { return !!(c.volQ && ['q1','q2','q3','q4'].every(k => c.volQ[k] != null)); }
+function volKey(c) { return isJudged(c) ? (c.volume || 'medium') : 'none'; }
 const MONTH_NAMES = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
 const STAFF_COLORS = [
   { bg:'rgba(99,102,241,0.85)',  border:'rgba(79,70,229,1)' },
@@ -496,7 +502,7 @@ function getFiltered() {
   const clients = visibleClients();
   return clients.filter(c => {
     const vf = document.getElementById('volumeFilter')?.value || 'all';
-    if (vf !== 'all' && c.volume !== vf) return false;
+    if (vf !== 'all' && volKey(c) !== vf) return false;
     if (filterStaff !== 'all' && c.staff !== filterStaff) return false;
     return true;
   });
@@ -618,7 +624,7 @@ function renderMonthCards() {
     const loadColor = total >= capacity ? '#ef4444' : total >= capacity*0.7 ? '#f59e0b' : '#22c55e';
     const loadText = total >= capacity ? '満杯に近い' : total >= capacity*0.7 ? 'やや混雑' : '余裕あり';
     const names = list.map(c => {
-      const vol = VOLUME_CONFIG[c.volume||'medium'];
+      const vol = VOLUME_CONFIG[volKey(c)];
       return `<div class="text-xs text-slate-300 py-0.5 flex items-center gap-1">
         <span class="legend-dot" style="background:${staffTint(c.staff).border};"></span>${c.name}
       </div>`;
@@ -643,8 +649,8 @@ function renderStats() {
   const clients = visibleClients();
   const el = document.getElementById('statsRow');
   if (!el) return;
-  const byVol = { high:0, medium:0, low:0 };
-  clients.forEach(c => byVol[c.volume||'medium']++);
+  const byVol = { high:0, medium:0, low:0, none:0 };
+  clients.forEach(c => byVol[volKey(c)]++);
   const staffSet = [...new Set(clients.map(c=>c.staff).filter(Boolean))];
   const flagCount = clients.filter(c=>c.changeFlag).length;
   el.innerHTML = [
@@ -708,7 +714,7 @@ function renderClientList(searchQuery='') {
     return;
   }
   el.innerHTML = filtered.map(c => {
-    const vol = VOLUME_CONFIG[c.volume||'medium'];
+    const vol = VOLUME_CONFIG[volKey(c)];
     const fm = filingOf(c);
     const flagHtml = c.changeFlag ? `<div class="flex items-center gap-1 text-xs mt-1"><span class="pulse-dot"></span><span class="text-amber-300">${c.changeNote||'決算月変更検討中'}</span></div>` : '';
     const memoHtml = c.memo ? `<span class="text-xs text-slate-400 ml-2"><i class="fas fa-sticky-note mr-1"></i>${c.memo}</span>` : '';
@@ -723,7 +729,7 @@ function renderClientList(searchQuery='') {
         ${flagHtml}
       </div>
       <div class="flex items-center gap-2">
-        <span class="volume-badge badge-${c.volume||'medium'}">${vol.label}</span>
+        <span class="volume-badge badge-${volKey(c)}">${vol.label}</span>
         ${c.staff ? `<span class="text-xs px-2 py-0.5 rounded-full font-medium" style="background:${(staffColorMap[c.staff]||STAFF_COLORS[0]).bg};color:white;">${c.staff}</span>` : ''}
       </div>
       <div class="flex gap-2">
@@ -752,10 +758,10 @@ function renderMonthDetail() {
     const m=i+1; const list=monthData[m]; const total=list.length;
     const capacity=6; const pct=Math.min((total/capacity)*100,100);
     const loadColor = total>=capacity?'#ef4444':total>=capacity*0.7?'#f59e0b':'#22c55e';
-    const byVol={high:0,medium:0,low:0};
-    list.forEach(c=>byVol[c.volume||'medium']++);
+    const byVol={high:0,medium:0,low:0,none:0};
+    list.forEach(c=>byVol[volKey(c)]++);
     const items = list.map(c => {
-      const vol = VOLUME_CONFIG[c.volume||'medium'];
+      const vol = VOLUME_CONFIG[volKey(c)];
       return `<div class="p-2 rounded-lg" style="background:${staffTint(c.staff).light};border:1px solid ${staffTint(c.staff).border}40;border-left:5px solid ${staffTint(c.staff).border};">
         <div class="flex items-start justify-between gap-2">
           <div>
@@ -764,7 +770,7 @@ function renderMonthDetail() {
             ${c.memo?'<div class="text-xs text-slate-400">'+c.memo+'</div>':''}
             ${c.changeFlag?'<div class="flex items-center gap-1 mt-1"><span class="pulse-dot"></span><span class="text-xs text-amber-300">'+(c.changeNote||'変更検討中')+'</span></div>':''}
           </div>
-          <span class="volume-badge badge-${c.volume||'medium'} shrink-0">${vol.label}</span>
+          <span class="volume-badge badge-${volKey(c)} shrink-0">${vol.label}</span>
         </div>
       </div>`;
     }).join('');
@@ -777,6 +783,7 @@ function renderMonthDetail() {
         ${byVol.high>0?'<span class="volume-badge badge-high text-xs">'+VOLUME_CONFIG.high.label+' '+byVol.high+'</span>':''}
         ${byVol.medium>0?'<span class="volume-badge badge-medium text-xs">'+VOLUME_CONFIG.medium.label+' '+byVol.medium+'</span>':''}
         ${byVol.low>0?'<span class="volume-badge badge-low text-xs">'+VOLUME_CONFIG.low.label+' '+byVol.low+'</span>':''}
+        ${byVol.none>0?'<span class="volume-badge badge-none text-xs">'+VOLUME_CONFIG.none.label+' '+byVol.none+'</span>':''}
       </div>
       <div class="progress-bar-bg mb-3"><div class="progress-bar-fill" style="width:${pct}%;background:${loadColor};"></div></div>
       ${total===0?'<div class="text-center text-slate-500 py-3 text-sm"><i class="fas fa-check-circle text-green-500 mr-2"></i>空き枠十分にあります</div>':'<div class="space-y-2">'+items+'</div>'}
@@ -844,7 +851,7 @@ function updateVolResult() {
     el.textContent = '判定：' + VOLUME_CONFIG[r.vol].label + '（' + r.p + '点）';
     el.style.color = r.vol === 'high' ? '#b42318' : r.vol === 'medium' ? '#a15c07' : '#08643f';
   } else {
-    el.textContent = '判定：未回答の質問があります（今の設定：' + VOLUME_CONFIG[document.getElementById('inputVolume').value].label + 'のまま）';
+    el.textContent = '判定：未回答の質問があります（4つすべて答えるまで「未区分」）';
     el.style.color = '#5c6270';
   }
 }
@@ -902,7 +909,7 @@ function exportData() {
   const headers=['クライアント名','決算月','申告月','作業ボリューム','担当者','業種','メモ','変更フラグ','変更メモ'];
   const rows=clients.map(c=>[
     c.name, (isIndividual(c)?'個人':c.fiscalMonth+'月'), filingOf(c)+'月',
-    VOLUME_CONFIG[c.volume||'medium'].label, c.staff, c.industry, c.memo,
+    VOLUME_CONFIG[volKey(c)].label, c.staff, c.industry, c.memo,
     c.changeFlag?'検討中':'', c.changeNote
   ]);
   const csv=[headers,...rows].map(r=>r.map(v=>'"'+(v||'')+'"').join(',')).join('\n');
