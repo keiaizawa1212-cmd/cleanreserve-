@@ -838,8 +838,8 @@ function escapeAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&q
 // ============================================================
 const STAFF_NAMES = ['北村　恵美','相澤　系','橋口　周公','岡村　宏之','岡本　朗','田中　慎太朗','水谷　あき子','木村　由子','岡村　由樹子'];
 // （旧）件数だけの目安。今は下の点数方式で判定
-// 担当者の色（利三郎の色。木村さん・岡村由樹子さんは利三郎で他の人と同じ色のため別の色）
-const STAFF_COLOR_HEX = { '北村　恵美':'#c2410c', '相澤　系':'#7c3aed', '橋口　周公':'#b91c5c', '岡村　宏之':'#0e7490', '岡本　朗':'#b45309', '田中　慎太朗':'#1a46d8', '水谷　あき子':'#0a8f72', '木村　由子':'#4d7c0f', '岡村　由樹子':'#475569' };
+// 担当者の色（利三郎と共通。変えるときは利三郎の設定と両方そろえる）
+const STAFF_COLOR_HEX = { '北村　恵美':'#ea580c', '相澤　系':'#1a46d8', '橋口　周公':'#db2777', '岡村　宏之':'#0d9488', '岡本　朗':'#92400e', '田中　慎太朗':'#16a34a', '水谷　あき子':'#7c3aed', '木村　由子':'#ca8a04', '岡村　由樹子':'#0284c7' };
 function staffTint(name) {
   const hex = STAFF_COLOR_HEX[name] || (name ? '#64748b' : '#9ca3af');
   return { border: hex, bar: hex + 'd9', light: hex + '14', bg: hex };
@@ -887,7 +887,7 @@ function renderStaffLoad() {
     const mine = list.filter(c => (c.staff || '') === name);
     const counts = new Array(13).fill(0);
     mine.forEach(c => { counts[monthOf(c)]++; });
-    html += '<tr><td class="name">' + (name || '<span style="color:#a8adbd">未設定</span>') + '</td>';
+    html += '<tr><td class="name" style="box-shadow:inset 6px 0 0 ' + staffTint(name).border + ';padding-left:14px;color:' + staffTint(name).border + '">' + (name || '未設定') + '</td>';
     for (let m = 1; m <= 12; m++) {
       const n = counts[m]; colTotals[m] += n;
       const sc = loadScore(mine.filter(c => monthOf(c) === m));
