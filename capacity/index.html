@@ -188,7 +188,7 @@
   </div>
 
   <!-- STATS -->
-  <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6" id="statsRow"></div>
+  <div class="grid grid-cols-3 gap-4 mb-6" id="statsRow"></div>
 
   <!-- TABS -->
   <div class="flex gap-2 mb-5 flex-wrap">
@@ -299,13 +299,48 @@
             <option value="10">10月申告</option><option value="11">11月申告</option><option value="12">12月申告</option>
           </select>
         </div>
-        <div>
-          <label class="block text-sm font-medium text-slate-300 mb-1">作業ボリューム</label>
-          <select id="inputVolume" class="form-input">
+        <div class="col-span-2">
+          <label class="block text-sm font-medium text-slate-300 mb-1">作業ボリューム（4つの質問で自動判定：0〜1点＝低負荷、2点＝中負荷、3点以上＝高負荷）</label>
+          <select id="inputVolume" class="form-input" style="display:none;">
             <option value="high">高負荷（Heavy）</option>
             <option value="medium" selected>中負荷（Standard）</option>
             <option value="low">低負荷（Light）</option>
           </select>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm text-slate-300">申告時に6か月以上の期中入力があるか</span>
+              <select id="q1" class="form-input" style="width:auto;flex:none;">
+                <option value="">未回答</option>
+                <option value="0">いいえ（0点）</option>
+                <option value="2">はい（2点）</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm text-slate-300">資料収集に時間がかかるクライアントか</span>
+              <select id="q2" class="form-input" style="width:auto;flex:none;">
+                <option value="">未回答</option>
+                <option value="0">いいえ（0点）</option>
+                <option value="1">はい（1点）</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm text-slate-300">恒常的に特殊税務論点（外税控除や有価証券売買など）があるか</span>
+              <select id="q3" class="form-input" style="width:auto;flex:none;">
+                <option value="">未回答</option>
+                <option value="0">いいえ（0点）</option>
+                <option value="2">はい（2点）</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm text-slate-300">売上5億円以上の法人か</span>
+              <select id="q4" class="form-input" style="width:auto;flex:none;">
+                <option value="">未回答</option>
+                <option value="0">いいえ（0点）</option>
+                <option value="1">はい（1点）</option>
+              </select>
+            </div>
+          </div>
+          <div id="volResult" class="mt-2 text-sm font-bold"></div>
         </div>
         <div>
           <label class="block text-sm font-medium text-slate-300 mb-1">担当者</label>
@@ -330,7 +365,7 @@
           <label class="block text-sm font-medium text-slate-300 mb-1">メモ・備考</label>
           <input type="text" id="inputMemo" placeholder="例：記帳代行なし、確認事項あり" class="form-input" />
         </div>
-        <div class="col-span-2">
+        <div class="col-span-2" style="display:none;"><!-- 決算月変更検討中のフラグ（使わないので非表示） -->
           <label class="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" id="inputChangeFlag" class="w-4 h-4 rounded" />
             <span class="text-sm text-slate-300">決算月変更検討中のフラグを立てる</span>
@@ -616,7 +651,6 @@ function renderStats() {
     { icon:'fa-building', label:'総クライアント数', value: clients.length+(kindMode==='indiv'?'名':'社'), color:'#6366f1' },
     { icon:'fa-users', label:'担当者数', value: staffSet.length+'名', color:'#8b5cf6' },
     { icon:'fa-exclamation-triangle', label:'高負荷クライアント', value: byVol.high+'社', color:'#ef4444' },
-    { icon:'fa-flag', label:'決算月変更検討中', value: flagCount+'社', color:'#f59e0b' },
   ].map(s => `<div class="stat-card p-4"><div class="flex items-center gap-3">
     <div class="w-9 h-9 rounded-lg flex items-center justify-center" style="background:${s.color}22;">
       <i class="fas ${s.icon}" style="color:${s.color};"></i>
@@ -758,6 +792,7 @@ function openModal() {
   document.getElementById('modalTitle').innerHTML='<i class="fas fa-plus-circle text-indigo-400 mr-2"></i>クライアント追加';
   document.getElementById('clientForm').reset();
   document.getElementById('changeFlagDetail').classList.add('hidden');
+  updateVolResult();
   document.getElementById('modal').classList.remove('hidden');
 }
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
@@ -777,6 +812,8 @@ function editClient(id) {
   document.getElementById('inputChangeFlag').checked=c.changeFlag||false;
   document.getElementById('inputChangeNote').value=c.changeNote||'';
   if(c.changeFlag) document.getElementById('changeFlagDetail').classList.remove('hidden');
+  VOL_QS.forEach(id => { document.getElementById(id).value = (c.volQ && c.volQ[id] != null) ? String(c.volQ[id]) : ''; });
+  updateVolResult();
   document.getElementById('modal').classList.remove('hidden');
 }
 
@@ -790,6 +827,28 @@ document.getElementById('inputFiscalMonth').addEventListener('change', function(
   const v = this.value; if (!v) return;
   document.getElementById('inputFilingMonth').value = v === 'individual' ? 3 : getFilingMonth(Number(v), 2);
 });
+
+// 作業ボリュームの自動判定（4つの質問の合計点：0〜1点＝低負荷、2点＝中負荷、3点以上＝高負荷）
+const VOL_QS = ['q1','q2','q3','q4'];
+function volFromAnswers() {
+  const vals = VOL_QS.map(id => document.getElementById(id).value);
+  if (vals.some(x => x === '')) return null;
+  const p = vals.reduce((s, x) => s + Number(x), 0);
+  return { p, vol: p <= 1 ? 'low' : p <= 2 ? 'medium' : 'high' };
+}
+function updateVolResult() {
+  const r = volFromAnswers();
+  const el = document.getElementById('volResult');
+  if (r) {
+    document.getElementById('inputVolume').value = r.vol;
+    el.textContent = '判定：' + VOLUME_CONFIG[r.vol].label + '（' + r.p + '点）';
+    el.style.color = r.vol === 'high' ? '#b42318' : r.vol === 'medium' ? '#a15c07' : '#08643f';
+  } else {
+    el.textContent = '判定：未回答の質問があります（今の設定：' + VOLUME_CONFIG[document.getElementById('inputVolume').value].label + 'のまま）';
+    el.style.color = '#5c6270';
+  }
+}
+VOL_QS.forEach(id => document.getElementById(id).addEventListener('change', updateVolResult));
 
 document.getElementById('inputChangeFlag').addEventListener('change', function() {
   document.getElementById('changeFlagDetail').classList.toggle('hidden', !this.checked);
@@ -805,6 +864,7 @@ document.getElementById('clientForm').addEventListener('submit', async function(
     fiscalMonth: (function(v){ return v === 'individual' ? 'individual' : parseInt(v); })(document.getElementById('inputFiscalMonth').value),
     filingMonth: parseInt(document.getElementById('inputFilingMonth').value) || null,
     volume: document.getElementById('inputVolume').value,
+    volQ: (function(){ const o = {}; VOL_QS.forEach(id => { const x = document.getElementById(id).value; o[id] = x === '' ? null : Number(x); }); return o; })(),
     staff: document.getElementById('inputStaff').value.trim(),
     industry: document.getElementById('inputIndustry').value.trim(),
     memo: document.getElementById('inputMemo').value.trim(),
