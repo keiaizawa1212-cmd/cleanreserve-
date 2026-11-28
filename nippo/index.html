@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>日報（仮）— 三村会計事務所</title>
+<!--
+  日報（仮）
+  ・利三郎とは別ページ。データは利三郎と同じFirebase（Realtime Database）の「nippo」の下だけに保存。
+  ・やめるときは：このフォルダ（nippo/）を削除、利三郎(v53)の「日報（仮）」タブのコードを削除、
+    Firebaseのデータベースで「nippo」を削除、の3つで元どおり。
+  ・会社の一覧はキャパシティ管理表（Firestore）から読み込むだけ（書き込みはしない）。
+-->
+<style>
+:root{
+  --bg:#f2f3f7; --panel:#fff; --ink:#1f232e; --sub:#5c6270; --line:#c9ccd8; --line2:#e3e5ee; --stripe:#f4f5fa; --blue:#1a46d8;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Meiryo","Meiryo UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14.5px;line-height:1.55}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.tabbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#e8eaf1;border-bottom:1px solid var(--line);padding:0 10px}
+.tabs{display:flex;flex-wrap:wrap}
+.tab{padding:9px 18px 8px;font-size:14px;font-weight:700;color:#4a4f5e;border:0;border-right:1px solid var(--line);background:linear-gradient(#f2f3f7,#dfe1ea);text-decoration:none;white-space:nowrap}
+.tab.on{background:linear-gradient(#fdfdfd,#e9ebf2);color:var(--ink);box-shadow:inset 0 3px 0 var(--blue)}
+.tab:hover{color:var(--ink)}
+.grow{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.btn{border-radius:6px;padding:7px 14px;font-weight:700;font-size:13.5px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.btn:hover{background:var(--stripe)}
+.btn.primary{background:var(--blue);color:#fff;border-color:#12379f}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:#b42318}
+.btn.sm{padding:4px 10px;font-size:12.5px}
+.pill{border:1px solid var(--line);background:#ece7fb;color:#5b3fb0;border-radius:999px;padding:4px 12px;font-weight:700}
+.wrap{padding:16px 20px;display:flex;flex-direction:column;gap:14px;max-width:1500px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.pad{padding:14px 18px}
+h1{font-size:21px;margin:0}
+h2{font-size:15px;margin:0 0 10px}
+.hint{font-size:12px;color:var(--sub);margin:0}
+.input{border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:#fff}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{background:#e8eaf1;color:#4a4f5e;text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:7px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+table.t .num{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+/* タイムライン */
+.tl{background:#fff;border:1px solid var(--line);border-radius:8px;overflow-x:auto}
+.tl-in{min-width:900px}
+.tl-head{display:flex;background:#e8eaf1;border-bottom:1px solid var(--line);font-size:12.5px;font-weight:700;color:#4a4f5e}
+.tl-lab{width:170px;flex:none;padding:8px 12px;border-right:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.tl-hours{flex:1;display:grid}
+.tl-hours div{padding:8px 4px;border-right:1px solid var(--line2)}
+.tl-row{display:flex;min-height:120px}
+.track{position:relative;flex:1;user-select:none;cursor:crosshair}
+.slot{position:absolute;top:0;bottom:0;border-right:1px solid var(--line2)}
+.slot.h{border-right-color:var(--line)}
+.blk{position:absolute;top:8px;bottom:8px;border-radius:6px;padding:5px 7px;overflow:hidden;cursor:pointer;font-size:12px;line-height:1.35}
+.blk b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#4a4f5e}
+.blk.fix{background:#fff7ed!important;border:1px dashed #ea580c!important;border-left:5px solid #ea580c!important}
+.sel{position:absolute;top:4px;bottom:4px;background:rgba(26,70,216,.15);border:1px dashed var(--blue);border-radius:6px;pointer-events:none}
+/* ダイアログ */
+.ov{position:fixed;inset:0;background:rgba(31,35,46,.45);z-index:90;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
+.dlg{background:#fff;border-radius:10px;width:min(520px,100%);box-shadow:0 20px 50px rgba(31,35,46,.35)}
+.dlg-h{padding:14px 18px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:8px}
+.dlg-b{padding:14px 18px;display:flex;flex-direction:column;gap:12px}
+.dlg-f{padding:12px 18px;border-top:1px solid var(--line2);display:flex;gap:8px;justify-content:flex-end}
+.fld{display:flex;flex-direction:column;gap:4px}
+.fld label{font-size:13px;font-weight:700}
+.err{color:#b42318;font-size:12.5px;font-weight:700}
+.bar{display:flex;height:12px;border-radius:3px;overflow:hidden;background:var(--line2)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi .panel{padding:10px 14px}
+.kpi .v{font-size:21px;font-weight:800}
+.kpi .l{font-size:12px;color:var(--sub)}
+.bad td{background:#fdecea}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2f3a;color:#fff;font-size:13px;font-weight:700;padding:9px 18px;border-radius:999px;z-index:99;opacity:0;transition:.25s;pointer-events:none}
+.toast.on{opacity:1}
+.login{max-width:440px;margin:60px auto;padding:26px}
+.mgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+@media(max-width:640px){.mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wrap{padding:12px}}
+</style>
+</head>
+<body>
+<div id="app"><p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p></div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+import { getDatabase, ref, onValue, set, update, remove, push, get } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js';
+import { getFirestore, collection, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+
+/* ---------- 接続先 ---------- */
+const CR_CFG = { apiKey:"AIzaSyA1Hz7AmLAdqKO7uZdpB1JAVnenyaHHF3Y", authDomain:"cleanreserve-cd29a.firebaseapp.com", databaseURL:"https://cleanreserve-cd29a-default-rtdb.firebaseio.com", projectId:"cleanreserve-cd29a" };
+const CAP_CFG = { apiKey:"AIzaSyB729tKtfdqu8gXddqSSywoYLfg5T8o6JU", authDomain:"sinkokukyapakanri.firebaseapp.com", projectId:"sinkokukyapakanri", appId:"1:338723781519:web:e83b5e1e8eff7d7cab69fa" };
+const ROOT = 'nippo';                 // このアプリのデータはすべてここ
+const ADMIN = '相澤系';               // 管理者（空白を除いた名前）
+const NOT_STAFF = ['会議室','プラウド貸出'];
+const OFFICE = { id:'__office', name:'事務所内（会社に紐づかない作業）' };
+const DEFAULT_CATS = [
+  ['0001','往査'],['0002','月次業務'],['0003','法人税・消費税決算業務'],['0004','所得税・消費税申告業務'],
+  ['0005','社保・給与業務'],['0006','相続税・贈与税申告業務'],['0007','年調・法調・住民税・償却資産'],['0008','外部研修'],
+  ['0009','相談助言'],['0010','打合せ'],['0011','月次業務レビュー'],['0012','申告レビュー業務'],
+  ['0013','伝票入力業務'],['0014','税務調査業務'],['0015','電子申告業務']
+];
+const H0 = 7, H1 = 21, SLOT = 30;     // タイムライン 7:00〜21:00、30分きざみ
+const PAL = ['#1a46d8','#ea580c','#0d9488','#7c3aed','#db2777','#16a34a','#92400e','#eab308','#0284c7','#8a8f9c','#dc2626','#1f2937'];
+
+/* ---------- 小道具 ---------- */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = (s) => String(s || '').replace(/[\s　]+/g, '');
+const pad = (n) => String(n).padStart(2, '0');
+const toMin = (s) => { const p = String(s).split(':'); return (+p[0]) * 60 + (+p[1] || 0); };
+const fromMin = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => ymd(new Date());
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const ymOf = (s) => s.slice(0, 7);
+const ymAdd = (ym, n) => { let y = +ym.slice(0, 4), m = +ym.slice(5, 7) + n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; } return y + '-' + pad(m); };
+const ymLabel = (ym) => (+ym.slice(0, 4)) + '年' + (+ym.slice(5, 7)) + '月';
+const WD = ['日','月','火','水','木','金','土'];
+const dateLabel = (s) => { const d = new Date(s + 'T00:00:00'); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）'; };
+const hrs = (min) => (Math.round(min / 6) / 10).toFixed(1) + 'h';
+const yen = (n) => Math.round(n || 0).toLocaleString('ja-JP');
+const num = (v) => { const n = Number(String(v ?? '').replace(/[,，円\s]/g, '')); return isFinite(n) ? n : 0; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+/* ---------- 状態 ---------- */
+const S = {
+  ready: { res: false, nippo: false, clients: false },
+  resources: [], clients: [], cats: {}, entries: {}, pins: {}, sales: {}, settings: { rate: 5000 },
+  me: LS.get('nippo.me', null), view: 'day', date: today(), who: null,
+  aggMonth: ymOf(today()), aggMode: 'client', aggStaff: '',
+  plStaff: '', plScope: 'all', plOffset: 0, plClient: null,
+  dlg: null, drag: null
+};
+const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.name)));
+const resById = (id) => S.resources.find((r) => r.id === id);
+const meRes = () => (S.me ? resById(S.me) : null);
+const isAdmin = () => { const r = meRes(); return !!r && norm(r.name) === ADMIN; };
+const colorOf = (id) => (resById(id) || {}).color || '#9ca3af';
+const clientById = (id) => (id === OFFICE.id ? OFFICE : S.clients.find((c) => c.id === id));
+const catName = (code) => { const c = Object.values(S.cats).find((x) => x.code === code); return c ? c.name : ''; };
+const catsSorted = () => Object.entries(S.cats).map(([k, v]) => ({ key: k, ...v })).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+
+/* 申告月（キャパシティ管理表と同じ考え方） */
+function filingMonthOf(c) {
+  if (c.filingMonth) return Number(c.filingMonth);
+  if (c.fiscalMonth === 'individual') return 3;
+  const f = Number(c.fiscalMonth) || 3, o = c.deadlineOffset || 2;
+  return ((f - 1 + o) % 12) + 1;
+}
+/* お客さんごとの1年：前の申告の翌月〜次の申告月。offset=0 は今月を含む1年、-1はその前 */
+function cycleOf(c, offset) {
+  const F = filingMonthOf(c), t = ymOf(today()), Y = +t.slice(0, 4), M = +t.slice(5, 7);
+  const endY = (M <= F ? Y : Y + 1) + (offset || 0);
+  const end = endY + '-' + pad(F), start = ymAdd(end, -11);
+  return { start, end };
+}
+const inYm = (ym, cy) => ym >= cy.start && ym <= cy.end;
+
+/* 全記録を平らに */
+function allEntries() {
+  const out = [];
+  Object.entries(S.entries || {}).forEach(([rid, days]) => Object.entries(days || {}).forEach(([d, items]) => Object.entries(items || {}).forEach(([id, e]) => out.push({ ...e, id, rid, date: d }))));
+  return out;
+}
+const dur = (e) => Math.max(0, toMin(e.end) - toMin(e.start));
+
+/* ---------- Firebase ---------- */
+const crApp = initializeApp(CR_CFG, 'nippo-cr');
+const capApp = initializeApp(CAP_CFG, 'nippo-cap');
+let db;
+async function boot() {
+  try {
+    await Promise.all([signInAnonymously(getAuth(crApp)), signInAnonymously(getAuth(capApp))]);
+  } catch (e) { $('#app').innerHTML = '<p style="padding:40px;color:#b42318">接続できませんでした：' + esc(e.message) + '</p>'; return; }
+  db = getDatabase(crApp);
+  onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
+  onValue(ref(db, ROOT), async (s) => {
+    const v = s.val() || {};
+    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.cats = v.categories || {};
+    if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
+    S.ready.nippo = true; dataRender();
+  });
+  onSnapshot(collection(getFirestore(capApp), 'clients'), (snap) => {
+    S.clients = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => c.name).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+    S.ready.clients = true; dataRender();
+  }, (e) => { S.ready.clients = true; toast('会社一覧を読み込めませんでした'); dataRender(); });
+}
+
+/* ---------- 画面 ---------- */
+/* 入力中（ダイアログや入力欄）にほかの人の更新が来ても、書きかけが消えないように描き直しを待つ */
+function dataRender() {
+  const a = document.activeElement;
+  const typing = a && a.closest && a.closest('#app') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && S.me;
+  if (S.dlg || typing) { S.pending = true; return; }
+  render();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (S.pending && !S.dlg) { const a = document.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) { S.pending = false; render(); } } }, 50));
+function render() {
+  S.pending = false;
+  if (!S.ready.res || !S.ready.nippo) return;
+  if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
+  if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
+  if (!S.who || !isAdmin()) S.who = S.me;
+  if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
+  const r = meRes();
+  const tabs = [['day', isAdmin() ? '日報（全員）' : '日報'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  let body = '';
+  if (S.view === 'day') body = dayHTML();
+  else if (S.view === 'agg') body = aggHTML();
+  else if (S.view === 'pl') body = S.plClient ? plDetailHTML() : plListHTML();
+  else if (S.view === 'admin') body = adminHTML();
+  $('#app').innerHTML =
+    '<nav class="tabbar"><div class="tabs">' +
+    tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
+    '<a class="tab" href="../start/">利三郎へ</a></div><span class="grow"></span>' +
+    '<span class="chip"><i class="dot" style="background:' + colorOf(r.id) + '"></i>' + esc(r.name) + (isAdmin() ? '（管理者）' : '') + ' で入室中</span>' +
+    '<button class="btn sm" data-act="logout">退室</button></nav>' +
+    '<div class="wrap">' + body + '</div>' + (S.dlg ? dlgHTML() : '');
+  afterRender();
+}
+
+/* ----- 入室 ----- */
+function loginHTML() {
+  const sel = S.loginSel || '';
+  const hasPin = sel && S.pins[sel];
+  return '<div class="panel login"><h1 style="margin-bottom:6px">日報（仮）</h1>' +
+    '<p class="hint" style="margin-bottom:14px">自分の名前と暗証番号（4桁）で入ります。表示されるのは自分の分だけです。</p>' +
+    '<div class="fld"><label for="lgName">名前</label><select id="lgName" class="input" data-act="lgname"><option value="">選んでください</option>' +
+    staffList().map((r) => '<option value="' + esc(r.id) + '"' + (sel === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
+    (sel ? (hasPin
+      ? '<div class="fld" style="margin-top:10px"><label for="lgPin">暗証番号</label><input id="lgPin" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>'
+      : '<p class="hint" style="margin-top:10px;color:#1a46d8;font-weight:700">はじめての入室です。暗証番号（数字4桁）を決めてください。</p>' +
+        '<div class="fld"><label for="lgPin">暗証番号</label><input id="lgPin" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
+        '<div class="fld" style="margin-top:8px"><label for="lgPin2">もう一度</label><input id="lgPin2" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>') : '') +
+    '<p class="err" id="lgErr"></p>' +
+    '<button class="btn primary" style="width:100%;margin-top:6px" data-act="login"' + (sel ? '' : ' disabled') + '>入室する</button>' +
+    '<p class="hint" style="margin-top:12px">暗証番号を忘れたときは相澤さんに初期化を頼んでください。一度入ればこの端末では次回から自動で入ります。</p></div>';
+}
+
+/* ----- 日報（1日） ----- */
+function dayEntries(rid, date) { const o = ((S.entries[rid] || {})[date]) || {}; return Object.entries(o).map(([id, e]) => ({ ...e, id, rid, date })).sort((a, b) => toMin(a.start) - toMin(b.start)); }
+function dayHTML() {
+  const rid = S.who, r = resById(rid) || {}, list = dayEntries(rid, S.date);
+  const total = list.reduce((s, e) => s + dur(e), 0);
+  const nSlots = (H1 - H0) * 60 / SLOT;
+  let hours = ''; for (let h = H0; h < H1; h++) hours += '<div>' + pad(h) + ':00</div>';
+  let slots = ''; for (let i = 0; i < nSlots; i++) slots += '<div class="slot' + (i % 2 ? ' h' : '') + '" style="left:' + (i / nSlots * 100) + '%;width:' + (100 / nSlots) + '%"></div>';
+  const blocks = list.map((e) => {
+    const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
+    const c = clientById(e.clientId), col = colorOf(rid), fix = !e.clientId || !e.catCode;
+    return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc((c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
+      '<b>' + esc(c ? (c.id === OFFICE.id ? '事務所内' : c.name) : '要入力：会社') + '</b>' +
+      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span>' + e.start + '〜' + e.end + '</span></div>';
+  }).join('');
+  const sel = S.drag ? (() => { const a = Math.min(S.drag.a, S.drag.b), b = Math.max(S.drag.a, S.drag.b) + 1; return '<div class="sel" id="selBox" style="left:' + (a / nSlots * 100) + '%;width:' + ((b - a) / nSlots * 100) + '%"></div>'; })() : '<div class="sel" id="selBox" style="display:none"></div>';
+  const whoSel = isAdmin() ? '<select class="input" data-act="who">' + staffList().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === rid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' : '';
+  const rows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" style="cursor:pointer"><td>' + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
+  return '<div class="row"><h1>' + dateLabel(S.date) + '</h1>' +
+    '<button class="pill" data-act="day" data-n="-1" aria-label="前日">◀</button><button class="pill" data-act="today">本日</button><button class="pill" data-act="day" data-n="1" aria-label="翌日">▶</button>' +
+    '<input type="date" class="input" data-act="date" value="' + S.date + '">' + whoSel +
+    '<button class="btn" data-act="import">利三郎の予定を取り込む</button><span class="grow"></span>' +
+    '<span style="font-weight:700;color:#5c6270">この日の合計</span><span style="font-size:21px;font-weight:800">' + Math.floor(total / 60) + '時間' + (total % 60 ? (total % 60) + '分' : '') + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
+    '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
+    '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">担当 / 時間</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
+    '<div class="tl-row"><div class="tl-lab"><i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b></div>' +
+    '<div class="track" id="track">' + slots + blocks + sel + '</div></div></div></div>' +
+    '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。</p>' +
+    '<div class="panel pad"><h2>この日の内訳</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr><th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>';
+}
+
+/* ----- 記録ダイアログ ----- */
+function dlgHTML() {
+  const d = S.dlg, e = d.e;
+  const times = []; for (let m = H0 * 60; m <= H1 * 60; m += SLOT) times.push(fromMin(m));
+  const tsel = (id, v) => '<select id="' + id + '" class="input">' + times.map((t) => '<option' + (t === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+  const myName = norm((resById(S.who) || {}).name);
+  const mine = S.clients.filter((c) => norm(c.staff) === myName), others = S.clients.filter((c) => norm(c.staff) !== myName);
+  const c = clientById(e.clientId);
+  const opts = '<option value="' + esc(OFFICE.name) + '"></option>' + mine.concat(others).map((x) => '<option value="' + esc(x.name) + '"></option>').join('');
+  return '<div class="ov" data-act="ovclose"><div class="dlg" role="dialog" aria-label="作業を記録">' +
+    '<div class="dlg-h"><h2 style="margin:0;flex:1">' + (d.isNew ? '作業を記録' : '記録を修正') + '</h2><button class="btn sm" data-act="close" aria-label="閉じる">×</button></div>' +
+    '<div class="dlg-b"><div class="row"><i class="dot" style="background:' + colorOf(S.who) + '"></i><b>' + esc((resById(S.who) || {}).name || '') + '</b><span style="color:#5c6270">' + dateLabel(e.date || S.date) + '</span></div>' +
+    '<div class="row"><div class="fld"><label for="dStart">開始</label>' + tsel('dStart', e.start) + '</div><div class="fld"><label for="dEnd">終了</label>' + tsel('dEnd', e.end) + '</div></div>' +
+    '<div class="fld"><label for="dClient">クライアント</label><input id="dClient" class="input" list="clientList" autocomplete="off" placeholder="会社名の一部を入れて選ぶ" value="' + esc(c ? c.name : (e.clientName || '')) + '" data-act="client"><datalist id="clientList">' + opts + '</datalist>' +
+    '<p class="hint">自分の担当先が先に出ます。会社に紐づかない作業は「事務所内」を選ぶと、作業区分が0010 打合せになります。</p></div>' +
+    '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input"><option value="">選んでください</option>' + catsSorted().map((x) => '<option value="' + esc(x.code) + '"' + (x.code === e.catCode ? ' selected' : '') + '>' + esc(x.code + '　' + x.name) + '</option>').join('') + '</select></div>' +
+    '<div class="fld"><label for="dMemo">メモ（任意）</label><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
+    '<p class="err" id="dErr"></p></div>' +
+    '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button><span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
+}
+function openNew(startMin, endMin) {
+  const e = { start: fromMin(startMin), end: fromMin(Math.min(endMin, H1 * 60)), clientId: '', catCode: '', memo: '', date: S.date };
+  S.dlg = { isNew: true, e }; render(); setTimeout(() => { const x = $('#dClient'); if (x) x.focus(); }, 30);
+}
+async function saveDlg() {
+  const d = S.dlg, err = (m) => { $('#dErr').textContent = m; };
+  const start = $('#dStart').value, end = $('#dEnd').value, cname = $('#dClient').value.trim(), cat = $('#dCat').value, memo = $('#dMemo').value.trim();
+  if (toMin(end) <= toMin(start)) return err('終了は開始より後にしてください。');
+  let client = null;
+  if (cname === OFFICE.name || cname === '事務所内') client = OFFICE; else client = S.clients.find((c) => c.name === cname);
+  if (!client) return err('クライアントは一覧から選んでください（会社名の一部を入れると候補が出ます）。');
+  if (!cat) return err('作業区分を選んでください。');
+  const rec = { start, end, clientId: client.id, clientName: client.id === OFFICE.id ? '事務所内' : client.name, catCode: cat, memo, by: S.me, updatedAt: Date.now() };
+  if (d.e.srcResv) rec.srcResv = d.e.srcResv;
+  const id = d.isNew ? uid() : d.e.id;
+  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + S.date + '/' + id), rec); S.dlg = null; toast('保存しました'); render(); }
+  catch (e) { err('保存できませんでした：' + e.message); }
+}
+
+/* ----- 利三郎の予定を取り込む ----- */
+async function importResv() {
+  try {
+    const snap = await get(ref(db, 'reservations'));
+    const all = Object.entries(snap.val() || {}).map(([k, v]) => ({ ...v, id: v.id || k })).filter((x) => x.date === S.date && String(x.resourceId) === S.who && x.start && x.end);
+    const have = new Set(dayEntries(S.who, S.date).map((e) => e.srcResv).filter(Boolean));
+    const add = all.filter((x) => !have.has(x.id));
+    if (!add.length) { toast(all.length ? 'この日の予定はすでに取り込み済みです' : 'この日の利三郎の予定はありません'); return; }
+    const upd = {};
+    add.forEach((x) => {
+      const hit = S.clients.find((c) => x.client && (norm(c.name).includes(norm(x.client)) && norm(x.client).length >= 2));
+      upd[ROOT + '/entries/' + S.who + '/' + S.date + '/' + uid()] = { start: x.start, end: x.end, clientId: hit ? hit.id : '', clientName: hit ? hit.name : (x.client || ''), catCode: '', memo: [x.type, x.purpose].filter(Boolean).join(' '), srcResv: x.id, by: S.me, updatedAt: Date.now() };
+    });
+    await update(ref(db), upd);
+    toast(add.length + '件取り込みました。会社と作業区分を入れてください');
+  } catch (e) { toast('取り込めませんでした：' + e.message); }
+}
+
+/* ----- 工数集計（管理者） ----- */
+function aggHTML() {
+  const ents = allEntries().filter((e) => ymOf(e.date) === S.aggMonth && (!S.aggStaff || e.rid === S.aggStaff));
+  const months = []; for (let i = 0; i < 18; i++) months.push(ymAdd(ymOf(today()), -i));
+  const groups = {}, keyOf = { client: (e) => e.clientId || '__none', staff: (e) => e.rid, cat: (e) => e.catCode || '__none' };
+  const subOf = { client: (e) => e.catCode || '__none', staff: (e) => e.clientId || '__none', cat: (e) => e.clientId || '__none' };
+  const nameOf = (mode, k) => mode === 'staff' ? ((resById(k) || {}).name || k) : mode === 'cat' ? (k === '__none' ? '区分未入力' : k + ' ' + catName(k)) : (k === '__none' ? '会社未入力' : ((clientById(k) || {}).name || '（削除された会社）'));
+  const subMode = S.aggMode === 'client' ? 'cat' : 'client';
+  ents.forEach((e) => { const k = keyOf[S.aggMode](e), s = subOf[S.aggMode](e); const g = groups[k] = groups[k] || { total: 0, sub: {} }; g.total += dur(e); g.sub[s] = (g.sub[s] || 0) + dur(e); });
+  const rows = Object.entries(groups).sort((a, b) => b[1].total - a[1].total);
+  const all = ents.reduce((s, e) => s + dur(e), 0);
+  const palKey = {}; let pi = 0; const pc = (k) => (palKey[k] = palKey[k] || PAL[pi++ % PAL.length]);
+  const body = rows.map(([k, g]) => {
+    const subs = Object.entries(g.sub).sort((a, b) => b[1] - a[1]);
+    const color = S.aggMode === 'staff' ? colorOf(k) : null;
+    return '<tr><td style="white-space:nowrap"><b>' + (color ? '<i class="dot" style="background:' + color + ';margin-right:6px"></i>' : '') + esc(nameOf(S.aggMode, k)) + '</b></td><td class="num" style="font-size:16px;font-weight:800">' + hrs(g.total) + '</td><td style="min-width:320px"><div class="bar" style="width:' + Math.max(8, g.total / (rows[0][1].total || 1) * 100) + '%">' +
+      subs.map(([s, m]) => '<div title="' + esc(nameOf(subMode, s)) + '" style="width:' + (m / g.total * 100) + '%;background:' + pc(s) + '"></div>').join('') + '</div>' +
+      '<div style="font-size:12px;color:#4a4f5e;margin-top:4px">' + subs.map(([s, m]) => esc(nameOf(subMode, s)) + ' ' + hrs(m)).join(' ／ ') + '</div></td></tr>';
+  }).join('');
+  /* 前の平日に記録がない人 */
+  let prev = addDays(today(), -1); while ([0, 6].includes(new Date(prev + 'T00:00:00').getDay())) prev = addDays(prev, -1);
+  const missing = staffList().filter((r) => !dayEntries(r.id, prev).length);
+  return '<div class="row"><h1>工数集計</h1><span class="grow"></span>' +
+    '<label class="hint" for="aggM">期間</label><select id="aggM" class="input" data-act="aggm">' + months.map((m) => '<option value="' + m + '"' + (m === S.aggMonth ? ' selected' : '') + '>' + ymLabel(m) + '</option>').join('') + '</select>' +
+    '<label class="hint" for="aggS">担当者</label><select id="aggS" class="input" data-act="aggs"><option value="">全員</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (r.id === S.aggStaff ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' +
+    '<span style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden">' + [['client', 'クライアント別'], ['staff', '担当者別'], ['cat', '作業区分別']].map(([k, l], i) => '<button class="btn" style="border:0;border-radius:0;' + (i ? 'border-left:1px solid var(--line);' : '') + (S.aggMode === k ? 'background:#1a46d8;color:#fff' : '') + '" data-act="aggmode" data-v="' + k + '">' + l + '</button>').join('') + '</span>' +
+    '<button class="btn" data-act="csv">CSV出力</button></div>' +
+    '<div class="kpi"><div class="panel"><div class="l">合計</div><div class="v">' + hrs(all) + '</div></div><div class="panel"><div class="l">記録の件数</div><div class="v">' + ents.length + '件</div></div>' +
+    '<div class="panel"><div class="l">' + dateLabel(prev) + ' に記録がない人</div><div style="font-weight:700;color:' + (missing.length ? '#b42318' : '#08643f') + '">' + (missing.length ? missing.map((r) => esc(r.name)).join('、') : 'なし') + '</div></div></div>' +
+    '<div class="panel scroll">' + (rows.length ? '<table class="t"><thead><tr><th>' + { client: 'クライアント', staff: '担当者', cat: '作業区分' }[S.aggMode] + '</th><th class="num">合計</th><th>内訳（' + (subMode === 'cat' ? '作業区分' : 'クライアント') + '）</th></tr></thead><tbody>' + body + '</tbody></table>' : '<p class="hint pad">この期間の記録はありません。</p>') + '</div>';
+}
+function exportCsv() {
+  const ents = allEntries().filter((e) => ymOf(e.date) === S.aggMonth && (!S.aggStaff || e.rid === S.aggStaff)).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const head = ['日付', '担当者', '開始', '終了', '時間(h)', 'クライアント', '作業区分コード', '作業区分', 'メモ'];
+  const rows = ents.map((e) => [e.date, (resById(e.rid) || {}).name || e.rid, e.start, e.end, (dur(e) / 60).toFixed(2), (clientById(e.clientId) || {}).name || e.clientName || '', e.catCode || '', catName(e.catCode), e.memo || '']);
+  const csv = [head, ...rows].map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })); a.download = '工数_' + S.aggMonth + '.csv'; a.click();
+}
+
+/* ----- 担当先の損益 ----- */
+function plCalc(c) {
+  const cy = cycleOf(c, S.plOffset), key = cy.end;
+  const sv = ((S.sales[c.id] || {})[key]) || {};
+  const months = []; for (let i = 0; i < 12; i++) months.push(ymAdd(cy.start, i));
+  const monthly = months.reduce((s, m) => s + num((sv.m || {})[m]), 0);
+  const sales = monthly + num(sv.kessan) + num(sv.o1v) + num(sv.o2v);
+  const scopeAll = isAdmin() && S.plScope === 'all';
+  const ents = allEntries().filter((e) => e.clientId === c.id && inYm(ymOf(e.date), cy) && (scopeAll || e.rid === S.me));
+  const min = ents.reduce((s, e) => s + dur(e), 0), cost = min / 60 * num(S.settings.rate);
+  const gross = sales - cost;
+  return { cy, key, sv, months, monthly, sales, ents, min, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
+}
+function plClients() {
+  const myName = norm((meRes() || {}).name);
+  return S.clients.filter((c) => isAdmin() ? (!S.plStaff || norm(c.staff) === norm(S.plStaff)) : norm(c.staff) === myName);
+}
+function plListHTML() {
+  const list = plClients().map((c) => ({ c, p: plCalc(c) }));
+  const T = list.reduce((t, x) => ({ sales: t.sales + x.p.sales, min: t.min + x.p.min, cost: t.cost + x.p.cost }), { sales: 0, min: 0, cost: 0 });
+  const tg = T.sales - T.cost;
+  const rows = list.map(({ c, p }) => {
+    const low = p.sales && p.rate !== null && p.rate < 0.3;
+    const F = filingMonthOf(c);
+    return '<tr class="' + (low ? 'bad' : '') + '"><td><a href="#" data-act="plopen" data-id="' + esc(c.id) + '"><b>' + esc(c.name) + '</b></a><div style="font-size:11px;color:#5c6270">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + F + '月申告' + (isAdmin() ? '・' + esc(c.staff || '担当未設定') : '') + '</div></td>' +
+      '<td style="white-space:nowrap">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + '</td>' +
+      '<td class="num">' + (p.sales ? yen(p.sales) : '<span style="color:#8a8f9c">未入力</span>') + '</td><td class="num">' + hrs(p.min) + '</td><td class="num">' + yen(p.cost) + '</td>' +
+      '<td class="num" style="font-weight:800' + (low ? ';color:#b42318' : '') + '">' + yen(p.gross) + '</td><td class="num"' + (low ? ' style="color:#b42318;font-weight:800"' : '') + '>' + (p.rate === null ? '–' : (p.rate * 100).toFixed(1) + '%') + '</td><td class="num">' + (p.perH ? yen(p.perH) + '円' : '–') + '</td></tr>';
+  }).join('');
+  return '<div class="row"><h1>担当先の損益</h1><span class="hint">お客さんごとの1年（前の申告の翌月〜次の申告月）で集計</span><span class="grow"></span>' +
+    '<select class="input" data-act="ploff"><option value="0"' + (S.plOffset === 0 ? ' selected' : '') + '>今月を含む1年</option><option value="-1"' + (S.plOffset === -1 ? ' selected' : '') + '>その前の1年</option></select>' +
+    (isAdmin() ? '<select class="input" data-act="plstaff"><option value="">担当者：全員</option>' + staffList().map((r) => '<option value="' + esc(r.name) + '"' + (S.plStaff === r.name ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' +
+      '<span style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden">' + [['all', '全員分の時間'], ['own', '自分の時間だけ']].map(([k, l], i) => '<button class="btn" style="border:0;border-radius:0;' + (i ? 'border-left:1px solid var(--line);' : '') + (S.plScope === k ? 'background:#1a46d8;color:#fff' : '') + '" data-act="plscope" data-v="' + k + '">' + l + '</button>').join('') + '</span>' : '<span class="chip">工数：自分の時間だけ</span>') +
+    '<span class="hint">工数単価 <b style="color:#1f232e">' + yen(S.settings.rate) + '円/h</b></span></div>' +
+    '<div class="kpi"><div class="panel"><div class="l">売上合計</div><div class="v">' + yen(T.sales) + '円</div></div><div class="panel"><div class="l">工数</div><div class="v">' + hrs(T.min) + '<span style="font-size:13px;color:#5c6270">（' + yen(T.cost) + '円）</span></div></div>' +
+    '<div class="panel"><div class="l">粗利</div><div class="v">' + yen(tg) + '円</div></div><div class="panel"><div class="l">粗利率</div><div class="v">' + (T.sales ? (tg / T.sales * 100).toFixed(1) + '%' : '–') + '</div></div></div>' +
+    '<div class="panel scroll">' + (rows ? '<table class="t"><thead><tr><th>お客さん</th><th>集計期間</th><th class="num">売上合計</th><th class="num">工数</th><th class="num">工数金額</th><th class="num">粗利</th><th class="num">粗利率</th><th class="num">1時間あたり売上</th></tr></thead><tbody>' + rows + '</tbody></table>' : '<p class="hint pad">担当先がありません（キャパシティ管理表で担当者を設定してください）。</p>') + '</div>' +
+    '<p class="hint">粗利率が30%未満の会社は赤で表示。会社名を押すと売上の入力と工数の内訳を開きます。</p>';
+}
+function plDetailHTML() {
+  const c = S.clients.find((x) => x.id === S.plClient); if (!c) { S.plClient = null; return plListHTML(); }
+  const p = plCalc(c), sv = p.sv;
+  const mIn = p.months.map((m, i) => '<label class="fld" style="font-size:12px">' + (+m.slice(5, 7)) + '月<input class="input" style="text-align:right" inputmode="numeric" id="pm' + i + '" data-m="' + m + '" value="' + ((sv.m || {})[m] ? yen((sv.m || {})[m]) : '') + '"></label>').join('');
+  const byCat = {}; p.ents.forEach((e) => { const k = e.catCode || '__none'; byCat[k] = (byCat[k] || 0) + dur(e); });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  const line = (l, v, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:5px 0">' + l + '</td><td style="padding:5px 0;text-align:right">' + v + '</td></tr>';
+  return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">◀ 一覧へ</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(c.staff || '未設定') + '</span><span class="grow"></span>' +
+    '<select class="input" data-act="ploff"><option value="0"' + (S.plOffset === 0 ? ' selected' : '') + '>今月を含む1年</option><option value="-1"' + (S.plOffset === -1 ? ' selected' : '') + '>その前の1年</option></select>' +
+    '<span class="chip">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + '</span></div>' +
+    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力</h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
+    '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
+    '<div class="mgrid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">' +
+    '<label class="fld">決算料<input class="input" style="text-align:right" inputmode="numeric" id="pKessan" value="' + (sv.kessan ? yen(sv.kessan) : '') + '"></label>' +
+    '<div class="fld"><label for="pO1n">その他1</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO1n" placeholder="項目名" value="' + esc(sv.o1n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO1v" aria-label="その他1の金額" value="' + (sv.o1v ? yen(sv.o1v) : '') + '"></div></div>' +
+    '<div class="fld"><label for="pO2n">その他2</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO2n" placeholder="項目名" value="' + esc(sv.o2n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO2v" aria-label="その他2の金額" value="' + (sv.o2v ? yen(sv.o2v) : '') + '"></div></div></div>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="plsave">売上を保存</button></div></div>' +
+    '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">損益</h2><span class="hint">工数：' + (isAdmin() && S.plScope === 'all' ? '全員分の時間' : '自分の時間だけ') + '</span></div><table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>' +
+    line('顧問料（12か月）', yen(p.monthly)) + line('決算料', yen(sv.kessan)) + (sv.o1n || sv.o1v ? line(esc(sv.o1n || 'その他1'), yen(sv.o1v)) : '') + (sv.o2n || sv.o2v ? line(esc(sv.o2n || 'その他2'), yen(sv.o2v)) : '') +
+    line('<b>売上合計</b>', '<b>' + yen(p.sales) + '</b>', 'border-top:1px solid #c9ccd8') +
+    line('工数 ' + hrs(p.min) + ' × ' + yen(S.settings.rate) + '円', '△' + yen(p.cost)) +
+    line('<b>粗利</b>', '<b>' + yen(p.gross) + '円</b><span style="font-size:13px;color:#5c6270">（粗利率 ' + (p.rate === null ? '–' : (p.rate * 100).toFixed(1) + '%') + '／1時間あたり ' + (p.perH ? yen(p.perH) + '円' : '–') + '）</span>', 'border-top:2px solid #1f232e;font-size:16px') +
+    '</tbody></table></div>' +
+    '<div class="panel pad"><h2>工数の内訳（日報から自動集計）</h2>' + (cats.length ? '<div class="bar">' + cats.map(([k, m], i) => '<div title="' + esc(k) + '" style="width:' + (m / p.min * 100) + '%;background:' + PAL[i % PAL.length] + '"></div>').join('') + '</div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px;font-size:13px;margin-top:8px">' + cats.map(([k, m], i) => '<div><i class="dot" style="background:' + PAL[i % PAL.length] + ';margin-right:6px"></i>' + esc(k === '__none' ? '区分未入力' : k + ' ' + catName(k)) + '　<b>' + hrs(m) + '</b></div>').join('') + '</div>' : '<p class="hint">この期間の記録はまだありません。</p>') + '</div>';
+}
+async function plSave() {
+  const c = S.clients.find((x) => x.id === S.plClient), p = plCalc(c);
+  const m = {}; p.months.forEach((ym, i) => { const v = num($('#pm' + i).value); if (v) m[ym] = v; });
+  const rec = { m, kessan: num($('#pKessan').value), o1n: $('#pO1n').value.trim(), o1v: num($('#pO1v').value), o2n: $('#pO2n').value.trim(), o2v: num($('#pO2v').value), by: S.me, updatedAt: Date.now() };
+  try { await set(ref(db, ROOT + '/sales/' + c.id + '/' + p.key), rec); toast('売上を保存しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
+}
+
+/* ----- 作業区分・設定（管理者） ----- */
+function adminHTML() {
+  const rows = catsSorted().map((x) => '<tr><td><input class="input" style="width:90px" data-cat="' + x.key + '" data-f="code" value="' + esc(x.code) + '"></td><td><input class="input" style="width:100%" data-cat="' + x.key + '" data-f="name" value="' + esc(x.name) + '"></td><td><button class="btn sm danger" data-act="catdel" data-k="' + x.key + '">削除</button></td></tr>').join('');
+  const pins = staffList().map((r) => '<tr><td><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + '</td><td>' + (S.pins[r.id] ? '設定済み' : '<span style="color:#8a8f9c">未設定</span>') + '</td><td>' + (S.pins[r.id] ? '<button class="btn sm" data-act="pinreset" data-id="' + esc(r.id) + '">初期化</button>' : '') + '</td></tr>').join('');
+  return '<h1>作業区分・設定</h1>' +
+    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">作業区分</h2><button class="btn sm" data-act="catadd">＋ 区分を追加</button></div>' +
+    '<div class="scroll"><table class="t"><thead><tr><th>番号</th><th>名前</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="hint" style="margin-top:8px">番号や名前を書き換えると、入力欄から離れたときに保存されます。削除しても、すでに記録した日報の番号は残ります。</p></div>' +
+    '<div class="panel pad"><h2>工数の単価</h2><div class="row"><input class="input" id="rate" style="width:140px;text-align:right" inputmode="numeric" value="' + yen(S.settings.rate) + '"><span>円 / 1時間</span><button class="btn sm primary" data-act="ratesave">保存</button></div><p class="hint" style="margin-top:6px">担当先の損益の「工数金額」に使います。</p></div>' +
+    '<div class="panel pad"><h2>暗証番号</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>状態</th><th></th></tr></thead><tbody>' + pins + '</tbody></table></div><p class="hint" style="margin-top:6px">初期化すると、その人は次に入室するときに新しい暗証番号を決めます。</p></div>';
+}
+
+/* ---------- 操作 ---------- */
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-act]'); if (!t) return;
+  const a = t.dataset.act;
+  if (a === 'ovclose' && ev.target !== t) return;
+  if (['plopen', 'plback'].includes(a)) ev.preventDefault();
+  switch (a) {
+    case 'view': S.view = t.dataset.v; S.plClient = null; render(); break;
+    case 'logout': S.me = null; LS.set('nippo.me', null); S.loginSel = ''; render(); break;
+    case 'login': {
+      const id = S.loginSel, p1 = ($('#lgPin') || {}).value || '', p2 = ($('#lgPin2') || {}).value;
+      const err = (m) => { $('#lgErr').textContent = m; };
+      if (!/^\d{4}$/.test(p1)) return err('暗証番号は数字4桁です。');
+      const h = await sha('nippo:' + id + ':' + p1);
+      if (!S.pins[id]) { if (p1 !== p2) return err('2回の入力が一致しません。'); await set(ref(db, ROOT + '/pins/' + id), h); }
+      else if (S.pins[id] !== h) return err('暗証番号が違います。');
+      S.me = id; S.who = id; LS.set('nippo.me', id); S.view = 'day'; render(); break;
+    }
+    case 'day': S.date = addDays(S.date, +t.dataset.n); render(); break;
+    case 'today': S.date = today(); render(); break;
+    case 'new': { const n = new Date(), m = Math.max(H0 * 60, Math.min((H1 - 1) * 60, n.getHours() * 60 - (n.getHours() * 60) % SLOT)); openNew(m, m + 60); break; }
+    case 'edit': { const e = dayEntries(S.who, S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
+    case 'close': case 'ovclose': S.dlg = null; render(); break;
+    case 'save': saveDlg(); break;
+    case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + S.date + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
+    case 'import': importResv(); break;
+    case 'aggmode': S.aggMode = t.dataset.v; render(); break;
+    case 'csv': exportCsv(); break;
+    case 'plopen': S.plClient = t.dataset.id; render(); break;
+    case 'plback': S.plClient = null; render(); break;
+    case 'plscope': S.plScope = t.dataset.v; render(); break;
+    case 'plsave': plSave(); break;
+    case 'plfill': { let last = ''; for (let i = 0; i < 12; i++) { const x = $('#pm' + i); if (x.value.trim()) last = x.value; else if (last) x.value = last; } toast('空いた月に入れました（保存を押すと確定）'); break; }
+    case 'catadd': { const codes = catsSorted().map((x) => +x.code).filter((n) => isFinite(n)); const next = pad4((codes.length ? Math.max(...codes) : 0) + 1); await set(ref(db, ROOT + '/categories/' + uid()), { code: next, name: '新しい区分' }); toast('追加しました。名前を書き換えてください'); break; }
+    case 'catdel': { const x = S.cats[t.dataset.k]; if (x && confirm(x.code + ' ' + x.name + ' を削除しますか？')) { await remove(ref(db, ROOT + '/categories/' + t.dataset.k)); toast('削除しました'); } break; }
+    case 'ratesave': { const v = num($('#rate').value); if (!v) return toast('単価を入れてください'); await update(ref(db, ROOT + '/settings'), { rate: v }); toast('単価を保存しました'); break; }
+    case 'pinreset': { const r = resById(t.dataset.id); if (r && confirm(r.name + ' さんの暗証番号を初期化しますか？')) { await remove(ref(db, ROOT + '/pins/' + r.id)); toast('初期化しました'); } break; }
+  }
+});
+const pad4 = (n) => String(n).padStart(4, '0');
+document.addEventListener('change', async (ev) => {
+  const t = ev.target;
+  if (t.dataset.act === 'lgname') { S.loginSel = t.value; render(); setTimeout(() => { const p = $('#lgPin'); if (p) p.focus(); }, 30); return; }
+  if (t.dataset.act === 'date' && t.value) { S.date = t.value; render(); return; }
+  if (t.dataset.act === 'who') { S.who = t.value; render(); return; }
+  if (t.dataset.act === 'aggm') { S.aggMonth = t.value; render(); return; }
+  if (t.dataset.act === 'aggs') { S.aggStaff = t.value; render(); return; }
+  if (t.dataset.act === 'ploff') { S.plOffset = +t.value; render(); return; }
+  if (t.dataset.act === 'plstaff') { S.plStaff = t.value; render(); return; }
+  if (t.dataset.act === 'client') { if (t.value === OFFICE.name || t.value === '事務所内') { const c = $('#dCat'); if (c && !c.value) c.value = '0010'; } return; }
+  if (t.dataset.cat) { const v = t.value.trim(); if (!v) return; await update(ref(db, ROOT + '/categories/' + t.dataset.cat), { [t.dataset.f]: v }); toast('保存しました'); }
+});
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'lgPin' || ev.key === 'Enter' && ev.target.id === 'lgPin2') { const b = document.querySelector('[data-act="login"]'); if (b) b.click(); } });
+
+/* タイムラインのクリック・ドラッグ */
+function afterRender() {
+  const tr = $('#track'); if (!tr) return;
+  const nSlots = (H1 - H0) * 60 / SLOT;
+  const slotAt = (x) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(nSlots - 1, Math.floor((x - r.left) / r.width * nSlots))); };
+  const box = $('#selBox');
+  const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
+  tr.addEventListener('pointerdown', (ev) => {
+    if (ev.target.closest('.blk')) return;
+    const a = slotAt(ev.clientX); let b = a, moved = false; show(a, b);
+    const mv = (e) => { const nb = slotAt(e.clientX); if (nb !== b) { b = nb; moved = true; show(a, b); } };
+    const up = () => {
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+      const lo = Math.min(a, b), hi = Math.max(a, b) + 1;
+      const s = H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : s + 60;
+      openNew(s, e);
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  });
+}
+
+boot();
+</script>
+</body>
+</html>
