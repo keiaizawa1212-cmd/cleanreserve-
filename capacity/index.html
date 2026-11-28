@@ -570,7 +570,7 @@ function renderMonthCards() {
     return `<div class="glass-card p-3 cursor-pointer hover:border-indigo-500 transition-all" style="border:1px solid #c9ccd8" onclick="switchTab('month')">
       <div class="flex items-center justify-between mb-2">
         <span class="text-base font-bold text-white">${mn}</span>
-        <span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background:${loadColor}22;color:${loadColor};border:1px solid ${loadColor}66;">${loadText}</span>
+        ${loadText === '余裕あり' ? `<span class="text-xs font-semibold px-2 py-0.5 rounded-full" style="background:${loadColor}22;color:${loadColor};border:1px solid ${loadColor}66;">${loadText}</span>` : ''}
       </div>
       <div class="text-2xl font-extrabold text-white mb-1">${total}<span class="text-sm font-normal text-slate-400 ml-1">件</span></div>
       <div class="progress-bar-bg mb-2"><div class="progress-bar-fill" style="width:${pct}%;background:${loadColor};"></div></div>
