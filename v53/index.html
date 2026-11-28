@@ -2898,7 +2898,7 @@ function bindStaticEvents(){
       .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
       .forEach(function (x) { if (out.length < 5 && !seen[x.clientId] && nameOf(x.clientId)) { seen[x.clientId] = 1; out.push({ id: x.clientId, name: nameOf(x.clientId), recent: true }); } });
     all().filter(function (c) { var v = (M.roles[c.id] || {})[r]; return c.active && v && typeof v === 'object'; })
-      .sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); })
+      .sort(function (a, b) { var ra = (M.roles[a.id] || {})[r] || {}, rb = (M.roles[b.id] || {})[r] || {}; var pa = (ra.in || ra.ks) ? 0 : 1, pb = (rb.in || rb.ks) ? 0 : 1; return (pa - pb) || a.name.localeCompare(b.name, 'ja'); })
       .forEach(function (c) { if (out.length < 16 && !seen[c.id]) { seen[c.id] = 1; out.push(c); } });
     return out;
   }
