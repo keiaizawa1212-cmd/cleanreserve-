@@ -1131,7 +1131,8 @@ function exportExpCsv(){
   .forEach(function(x){
     if(x.date < from || x.date > to) return;
     if(who && x.resourceId !== who) return;
-    var cli = x.client || guessClient(x.purpose) || '';
+    /* クライアント：元締太郎で選んだ会社名を優先。1文字だけの古い入力（自動補完の残り）は使わない */
+    var cli0 = String(x.client || '').trim(), cli = x.clientName || (cli0.length > 1 ? cli0 : '') || '';
     var purp = String(x.purpose||'').replace(/^〔[^〕]*〕/,'');
     var res = x.resourceName || '';
     if(x.fare > 0) rows.push([x.date, res, cli, (purp||'移動') + (x.route ? '（'+x.route+'）' : '（往復）'), '電車', x.fare]);
