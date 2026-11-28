@@ -553,6 +553,20 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           </select></label>
       </div>
       <div class="f"><span>種類（色分け）</span><div class="typesel" id="fType"></div></div>
+      <div class="f" id="fCoBox"><span>会社・お客さん（任意・空欄のままでも保存できます）</span>
+        <style>
+          #fCoBox .cochip{border:1px solid #c9ccd8;background:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer;margin:0 4px 4px 0;color:#1f232e}
+          #fCoBox .cochip:hover{background:#f4f5fa}
+          #fCoBox .cochip.on{background:#1a46d8;color:#fff;border-color:#1a46d8}
+          #fCoBox .cohit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e3e5ee;background:#fff;padding:7px 10px;font-size:13px;cursor:pointer;color:#1f232e}
+          #fCoBox .cohit:hover{background:#e8eefc}
+          #fCoList:not(:empty){border:1px solid #c9ccd8;border-radius:6px;margin-top:4px;max-height:220px;overflow:auto}
+        </style>
+        <div id="fCoChips" style="display:flex;flex-wrap:wrap;margin:2px 0 4px"></div>
+        <div class="srow" style="gap:6px"><input id="fCo" placeholder="ほかの会社は2〜3文字で検索（例：アサヒ）" autocomplete="off" style="flex:1"><button class="btn sm ghost" id="fCoClear" type="button">クリア</button></div>
+        <div id="fCoList"></div>
+        <input type="hidden" id="fCoId">
+      </div>
       <label class="f"><span>詳細・メモ（任意）</span><input id="fPurpose" placeholder="例：営業定例会議" maxlength="60"></label>
       <div class="f" style="margin-top:2px"><span>交通費精算（任意・電車往復代など）</span>
         <div class="srow" style="gap:8px;align-items:flex-end">
@@ -1710,6 +1724,8 @@ document.getElementById('fSave').addEventListener('click', function(){
       by: editing.by || username,
       remind: remindV,
       client: document.getElementById('fClient').value.trim(),
+      clientId: (document.getElementById('fCoId')||{}).value || '',
+      clientName: (document.getElementById('fCoId')||{}).value ? document.getElementById('fCo').value.trim() : '',
       fare: Number(document.getElementById('fFare').value) || 0,
       route: document.getElementById('fRoute').value.trim(),
       extra: readExtraRows(),
@@ -1732,6 +1748,8 @@ document.getElementById('fSave').addEventListener('click', function(){
       by: username,
       remind: remindV,
       client: document.getElementById('fClient').value.trim(),
+      clientId: (document.getElementById('fCoId')||{}).value || '',
+      clientName: (document.getElementById('fCoId')||{}).value ? document.getElementById('fCo').value.trim() : '',
       fare: Number(document.getElementById('fFare').value) || 0,
       route: document.getElementById('fRoute').value.trim(),
       extra: readExtraRows(),
@@ -2855,5 +2873,76 @@ function bindStaticEvents(){
 })();
 </script>
 
+<script>
+/* 予約画面の「会社・お客さん」：元締太郎（master/clients）から選ぶ。空欄でも保存できる。
+   ボタン＝その人が最近予約で使った会社＋日誌郎で担当になっている会社。ほかは検索。 */
+(function () {
+  var M = { clients: null, roles: {}, on: false };
+  function g(id) { return document.getElementById(id); }
+  function nz(s) { return String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase(); }
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function load() {
+    if (M.on) return;
+    try {
+      firebase.database().ref('master/clients').on('value', function (s) { M.clients = s.val() || {}; render(); });
+      firebase.database().ref('nippo/roles').on('value', function (s) { M.roles = s.val() || {}; render(); });
+      M.on = true;
+    } catch (err) {}
+  }
+  function all() { return Object.keys(M.clients || {}).map(function (id) { var c = M.clients[id] || {}; return { id: id, name: c.name || '', kana: c.kana || '', short: (c.ext || {}).short || '', active: c.active !== false }; }).filter(function (c) { return c.name; }); }
+  function nameOf(id) { var c = (M.clients || {})[id]; return c ? c.name : ''; }
+  function rid() { var c = document.querySelector('#fMulti input:checked'); return c ? c.value : ''; }
+  function chips() {
+    var r = rid(), out = [], seen = {};
+    (state.reservations || []).filter(function (x) { return x.clientId && (!r || x.resourceId === r); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+      .forEach(function (x) { if (out.length < 5 && !seen[x.clientId] && nameOf(x.clientId)) { seen[x.clientId] = 1; out.push({ id: x.clientId, name: nameOf(x.clientId), recent: true }); } });
+    all().filter(function (c) { var v = (M.roles[c.id] || {})[r]; return c.active && v && typeof v === 'object'; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); })
+      .forEach(function (c) { if (out.length < 16 && !seen[c.id]) { seen[c.id] = 1; out.push(c); } });
+    return out;
+  }
+  function render() {
+    var box = g('fCoChips'); if (!box) return;
+    if (!M.clients) { box.innerHTML = '<span class="statline">会社の一覧を読み込み中…</span>'; return; }
+    var sel = g('fCoId').value, cs = chips();
+    box.innerHTML = cs.length ? cs.map(function (c) { return '<button type="button" class="cochip' + (c.id === sel ? ' on' : '') + '" data-coid="' + e(c.id) + '">' + (c.recent ? '🕘 ' : '') + e(c.name) + '</button>'; }).join('')
+      : '<span class="statline">担当先・最近の会社はまだありません。下の欄で検索してください。</span>';
+    search();
+  }
+  function search() {
+    var box = g('fCoList'); if (!box) return;
+    var raw = g('fCo').value, q = nz(raw);
+    if (!q || (g('fCoId').value && raw === nameOf(g('fCoId').value))) { box.innerHTML = ''; return; }
+    var hits = all().filter(function (c) { return nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0; })
+      .sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name, 'ja'); }).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map(function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
+      : '<div class="statline" style="padding:7px 10px">見つかりません（空欄のままでも保存できます）</div>';
+  }
+  function pick(id) {
+    var n = nameOf(id); if (!n) return;
+    g('fCoId').value = id; g('fCo').value = n;
+    var fc = g('fClient'); if (fc) fc.value = n;
+    var fp = g('fPurpose'); if (fp && !fp.value.trim()) fp.value = n;
+    render();
+  }
+  function onOpen() {
+    load();
+    var ed = null; try { ed = editing; } catch (err) {}
+    g('fCoId').value = ed && ed.clientId ? ed.clientId : '';
+    g('fCo').value = ed && ed.clientId ? (ed.clientName || nameOf(ed.clientId)) : '';
+    render();
+  }
+  var ov = g('formOverlay');
+  if (ov && g('fCoBox')) {
+    var was = false;
+    new MutationObserver(function () { var now = ov.classList.contains('show'); if (now && !was) onOpen(); was = now; }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#fCoBox [data-coid]'); if (b) { ev.preventDefault(); pick(b.getAttribute('data-coid')); } });
+    g('fCo').addEventListener('input', function () { g('fCoId').value = ''; render(); });
+    g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
+    var mul = g('fMulti'); if (mul) mul.addEventListener('change', render);
+  }
+})();
+</script>
 </body>
 </html>
