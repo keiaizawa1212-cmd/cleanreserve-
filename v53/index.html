@@ -2948,6 +2948,7 @@ function bindStaticEvents(){
     load();
     var ed = null; try { ed = editing; } catch (err) {}
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.dataset.auto = ''; });
+    var ub = g('fUsePrev'); if (ub) ub.hidden = false;
     g('fCoId').value = ed && ed.clientId ? ed.clientId : '';
     g('fCo').value = ed && ed.clientId ? (ed.clientName || nameOf(ed.clientId)) : '';
     render();
