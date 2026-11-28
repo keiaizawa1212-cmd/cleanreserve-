@@ -839,7 +839,7 @@ function escapeAttr(s) { return String(s).replace(/&/g,'&amp;').replace(/"/g,'&q
 const STAFF_NAMES = ['北村　恵美','相澤　系','橋口　周公','岡村　宏之','岡本　朗','田中　慎太朗','水谷　あき子','木村　由子','岡村　由樹子'];
 // （旧）件数だけの目安。今は下の点数方式で判定
 // 担当者の色（利三郎と共通。変えるときは利三郎の設定と両方そろえる）
-const STAFF_COLOR_HEX = { '北村　恵美':'#ea580c', '相澤　系':'#1a46d8', '橋口　周公':'#db2777', '岡村　宏之':'#92400e', '岡本　朗':'#7c3aed', '田中　慎太朗':'#16a34a', '水谷　あき子':'#dc2626', '木村　由子':'#1f2937', '岡村　由樹子':'#0d9488' };
+const STAFF_COLOR_HEX = { '北村　恵美':'#ea580c', '相澤　系':'#1a46d8', '橋口　周公':'#1f2937', '岡村　宏之':'#92400e', '岡本　朗':'#7c3aed', '田中　慎太朗':'#16a34a', '水谷　あき子':'#db2777', '木村　由子':'#dc2626', '岡村　由樹子':'#0d9488' };
 function staffTint(name) {
   const hex = STAFF_COLOR_HEX[name] || (name ? '#64748b' : '#9ca3af');
   return { border: hex, bar: hex + 'd9', light: hex + '14', bg: hex };
