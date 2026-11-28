@@ -2921,9 +2921,17 @@ function bindStaticEvents(){
   }
   function pick(id) {
     var n = nameOf(id); if (!n) return;
+    var old = nameOf(g('fCoId').value) || '';
     g('fCoId').value = id; g('fCo').value = n;
     var fc = g('fClient'); if (fc) fc.value = n;
-    var fp = g('fPurpose'); if (fp && !fp.value.trim()) fp.value = n;
+    /* 詳細・メモ：空なら会社名を入れる。前の会社名が書いてあれば新しい会社名に置き換える（「アサヒ 決算報告」→「東栄 決算報告」）。会社名だけが入っている場合も入れ替える */
+    var fp = g('fPurpose');
+    if (fp) {
+      var cur = fp.value, t = cur.trim();
+      var isName = t && all().some(function (c) { return nz(c.name) === nz(t); });
+      if (!t || isName) fp.value = n;
+      else if (old && cur.indexOf(old) >= 0) fp.value = cur.split(old).join(n);
+    }
     fillFare(id, n);
     render();
   }
