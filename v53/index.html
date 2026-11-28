@@ -1243,7 +1243,7 @@ function renderBoard(){
     /* 担当者ごとの色：名前の左に色の丸（名前は黒） */
     var rc = r.color || '#1a46d8';
     h += '<div class="row"><div class="rlabel">'
-      +  '<div class="nrow"><b style="display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;background:'+rc+'"></b><span>'+esc(r.name)+'</span>'
+      +  '<div class="nrow"><b style="display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;background:'+rc+'"></b><span>'+esc(r.name)+(colorNameJa(rc)?'<small style="display:block;font-size:11px;font-weight:700;color:#5c6270;line-height:1.2">（'+colorNameJa(rc)+'）</small>':'')+'</span>'
       +  (calOn ? '<u class="calon" title="この行の予約はGoogleカレンダーに自動反映されます">同期中</u>' : '')
       +  '</div></div>'
       +  '<div class="track"'+(isCal?'':' data-rid="'+esc(r.id)+'"')+'>'+blks+nl+'</div></div>';
@@ -1402,6 +1402,10 @@ function renderMonthView(){
   document.getElementById('monthView').innerHTML = h;
 }
 
+/* 担当者の色の呼び名（一覧の名前の下に表示）。グレー（会議室など）は表示しない */
+function colorNameJa(c){
+  return ({ '#ea580c':'オレンジ', '#1a46d8':'青', '#1f2937':'黒', '#92400e':'茶', '#7c3aed':'紫', '#16a34a':'緑', '#db2777':'ピンク', '#dc2626':'赤', '#0d9488':'青緑' })[String(c||'').toLowerCase()] || '';
+}
 var WHO_PAL=['#2e6fdb','#e8853d','#2e9e5b','#8e5bd6','#d6477f','#0e9aa7','#c23a2b','#6b7f2e','#3f51b5','#b06a00'];
 /* ---------- ヒアリングシート ---------- */
 var HEAR_FB='https://cleanreserve-cd29a-default-rtdb.firebaseio.com';
@@ -2783,6 +2787,8 @@ function bindStaticEvents(){
 })();
 </script>
 <style>
+/* バリューの横の色の丸は表示しない */
+.vlab i,.vitem i{display:none !important}
 #board .blk span.mobile-client{display:none}
 @media(max-width:480px){
   #board .rlabel{min-height:clamp(34px,var(--rowh,42px),42px);padding-top:3px;padding-bottom:3px}
