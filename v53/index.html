@@ -2921,7 +2921,8 @@ function bindStaticEvents(){
   }
   function pick(id) {
     var n = nameOf(id); if (!n) return;
-    var old = nameOf(g('fCoId').value) || '';
+    var old = M.last || nameOf(g('fCoId').value) || '';
+    M.last = n;
     g('fCoId').value = id; g('fCo').value = n;
     var fc = g('fClient'); if (fc) fc.value = n;
     /* 詳細・メモ：空なら会社名を入れる。前の会社名が書いてあれば新しい会社名に置き換える（「アサヒ 決算報告」→「東栄 決算報告」）。会社名だけが入っている場合も入れ替える */
@@ -2958,6 +2959,7 @@ function bindStaticEvents(){
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.dataset.auto = ''; });
     var ub = g('fUsePrev'); if (ub) ub.hidden = false;
     g('fCoId').value = ed && ed.clientId ? ed.clientId : '';
+    M.last = ed && ed.clientId ? (ed.clientName || nameOf(ed.clientId)) : '';
     g('fCo').value = ed && ed.clientId ? (ed.clientName || nameOf(ed.clientId)) : '';
     render();
   }
