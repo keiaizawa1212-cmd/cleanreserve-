@@ -11,7 +11,7 @@
   ・入室は日誌郎と同じ暗証番号（nippo/pins）。
   ・申請するとRe三郎に「休暇」の予定を入れる（申請中→承認で確定、却下・取消で削除）。
   ・承認できる人：相澤・木村・北村。管理（調整・全員の一覧・1日の時間数）：相澤・木村。
-  ・各種申請（夏季休暇・新規獲得手当・保険獲得手当・相続税申告インセンティブ・その他）は yukyu/apps に保存。
+  ・各種申請（夏季休暇・開拓手当・保険代理店手数料手当・相続税申告手当・相続税紹介特別手当・その他）は yukyu/apps に保存。
     承認は相澤だけ。夏季休暇は日数の上限なし・Re三郎に「休暇」として入る。金額は申請する人が入力。
 -->
 <style>
@@ -104,20 +104,25 @@ const DEFAULT_DH = { rmw26vb2nr808gh: 4 };  // 岡村（由）さんは1日4時�
 const APP_APPROVERS = ['r4'];              // 各種申請の承認は相澤だけ
 const APP_TYPES = [
   { k: 'summer', l: '夏季休暇', ic: '🌻' },
-  { k: 'newclient', l: '新規獲得手当', ic: '🤝' },
-  { k: 'insurance', l: '保険獲得手当', ic: '🛡️' },
-  { k: 'souzoku', l: '相続税申告インセンティブ', ic: '📜' },
+  { k: 'newclient', l: '開拓手当', ic: '🤝', rule: '契約顧問料×2か月分' },
+  { k: 'insurance', l: '保険代理店手数料手当', ic: '🛡️', rule: '代理店収入×20%' },
+  { k: 'souzoku', l: '相続税申告手当', ic: '📜', rule: '申告報酬×10%' },
+  { k: 'souzokuIntro', l: '相続税紹介特別手当', ic: '🔗', rule: '申告報酬×3%' },
   { k: 'other', l: 'その他申請', ic: '📝' },
 ];
-const AMT = { k: 'amount', l: '申請金額（円）', t: 'yen', req: 1 };
+const AMT = { k: 'amount', l: '支給額（円）', t: 'yen', req: 1 };
+/* 支給額の自動計算（当社のインセンティブ支給基準）：もとの金額 × 率。計算後に手で直すこともできる */
+const CALC = { newclient: { from: 'feeMonthly', rate: 2 }, insurance: { from: 'agencyIncome', rate: 0.2 }, souzoku: { from: 'fee', rate: 0.1 }, souzokuIntro: { from: 'fee', rate: 0.03 } };
 const MEMO = { k: 'memo', l: 'メモ（任意）', t: 'text', full: 1 };
 const APP_FIELDS = {
   summer: [{ k: 'from', l: '休む日（から）', t: 'date', req: 1 }, { k: 'to', l: '休む日（まで）', t: 'date', req: 1 }, MEMO],
-  newclient: [{ k: 'client', l: 'お客さん', t: 'client', req: 1 }, { k: 'contractStart', l: '契約開始日', t: 'date' }, { k: 'feeMonthly', l: '月額顧問料（円）', t: 'yen' }, AMT, MEMO],
-  insurance: [{ k: 'client', l: 'お客さん（契約者）', t: 'client', req: 1 }, { k: 'company', l: '保険会社', t: 'text' }, { k: 'product', l: '保険の種類', t: 'text' }, { k: 'contractDate', l: '契約日', t: 'date' }, AMT, MEMO],
-  souzoku: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'fee', l: '報酬額（円）', t: 'yen' }, AMT, MEMO],
+  newclient: [{ k: 'client', l: 'お客さん', t: 'client', req: 1 }, { k: 'contractStart', l: '契約開始日', t: 'date' }, { k: 'feeMonthly', l: '契約顧問料・月額（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  insurance: [{ k: 'client', l: 'お客さん（契約者）', t: 'client', req: 1 }, { k: 'company', l: '保険会社', t: 'text' }, { k: 'product', l: '保険の種類', t: 'text' }, { k: 'contractDate', l: '契約日', t: 'date' }, { k: 'agencyIncome', l: '代理店収入（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  souzoku: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'fee', l: '申告報酬（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  souzokuIntro: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'introTo', l: '紹介先・紹介の内容', t: 'text' }, { k: 'fee', l: '申告報酬（円）', t: 'yen', req: 1 }, AMT, MEMO],
   other: [{ k: 'title', l: '件名', t: 'text', req: 1, full: 1 }, { k: 'body', l: '内容', t: 'area', req: 1, full: 1 }, { k: 'amount', l: '金額（円・あれば）', t: 'yen' }],
 };
+const calcAmt = (ty, base) => Math.floor(Number(base || 0) * CALC[ty].rate);
 const typeOf = (k) => APP_TYPES.find((x) => x.k === k) || { k, l: k, ic: '📝' };
 
 /* ---------- 小道具 ---------- */
@@ -345,20 +350,21 @@ function appFormHTML() {
     let inp;
     if (x.t === 'date') inp = '<input class="input" type="date" id="' + id + '" data-act="afchg" value="' + esc(v) + '">';
     else if (x.t === 'area') inp = '<textarea class="input" id="' + id + '" maxlength="800" placeholder="申請したい内容をくわしく書いてください">' + esc(v) + '</textarea>';
-    else if (x.t === 'yen') inp = '<input class="input" id="' + id + '" inputmode="numeric" value="' + esc(v === '' ? '' : Number(v).toLocaleString('ja-JP')) + '" placeholder="例：10,000">';
+    else if (x.t === 'yen') inp = '<input class="input" id="' + id + '" inputmode="numeric"' + (CALC[ty] && CALC[ty].from === x.k ? ' data-act="afcalc"' : '') + ' value="' + esc(v === '' ? '' : Number(v).toLocaleString('ja-JP')) + '" placeholder="例：10,000"' + (x.k === 'amount' && CALC[ty] ? ' style="font-weight:800;color:#1a46d8"' : '') + '>';
     else if (x.t === 'client') inp = '<input class="input" id="' + id + '" list="clientList" autocomplete="off" value="' + esc(v) + '" placeholder="入力で検索（一覧にない名前もそのまま入れられます）">';
     else inp = '<input class="input" id="' + id + '" maxlength="80" value="' + esc(v) + '">';
     return '<div class="fld"' + (x.full || x.t === 'client' ? ' style="grid-column:1/-1"' : '') + '>' + lab + inp + '</div>';
   };
   let calc = '';
   if (ty === 'summer') { const ds = weekdays(f.from, f.to); calc = f.from && f.to ? (f.to < f.from ? '「まで」は「から」より後にしてください' : '平日 ' + ds.length + '日（土日は数えません）') : ''; }
+  else if (CALC[ty]) { const c = CALC[ty], b = f[c.from]; calc = '支給基準：' + typeOf(ty).rule + (b ? '　→　' + yen(b) + ' × ' + (c.rate < 1 ? Math.round(c.rate * 100) + '%' : c.rate + 'か月') + ' ＝ ' + yen(calcAmt(ty, b)) : ''); }
   const cl = Object.values(S.mclients || {}).filter((c) => c && c.name).map((c) => c.name).sort((a, b) => String(a).localeCompare(String(b), 'ja'));
   return '<div class="panel pad"><h2>' + typeOf(ty).ic + ' ' + esc(typeOf(ty).l) + 'を申請する</h2>' +
     '<datalist id="clientList">' + cl.map((n) => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
     '<div class="grid2">' + fl.map(fld).join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><span class="calc">' + calc + '</span><span class="grow"></span><button class="btn primary" data-act="appapply">申請する</button></div>' +
     '<p class="err">' + esc(S.appErr || '') + '</p>' +
-    '<p class="hint">' + (ty === 'summer' ? '日数の上限はありません。申請するとRe三郎に「休暇」として入り、相澤さんが承認すると確定します。' : '金額は申請する人が入れてください。相澤さんが承認すると確定します。') + '</p></div>';
+    '<p class="hint">' + (ty === 'summer' ? '日数の上限はありません。申請するとRe三郎に「休暇」として入り、相澤さんが承認すると確定します。' : CALC[ty] ? '支給額は基準どおり自動で計算します（円未満切り捨て）。必要なら手で直せます。相澤さんが承認すると確定します。' : '金額があれば入れてください。相澤さんが承認すると確定します。') + '</p></div>';
 }
 function appTable(rows, opt) {
   opt = opt || {};
@@ -368,7 +374,7 @@ function appTable(rows, opt) {
       const canCancel = !opt.approve && (r.rid === S.me || isAppApprover()) && (r.status === 'pending' || (r.status === 'approved' && (isAppApprover() || (r.type === 'summer' && (r.f || {}).from >= today()))));
       return '<tr>' + (opt.who ? '<td style="white-space:nowrap"><b>' + esc(nameOf(r.rid)) + '</b></td>' : '') +
         '<td style="white-space:nowrap">' + typeOf(r.type).ic + ' ' + esc(typeOf(r.type).l) + '</td><td>' + appSummary(r) + '</td>' +
-        '<td class="num">' + (r.amount ? '<b>' + yen(r.amount) + '</b>' : '') + '</td>' +
+        '<td class="num">' + (r.amount ? '<b>' + yen(r.amount) + '</b>' : '') + (r.rule ? '<div class="hint">' + esc(r.rule) + '</div>' : '') + (r.calcAmount !== undefined && r.amount !== r.calcAmount ? '<div class="hint" style="color:#b45309">基準どおりなら ' + yen(r.calcAmount) + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + new Date(r.at).toLocaleDateString('ja-JP') + '</td>' +
         '<td>' + st(r.status) + (r.approvedBy && r.status !== 'pending' && r.status !== 'cancelled' ? '<div class="hint">' + esc(shortName(r.approvedBy)) + ' ' + new Date(r.approvedAt).toLocaleDateString('ja-JP') + (r.rejectNote ? '：' + esc(r.rejectNote) : '') + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + (opt.approve && r.status === 'pending' ? '<button class="btn sm primary" data-act="appok" data-id="' + r.id + '">承認</button> <button class="btn sm danger" data-act="appng" data-id="' + r.id + '">却下</button>' : '') +
@@ -446,6 +452,7 @@ document.addEventListener('click', async (ev) => {
     if (miss) return fail('「' + miss.l + '」を入れてください。');
     const rec = { type: ty, rid: S.me, f, status: 'pending', by: S.me, at: Date.now() };
     if (f.amount !== '' && f.amount !== undefined) rec.amount = f.amount;
+    if (CALC[ty]) { rec.calcAmount = calcAmt(ty, f[CALC[ty].from]); rec.rule = typeOf(ty).rule; }
     if (ty === 'summer') {
       if (f.to < f.from) return fail('「まで」は「から」より後にしてください。');
       const ds = weekdays(f.from, f.to); if (!ds.length) return fail('平日が入っていません（土日だけになっています）。');
@@ -454,7 +461,7 @@ document.addEventListener('click', async (ev) => {
       if (dup) return fail('同じ期間にすでに夏季休暇の申請があります（' + dup.f.from + '〜' + dup.f.to + '）。');
       rec.days = ds.length;
     }
-    if (!confirm(typeOf(ty).l + 'を申請します。よろしいですか？' + (rec.amount ? '\n金額：' + yen(rec.amount) : '') + (ty === 'summer' ? '\n' + f.from + '〜' + f.to + '（平日' + rec.days + '日）' : ''))) return;
+    if (!confirm(typeOf(ty).l + 'を申請します。よろしいですか？' + (rec.amount ? '\n支給額：' + yen(rec.amount) + (rec.calcAmount !== undefined && rec.calcAmount !== rec.amount ? '（基準どおりなら ' + yen(rec.calcAmount) + '）' : '') : '') + (ty === 'summer' ? '\n' + f.from + '〜' + f.to + '（平日' + rec.days + '日）' : ''))) return;
     const id = uid();
     try {
       if (ty === 'summer') rec.resvIds = await putSummer(rec, id);
@@ -579,6 +586,7 @@ document.addEventListener('change', async (ev) => {
   if (a === 'fy') { S.fy = +t.value; render(); return; }
   if (a === 'appym') { S.appYm = t.value || today().slice(0, 7); render(); return; }
   if (a === 'afchg') { readAppForm(); S.appErr = ''; render(); return; }
+  if (a === 'afcalc') { const f = readAppForm(), ty = S.appType; if (CALC[ty]) f.amount = f[CALC[ty].from] === '' ? '' : calcAmt(ty, f[CALC[ty].from]); S.appErr = ''; render(); return; }
   if (a === 'showall') { S.showAll = t.checked; render(); return; }
   if (a === 'fchg') { readForm(); S.err = ''; render(); return; }
   if (a === 'fwho') { S.who = t.value; return; }
