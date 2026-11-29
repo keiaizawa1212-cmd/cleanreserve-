@@ -7,13 +7,13 @@
 <title>源五郎 — 三村会計事務所</title>
 <!--
   源五郎（マスター）
-  ・事務所のアプリ（Re三郎・〆太郎・割振郎・日誌郎）に共通する基本情報をここで管理する。
+  ・事務所のアプリ（Re三郎・〆太郎・割二郎・日誌郎）に共通する基本情報をここで管理する。
   ・データはRe三郎と同じFirebase（Realtime Database）の「master」の下。
-      master/clients/{会社ID}   … お客さんの基本情報（会社IDは割振郎と同じ）
+      master/clients/{会社ID}   … お客さんの基本情報（会社IDは割二郎と同じ）
       master/staff/{担当者ID}    … 担当者の追加情報（メール・電話など）
       master/fields/clients, master/fields/staff … あとから足した項目の定義
   ・担当者の「名前・色」は Re三郎の設定（meta/resources）をそのまま使う（ここで変えるとRe三郎・日誌郎にも反映）。
-  ・割振郎の担当者、日誌郎の担当区分（入力・決算・レビュー）は各アプリ側で別に持つ（ここでは扱わない）。
+  ・割二郎の担当者、日誌郎の担当区分（入力・決算・レビュー）は各アプリ側で別に持つ（ここでは扱わない）。
   ・編集できるのは相澤さんだけ（日誌郎の暗証番号で入る）。
 -->
 <style>
@@ -76,8 +76,8 @@ import { getFirestore, doc, getDoc, setDoc, deleteDoc, serverTimestamp } from 'h
 
 const CR_CFG = { apiKey:"AIzaSyA1Hz7AmLAdqKO7uZdpB1JAVnenyaHHF3Y", authDomain:"cleanreserve-cd29a.firebaseapp.com", databaseURL:"https://cleanreserve-cd29a-default-rtdb.firebaseio.com", projectId:"cleanreserve-cd29a" };
 const ROOT = 'master';
-/* 反映先のアプリ。Re三郎・日誌郎は源五郎を直接読む。割振郎（Firestore clients）と〆太郎（gekanjo_workspace/main の customers）には保存時に書き込む */
-const APPS = [['re', 'Re三郎'], ['shime', '〆太郎'], ['kap', '割振郎'], ['nippo', '日誌郎']];
+/* 反映先のアプリ。Re三郎・日誌郎は源五郎を直接読む。割二郎（Firestore clients）と〆太郎（gekanjo_workspace/main の customers）には保存時に書き込む */
+const APPS = [['re', 'Re三郎'], ['shime', '〆太郎'], ['kap', '割二郎'], ['nippo', '日誌郎']];
 const CAP_CFG = { apiKey:"AIzaSyB729tKtfdqu8gXddqSSywoYLfg5T8o6JU", authDomain:"sinkokukyapakanri.firebaseapp.com", projectId:"sinkokukyapakanri", appId:"1:338723781519:web:e83b5e1e8eff7d7cab69fa" };
 const GK_KEY = 'AIzaSyDPrynTVKW3f1ZIiZnfnXIew5ix39PlEhE';
 const GK_DOC = 'https://firestore.googleapis.com/v1/projects/gekanjo-84221/databases/(default)/documents/gekanjo_workspace/main';
@@ -205,7 +205,7 @@ function clientFormHTML() {
     '<label class="fld"><span>状態</span><select class="input" id="c_active"><option value="1"' + (c.active === false ? '' : ' selected') + '>契約中</option><option value="0"' + (c.active === false ? ' selected' : '') + '>休止・解約</option></select></label>' +
     '<div class="sec full">反映先（チェックしたアプリにこのお客さんを出す）</div>' +
     '<div class="full row" style="gap:6px 16px">' + APPS.map(([k, l]) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700"><input type="checkbox" id="c_app_' + k + '" style="width:18px;height:18px"' + (appsOf(c, isNew)[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>' +
-    '<p class="hint full" style="margin-top:-4px">外したとき：Re三郎・日誌郎は一覧に出なくなるだけ。割振郎は確認のうえ削除。〆太郎は請求データがある会社は外せません。</p>' +
+    '<p class="hint full" style="margin-top:-4px">外したとき：Re三郎・日誌郎は一覧に出なくなるだけ。割二郎は確認のうえ削除。〆太郎は請求データがある会社は外せません。</p>' +
     '<div class="sec full">報酬</div>' +
     '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
     '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
@@ -237,15 +237,15 @@ async function clientSave() {
   rec.apps = apps;
   const msgs = [];
   try {
-    /* 割振郎 */
+    /* 割二郎 */
     if (apps.kap) await kapUpsert(id, rec);
-    else if (before.kap) { if (confirm('割振郎から「' + name + '」を削除します（割振郎の担当者・作業量の情報も消えます）。よろしいですか？')) { await deleteDoc(doc(fsdb, 'clients', id)); msgs.push('割振郎から削除'); } else { rec.apps.kap = true; } }
+    else if (before.kap) { if (confirm('割二郎から「' + name + '」を削除します（割二郎の担当者・作業量の情報も消えます）。よろしいですか？')) { await deleteDoc(doc(fsdb, 'clients', id)); msgs.push('割二郎から削除'); } else { rec.apps.kap = true; } }
     /* 〆太郎 */
     if (apps.shime || before.shime) { const r = await shimeSync(id, rec, apps.shime, before.shime); if (r) msgs.push(r); }
     await set(ref(db, ROOT + '/clients/' + id), rec); S.sel = id; toast('保存しました' + (msgs.length ? '（' + msgs.join('・') + '）' : '')); render();
   } catch (e) { toast('保存できませんでした：' + e.message); }
 }
-/* 割振郎（Firestore clients/{id}）に登録・更新。担当者・作業量などは割振郎側の値を残す */
+/* 割二郎（Firestore clients/{id}）に登録・更新。担当者・作業量などは割二郎側の値を残す */
 async function kapUpsert(id, rec) {
   const r = doc(fsdb, 'clients', id), snap = await getDoc(r);
   const base = { name: rec.name, fiscalMonth: rec.fiscalMonth, filingMonth: rec.filingMonth };
@@ -354,7 +354,7 @@ async function csvIn(file) {
     rec.ext = ext;
     const before = appsOf(prev || {}, isNew), apps = {}, note = [];
     APPS.forEach(([k, l]) => { const v = g(l); apps[k] = v === undefined ? before[k] : yes(v); });
-    if (!isNew) { if (before.kap && !apps.kap) { apps.kap = true; note.push('割振郎は外せません（画面で）'); } if (before.shime && !apps.shime) { apps.shime = true; note.push('〆太郎は外せません（画面で）'); } }
+    if (!isNew) { if (before.kap && !apps.kap) { apps.kap = true; note.push('割二郎は外せません（画面で）'); } if (before.shime && !apps.shime) { apps.shime = true; note.push('〆太郎は外せません（画面で）'); } }
     rec.apps = apps;
     const diff = [];
     if (isNew) diff.push('新規');
@@ -395,7 +395,7 @@ async function importGo() {
       ok++;
     } catch (e) { fails.push(p.name + '：' + e.message); }
   }
-  I.busy = ''; I.done = ok + '件を登録しました（新規・変更）。割振郎・〆太郎にも反映済みです。'; I.fails = fails; render();
+  I.busy = ''; I.done = ok + '件を登録しました（新規・変更）。割二郎・〆太郎にも反映済みです。'; I.fails = fails; render();
 }
 
 /* ----- 担当者 ----- */
@@ -403,7 +403,7 @@ function staffHTML() {
   const list = staffList();
   const extra = fieldsOf('staff');
   const rows = list.map((r) => { const m = S.staff[r.id] || {}; return '<tr class="click' + (S.staffSel === r.id ? ' sel' : '') + '" data-act="ssel" data-id="' + esc(r.id) + '"><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b>' + (m.active === false ? ' <span class="chip">退職・休職</span>' : '') + '</td><td>' + esc(colorName(r.color) || r.color) + '</td>' + extra.slice(0, 3).map((f) => '<td>' + esc((m.ext || {})[f.key] || '') + '</td>').join('') + '</tr>'; }).join('');
-  return '<div class="row"><h1>担当者</h1><span class="chip">' + list.length + '名</span><span class="grow"></span><p class="hint">名前と色はRe三郎・日誌郎と共通です。〆太郎・割振郎の色は次の段階でここに合わせます。</p></div>' +
+  return '<div class="row"><h1>担当者</h1><span class="chip">' + list.length + '名</span><span class="grow"></span><p class="hint">名前と色はRe三郎・日誌郎と共通です。〆太郎・割二郎の色は次の段階でここに合わせます。</p></div>' +
     '<div class="split"><div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th>色</th>' + extra.slice(0, 3).map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div><div>' + staffFormHTML() + '</div></div>';
 }
 function staffFormHTML() {
@@ -417,7 +417,7 @@ function staffFormHTML() {
     '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
     fieldsOf('staff').map((f) => fieldInput('sx_' + f.key, f, ext[f.key])).join('') +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="s_memo" rows="2">' + esc(m.memo || '') + '</textarea></label>' +
-    '</div><p class="hint" style="margin-top:10px">名前を変えると、Re三郎・日誌郎の表示も変わります。割振郎・〆太郎は担当者を名前で覚えているので、名前を変えるときは先に相談してください。</p>' +
+    '</div><p class="hint" style="margin-top:10px">名前を変えると、Re三郎・日誌郎の表示も変わります。割二郎・〆太郎は担当者を名前で覚えているので、名前を変えるときは先に相談してください。</p>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="sclose">閉じる</button><button class="btn primary" data-act="ssave">保存</button></div></div>';
 }
 async function staffSave() {
