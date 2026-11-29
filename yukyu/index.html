@@ -11,6 +11,8 @@
   ・入室は日誌郎と同じ暗証番号（nippo/pins）。
   ・申請するとRe三郎に「休暇」の予定を入れる（申請中→承認で確定、却下・取消で削除）。
   ・承認できる人：相澤・木村・北村。管理（調整・全員の一覧・1日の時間数）：相澤・木村。
+  ・有給（日単位・半休）は yukyu/dayreqs（申請）と yukyu/dayadj（付与・修正の記録）。時間有休とは別枠。
+    残り＝付与・修正の合計−（申請中＋承認済み）。付与・修正は管理（相澤・木村）が手入力、理由付きで記録が残る。
   ・各種申請（夏季休暇・開拓手当・保険代理店手数料手当・相続税申告手当・相続税紹介特別手当・その他）は yukyu/apps に保存。
     承認は相澤だけ。夏季休暇は日数の上限なし・Re三郎に「休暇」として入る。金額は申請する人が入力。
 -->
@@ -151,7 +153,7 @@ function hoursOf(start, end) {
 }
 
 /* ---------- 状態 ---------- */
-const S = { ready: {}, resources: [], pins: {}, reqs: {}, adj: {}, apps: {}, mclients: {}, appType: 'summer', appYm: today().slice(0, 7), settings: {}, me: null, view: 'me', fy: fyOf(today()), loginSel: '', who: null, err: '' };
+const S = { ready: {}, resources: [], pins: {}, reqs: {}, adj: {}, apps: {}, dayreqs: {}, dayadj: {}, leave: 'day', mclients: {}, appType: 'summer', appYm: today().slice(0, 7), settings: {}, me: null, view: 'me', fy: fyOf(today()), loginSel: '', who: null, err: '' };
 const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.name)));
 const resById = (id) => S.resources.find((r) => r.id === id);
 const nameOf = (id) => { const r = resById(id); return r ? r.name : id; };
@@ -159,6 +161,20 @@ const shortName = (id) => { const n = nameOf(id); return n.split(/[\s　]+/)[0];
 const isApprover = () => APPROVERS.includes(S.me);
 const isAdmin = () => ADMINS.includes(S.me);
 const isAppApprover = () => APP_APPROVERS.includes(S.me);
+const dayReqList = () => Object.entries(S.dayreqs).map(([id, r]) => ({ ...r, id }));
+const dayAdjList = () => Object.entries(S.dayadj).map(([id, a]) => ({ ...a, id }));
+const dd = (n) => { n = Math.round(Number(n || 0) * 100) / 100; return n.toFixed(n % 1 ? (n * 10 % 1 ? 2 : 1) : 0); };
+const HALF = { full: { l: '1日', s: WORK.start, e: WORK.end }, am: { l: '午前半休', s: WORK.start, e: WORK.lunch[0] }, pm: { l: '午後半休', s: WORK.lunch[1], e: WORK.end } };
+/* 有給（日単位）の残り */
+function dayBal(rid) {
+  const granted = dayAdjList().filter((a) => a.rid === rid).reduce((s, a) => s + Number(a.days || 0), 0);
+  const rs = dayReqList().filter((r) => r.rid === rid);
+  const approved = rs.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.days || 0), 0);
+  const pending = rs.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.days || 0), 0);
+  return { granted, approved, pending, left: granted - approved - pending };
+}
+/* 有給申請の日付一覧（1日なら平日すべて、半休はその日だけ） */
+const dayDates = (r) => r.kind === 'full' ? weekdays(r.from, r.to || r.from) : [r.from];
 const appList = () => Object.entries(S.apps).map(([id, r]) => ({ ...r, id }));
 const yen = (n) => (n || n === 0) && n !== '' ? Number(n).toLocaleString('ja-JP') + '円' : '';
 const toNum = (v) => { const x = String(v ?? '').normalize('NFKC').replace(/[^\d]/g, ''); return x ? Number(x) : ''; };
@@ -203,7 +219,7 @@ async function boot() {
   db = getDatabase(app);
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name || ''), color: r.color || '#888' })); S.ready.res = true; tryAuto(); dataRender(); });
   onValue(ref(db, 'nippo/pins'), (s) => { S.pins = s.val() || {}; S.ready.pins = true; tryAuto(); dataRender(); });
-  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.reqs = v.reqs || {}; S.adj = v.adj || {}; S.apps = v.apps || {}; S.settings = v.settings || {}; S.ready.data = true; dataRender(); });
+  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.reqs = v.reqs || {}; S.adj = v.adj || {}; S.apps = v.apps || {}; S.dayreqs = v.dayreqs || {}; S.dayadj = v.dayadj || {}; S.settings = v.settings || {}; S.ready.data = true; dataRender(); });
   onValue(ref(db, 'master/clients'), (s) => { S.mclients = s.val() || {}; dataRender(); }, () => {});
 }
 /* 一度入った端末は自動で入る（暗証番号が変わったら入り直し） */
@@ -224,21 +240,21 @@ function render() {
   const el = $('#app');
   if (!(S.ready.res && S.ready.pins && S.ready.data)) { el.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
   if (!S.me) { el.innerHTML = loginHTML(); return; }
-  const nPend = reqList().filter((r) => r.status === 'pending').length + (isAppApprover() ? appList().filter((r) => r.status === 'pending').length : 0);
-  const tabs = [['me', '時間有休'], ['apps', '各種申請']];
+  const nPend = reqList().filter((r) => r.status === 'pending').length + dayReqList().filter((r) => r.status === 'pending').length + (isAppApprover() ? appList().filter((r) => r.status === 'pending').length : 0);
+  const tabs = [['me', '有給申請'], ['apps', '各種申請']];
   if (isApprover() || isAppApprover()) tabs.push(['approve', '承認' + (nPend ? '<span class="badge">' + nPend + '</span>' : '')]);
   if (isAdmin()) tabs.push(['admin', '管理']);
   if (!tabs.some((t) => t[0] === S.view)) S.view = 'me';
   el.innerHTML = '<nav class="tabbar"><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
     '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span>' +
-    '<select class="input" data-act="fy" style="padding:3px 6px;font-size:12.5px' + (S.view === 'apps' ? ';display:none' : '') + '">' + [S.fy - 1, S.fy, S.fy + 1].filter((v, i, a) => a.indexOf(v) === i).sort().map((f) => '<option value="' + f + '"' + (f === S.fy ? ' selected' : '') + '>' + fyLabel(f) + '</option>').join('') + '</select>' +
+    '<select class="input" data-act="fy" style="padding:3px 6px;font-size:12.5px' + (S.view === 'apps' || (S.view === 'me' && S.leave === 'day') ? ';display:none' : '') + '">' + [S.fy - 1, S.fy, S.fy + 1].filter((v, i, a) => a.indexOf(v) === i).sort().map((f) => '<option value="' + f + '"' + (f === S.fy ? ' selected' : '') + '>' + fyLabel(f) + '</option>').join('') + '</select>' +
     '<span class="chip"><i class="dot" style="background:' + esc((resById(S.me) || {}).color) + '"></i>' + esc(nameOf(S.me)) + ' で入室中</span><button class="btn sm" data-act="logout">退室</button></nav>' +
-    '<div class="wrap">' + (S.view === 'approve' ? approveHTML() : S.view === 'admin' ? adminHTML() : S.view === 'apps' ? appsHTML() : meHTML()) + '</div>';
+    '<div class="wrap">' + (S.view === 'approve' ? approveHTML() : S.view === 'admin' ? adminHTML() : S.view === 'apps' ? appsHTML() : leaveHTML()) + '</div>';
 }
 function loginHTML() {
   const sel = S.loginSel, hasPin = sel && S.pins[sel];
   return '<div class="panel login"><h1 style="margin-bottom:6px">申一郎</h1>' +
-    '<p class="hint" style="margin-bottom:14px">申請アプリです（時間有休・夏季休暇・各種手当などの申請）。<b>日誌郎と同じ暗証番号</b>で入ります。</p>' +
+    '<p class="hint" style="margin-bottom:14px">申請アプリです（有給・時間有休・夏季休暇・各種手当などの申請）。<b>日誌郎と同じ暗証番号</b>で入ります。</p>' +
     '<div class="fld"><label for="lgName">名前</label><select id="lgName" class="input" data-act="lgname"><option value="">選んでください</option>' +
     staffList().map((r) => '<option value="' + esc(r.id) + '"' + (sel === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
     (sel ? (hasPin
@@ -292,7 +308,7 @@ function reqTable(rows, opt) {
 function meHTML() {
   const mine = reqList().filter((r) => r.rid === S.me && Number(r.fy) === S.fy).sort((a, b) => (a.date + pad(a.start)) < (b.date + pad(b.start)) ? 1 : -1);
   const adjs = adjList().filter((a) => a.rid === S.me && Number(a.fy) === S.fy);
-  return '<div class="row"><h1>' + esc(nameOf(S.me)) + 'さんの時間有休</h1><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
+  return '<div class="row"><h2 style="margin:0;font-size:17px">' + esc(nameOf(S.me)) + 'さんの時間有休</h2><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
     balanceHTML(S.me, S.fy) + formHTML(false) +
     '<div class="panel pad"><h2>今年度の申請</h2>' + reqTable(mine, { empty: 'この年度の申請はまだありません' }) + '</div>' +
     (adjs.length ? '<div class="panel pad"><h2>調整の記録</h2>' + adjTable(adjs, false) + '</div>' : '');
@@ -306,6 +322,12 @@ function approveHTML() {
     const ad = appList().filter((r) => r.status !== 'pending' && r.approvedAt).sort((a, b) => (b.approvedAt || 0) - (a.approvedAt || 0)).slice(0, 20);
     h += '<div class="panel pad"><h2>各種申請の承認待ち（' + ap.length + '件）</h2><p class="hint" style="margin:-4px 0 8px">夏季休暇・手当・インセンティブ・その他。承認は相澤さんだけです。</p>' + appTable(ap, { who: true, approve: true, empty: '承認待ちはありません' }) + '</div>' +
       '<div class="panel pad"><h2>各種申請　最近の承認・却下</h2>' + appTable(ad, { who: true, empty: 'まだありません' }) + '</div>';
+  }
+  if (isApprover()) {
+    const dp = dayReqList().filter((r) => r.status === 'pending').sort((a, b) => a.from < b.from ? -1 : 1);
+    const dd2 = dayReqList().filter((r) => r.status !== 'pending' && r.approvedAt).sort((a, b) => (b.approvedAt || 0) - (a.approvedAt || 0)).slice(0, 20);
+    h += '<div class="panel pad"><h2>有給の承認待ち（' + dp.length + '件）</h2><p class="hint" style="margin:-4px 0 8px">相澤・木村・北村のだれか1人が承認すれば確定します。</p>' + dayTable(dp, { who: true, approve: true, empty: '承認待ちはありません' }) + '</div>' +
+      '<div class="panel pad"><h2>有給　最近の承認・却下</h2>' + dayTable(dd2, { who: true, empty: 'まだありません' }) + '</div>';
   }
   if (isApprover()) h += '<div class="panel pad"><h2>時間有休の承認待ち（' + pend.length + '件）</h2><p class="hint" style="margin:-4px 0 8px">相澤・木村・北村のだれか1人が承認すれば確定します。</p>' + reqTable(pend, { who: true, approve: true, empty: '承認待ちはありません' }) + '</div>' +
     '<div class="panel pad"><h2>時間有休　最近の承認・却下</h2>' + reqTable(done, { who: true, empty: 'まだありません' }) + '</div>';
@@ -323,7 +345,8 @@ function adminHTML() {
   const all = reqList().filter((r) => Number(r.fy) === S.fy).sort((a, b) => (a.date + pad(a.start)) < (b.date + pad(b.start)) ? 1 : -1);
   const adjs = adjList().filter((a) => Number(a.fy) === S.fy);
   const af = S.adjForm || { rid: '', kind: 'adjust', hours: '', reason: '', expires: fyEnd(S.fy) };
-  return '<div class="row"><h1>管理</h1><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
+  return '<div class="row"><h1>管理</h1></div>' + dayAdminHTML() +
+    '<div class="row" style="margin-top:6px"><h2 style="margin:0;font-size:17px">時間有休</h2><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
     '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">' + (S.showAll ? '全員の残り（時間）' : '使った人・調整がある人の残り（時間）') + '</h2><span class="grow"></span><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showall"' + (S.showAll ? ' checked' : '') + '> 全員を表示</label></div>' + (people.length ? '' : '<p class="hint">この年度はまだだれも使っていません。</p>') + '<div class="scroll"' + (people.length ? '' : ' hidden') + '><table class="t"><thead><tr><th>名前</th><th class="num">1日の時間</th><th class="num">上限</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">残り</th><th class="num">繰越 残/元</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
     '<div class="panel pad"><h2>残りの調整・前期繰越の入力</h2>' +
     '<div class="grid2">' +
@@ -341,6 +364,83 @@ function adminHTML() {
     '<div class="panel pad"><h2>1日の時間数</h2><p class="hint" style="margin-bottom:8px">年の上限はこの時間×5日分です。</p><div class="grid2">' +
     staffList().map((r) => '<div class="fld"><label>' + esc(r.name) + '</label><input class="input" type="number" min="1" max="8" data-act="dh" data-id="' + esc(r.id) + '" value="' + dayHours(r.id) + '"></div>').join('') + '</div></div>';
 }
+
+/* ---------- 有給（日単位）の画面 ---------- */
+function leaveHTML() {
+  return '<div class="row"><h1>有給申請</h1><div class="row" style="gap:0">' +
+    [['day', '有給（1日・半休）'], ['hour', '時間有休']].map(([k, l], i) => '<button class="btn' + (S.leave === k ? ' primary' : '') + '" style="border-radius:' + (i ? '0 6px 6px 0' : '6px 0 0 6px') + '" data-act="leave" data-k="' + k + '">' + l + '</button>').join('') + '</div></div>' +
+    (S.leave === 'hour' ? meHTML() : dayMeHTML());
+}
+function dayKpi(rid) {
+  const b = dayBal(rid);
+  return '<div class="kpi">' +
+    '<div class="panel"><div class="l">残り</div><div class="v" style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '日</div><div class="hint">申請中の分を引いた日数</div></div>' +
+    '<div class="panel"><div class="l">使った日数</div><div class="v">' + dd(b.approved + b.pending) + '日</div><div class="hint">承認済み ' + dd(b.approved) + '日' + (b.pending ? '・申請中 ' + dd(b.pending) + '日' : '') + '</div></div>' +
+    '<div class="panel"><div class="l">付与・修正の合計</div><div class="v">' + dd(b.granted) + '日</div><div class="hint">管理（相澤・木村）が入力</div></div></div>';
+}
+function dayFormHTML(proxy) {
+  const f = S.dayForm || { kind: 'full', from: '', to: '', memo: '' };
+  const n = f.from ? (f.kind === 'full' ? weekdays(f.from, f.to || f.from).length : 0.5) : 0;
+  return '<div class="panel pad"><h2>' + (proxy ? '有給を代理で申請する' : '有給を申請する') + '</h2><div class="grid2">' +
+    (proxy ? '<div class="fld"><label>だれの分</label><select class="input" id="dWho">' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (r.id === S.who ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' : '') +
+    '<div class="fld"><label>種類</label><select class="input" id="dKind" data-act="dchg">' + Object.entries(HALF).map(([k, v]) => '<option value="' + k + '"' + (f.kind === k ? ' selected' : '') + '>' + v.l + (k === 'full' ? '' : '（' + v.s + ':00〜' + v.e + ':00）') + '</option>').join('') + '</select></div>' +
+    '<div class="fld"><label>' + (f.kind === 'full' ? '休む日（から）' : '日付') + '</label><input class="input" type="date" id="dFrom" data-act="dchg" value="' + esc(f.from) + '"></div>' +
+    (f.kind === 'full' ? '<div class="fld"><label>休む日（まで・1日だけなら空欄）</label><input class="input" type="date" id="dTo" data-act="dchg" value="' + esc(f.to) + '"></div>' : '') +
+    '<div class="fld" style="grid-column:1/-1"><label>メモ（任意）</label><input class="input" id="dMemo" maxlength="60" value="' + esc(f.memo) + '"></div></div>' +
+    '<div class="row" style="margin-top:10px"><span class="calc">' + (f.from ? (f.kind === 'full' && f.to && f.to < f.from ? '「まで」は「から」より後にしてください' : dd(n) + '日' + (f.kind === 'full' ? '（土日は数えません）' : '')) : '') + '</span><span class="grow"></span><button class="btn primary" data-act="dapply"' + (proxy ? ' data-proxy="1"' : '') + '>申請する</button></div>' +
+    '<p class="err">' + esc(S.dErr || '') + '</p><p class="hint">申請するとRe三郎に「休暇」として入り、相澤・木村・北村のだれかが承認すると確定します。半休は午前 9:00〜12:00／午後 13:00〜17:00。</p></div>';
+}
+function dayLabel(r) { return dlabelY(r.from) + (r.kind === 'full' && r.to && r.to !== r.from ? '〜' + dlabelY(r.to) : ''); }
+function dayTable(rows, opt) {
+  opt = opt || {};
+  if (!rows.length) return '<p class="hint">' + (opt.empty || 'まだありません') + '</p>';
+  return '<div class="scroll"><table class="t"><thead><tr>' + (opt.who ? '<th>名前</th>' : '') + '<th>日付</th><th>種類</th><th class="num">日数</th><th>メモ</th><th>状態</th><th></th></tr></thead><tbody>' +
+    rows.map((r) => '<tr>' + (opt.who ? '<td style="white-space:nowrap"><b>' + esc(nameOf(r.rid)) + '</b></td>' : '') + '<td style="white-space:nowrap">' + dayLabel(r) + '</td><td style="white-space:nowrap">' + HALF[r.kind].l + '</td><td class="num"><b>' + dd(r.days) + '</b>日</td><td>' + esc(r.memo || '') + '</td>' +
+      '<td>' + st(r.status) + (r.approvedBy && ['approved', 'rejected'].includes(r.status) ? '<div class="hint">' + esc(shortName(r.approvedBy)) + ' ' + new Date(r.approvedAt).toLocaleDateString('ja-JP') + (r.rejectNote ? '：' + esc(r.rejectNote) : '') + '</div>' : '') + (r.by && r.by !== r.rid ? '<div class="hint">' + esc(shortName(r.by)) + 'さんが代理入力</div>' : '') + '</td>' +
+      '<td style="white-space:nowrap">' + (opt.approve && r.status === 'pending' ? '<button class="btn sm primary" data-act="dok" data-id="' + r.id + '">承認</button> <button class="btn sm danger" data-act="dng" data-id="' + r.id + '">却下</button>' : '') +
+      (!opt.approve && (r.rid === S.me || isAdmin()) && (r.status === 'pending' || (r.status === 'approved' && (r.from >= today() || isAdmin()))) ? '<button class="btn sm" data-act="dcancel" data-id="' + r.id + '">取り消す</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>';
+}
+function dayAdjTable(rows, withWho) {
+  return '<div class="scroll"><table class="t"><thead><tr>' + (withWho ? '<th>名前</th>' : '') + '<th>種類</th><th class="num">日数</th><th>理由</th><th>入力</th>' + (withWho ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    rows.sort((a, b) => (b.at || 0) - (a.at || 0)).map((a) => '<tr>' + (withWho ? '<td style="white-space:nowrap"><b>' + esc(nameOf(a.rid)) + '</b></td>' : '') + '<td>' + ({ init: '移行時の残り', grant: '付与', adjust: '修正' }[a.kind] || a.kind) + '</td><td class="num"><b>' + (a.days > 0 && a.kind !== 'init' ? '+' : '') + dd(a.days) + '</b></td><td>' + esc(a.reason || '') + '</td><td style="white-space:nowrap">' + esc(shortName(a.by)) + '<div class="hint">' + new Date(a.at).toLocaleDateString('ja-JP') + '</div></td>' +
+      (withWho ? '<td>' + (a.undoOf || dayAdjList().some((x) => x.undoOf === a.id) ? '' : '<button class="btn sm danger" data-act="dadjdel" data-id="' + a.id + '">取り消す</button>') + '</td>' : '') + '</tr>').join('') + '</tbody></table></div>';
+}
+function dayMeHTML() {
+  const mine = dayReqList().filter((r) => r.rid === S.me).sort((a, b) => a.from < b.from ? 1 : -1);
+  const adjs = dayAdjList().filter((a) => a.rid === S.me);
+  return '<div class="row"><h2 style="margin:0;font-size:17px">' + esc(nameOf(S.me)) + 'さんの有給</h2></div>' + dayKpi(S.me) + dayFormHTML(false) +
+    '<div class="panel pad"><h2>申請の記録</h2>' + dayTable(mine.slice(0, 80), { empty: 'まだ申請はありません' }) + '</div>' +
+    (adjs.length ? '<div class="panel pad"><h2>付与・修正の記録</h2>' + dayAdjTable(adjs, false) + '</div>' : '');
+}
+function dayAdminHTML() {
+  const people = staffList();
+  const rows = people.map((r) => { const b = dayBal(r.id); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dd(b.granted) + '</td><td class="num">' + dd(b.approved) + '</td><td class="num">' + (b.pending ? dd(b.pending) : '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '</b></td></tr>'; }).join('');
+  const f = S.dAdjForm || { rid: '', kind: 'grant', days: '', reason: '' };
+  const all = dayReqList().sort((a, b) => a.from < b.from ? 1 : -1).slice(0, 100);
+  return '<div class="row"><h2 style="margin:0;font-size:17px">有給（1日・半休）</h2></div>' +
+    '<div class="panel pad"><h2>全員の残り（日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th class="num">付与・修正の合計</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">残り</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+    '<div class="panel pad"><h2>有給の付与・修正</h2><div class="grid2">' +
+    '<div class="fld"><label>だれの分</label><select class="input" id="daWho"><option value="">選んでください</option>' + people.map((r) => '<option value="' + esc(r.id) + '"' + (f.rid === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
+    '<div class="fld"><label>種類</label><select class="input" id="daKind"><option value="grant"' + (f.kind === 'grant' ? ' selected' : '') + '>付与（増やす）</option><option value="adjust"' + (f.kind === 'adjust' ? ' selected' : '') + '>修正（増やす・減らす）</option></select></div>' +
+    '<div class="fld"><label>日数（0.5日単位・減らすときはマイナス）</label><input class="input" id="daDays" inputmode="decimal" value="' + esc(f.days) + '" placeholder="例：10 / 0.5 / -1"></div>' +
+    '<div class="fld" style="grid-column:1/-1"><label>理由（必須）</label><input class="input" id="daReason" maxlength="80" value="' + esc(f.reason) + '" placeholder="例：2027年4月の付与／2年経過分の消滅／入力ミスの訂正"></div></div>' +
+    '<div class="row" style="margin-top:10px"><span class="hint">記録は消えずに残ります（取り消しも記録として残ります）。</span><span class="grow"></span><button class="btn primary" data-act="dadjsave">記録する</button></div><p class="err">' + esc(S.dAdjErr || '') + '</p>' +
+    (dayAdjList().length ? dayAdjTable(dayAdjList(), true) : '<p class="hint">まだ記録はありません。</p>') + '</div>' +
+    dayFormHTML(true) +
+    '<div class="panel pad"><h2>有給の申請（全員・新しい順）</h2>' + dayTable(all, { who: true, empty: 'まだ申請はありません' }) + '</div>';
+}
+async function putDayResv(r, id) {
+  const res = resById(r.rid) || {}, h = HALF[r.kind], out = {};
+  for (const d of dayDates(r)) {
+    const resvId = (r.resvIds || {})[d] || ('yd' + uid());
+    await set(ref(db, 'reservations/' + resvId), { id: resvId, date: d, resourceId: r.rid, resourceName: res.name || '', start: pad(h.s) + ':00', end: pad(h.e) + ':00', user: '', type: '休暇',
+      purpose: (r.kind === 'full' ? '有給' : h.l) + (r.status === 'pending' ? '（申請中）' : '') + (r.memo ? '・' + r.memo : ''), by: shortName(r.by || r.rid), remind: null, client: '', clientId: '', clientName: '', fare: 0, route: '', yukyuDayId: id, createdAt: r.at || Date.now(), updatedAt: Date.now() });
+    out[d] = resvId;
+  }
+  return out;
+}
+async function dropDayResv(r) { for (const k of Object.values(r.resvIds || {})) await remove(ref(db, 'reservations/' + k)); }
+function readDayForm() { S.dayForm = { kind: ($('#dKind') || {}).value || 'full', from: ($('#dFrom') || {}).value || '', to: ($('#dTo') || {}).value || '', memo: (($('#dMemo') || {}).value || '').trim() }; return S.dayForm; }
 
 /* ---------- 各種申請の画面 ---------- */
 function appFormHTML() {
@@ -444,6 +544,72 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'view') { S.view = t.dataset.v; S.err = ''; if (S.view === 'admin') S.who = S.who || S.me; render(); return; }
+  if (a === 'leave') { S.leave = t.dataset.k; render(); return; }
+  if (a === 'dapply') {
+    const f = readDayForm(), proxy = !!t.dataset.proxy, rid = proxy ? (($('#dWho') || {}).value || S.who) : S.me;
+    const fail = (m) => { S.dErr = m; render(); };
+    if (!f.from) return fail('日付を選んでください。');
+    if (f.kind === 'full' && f.to && f.to < f.from) return fail('「まで」は「から」より後にしてください。');
+    const rec = { rid, kind: f.kind, from: f.from, memo: f.memo, status: 'pending', by: S.me, at: Date.now() };
+    if (f.kind === 'full') rec.to = f.to || f.from;
+    const ds = dayDates(rec);
+    if (!ds.length) return fail('平日が入っていません（土日だけになっています）。');
+    if (f.kind !== 'full') { const wd = new Date(f.from + 'T00:00:00').getDay(); if ((wd === 0 || wd === 6) && !confirm('土日の日付です。このまま申請しますか？')) return; }
+    rec.days = f.kind === 'full' ? ds.length : 0.5;
+    const b = dayBal(rid);
+    if (rec.days > b.left) return fail('残りが足りません（残り ' + dd(b.left) + '日・申請 ' + dd(rec.days) + '日）。足りないときは管理（相澤・木村）に付与・修正を頼んでください。');
+    const clash = dayReqList().find((r) => r.rid === rid && ['pending', 'approved'].includes(r.status) && dayDates(r).some((d) => ds.includes(d)) && (r.kind === 'full' || rec.kind === 'full' || r.kind === rec.kind));
+    if (clash) return fail('同じ日にすでに有給の申請があります（' + dayLabel(clash) + '・' + HALF[clash.kind].l + '）。');
+    const id = uid();
+    try {
+      rec.resvIds = await putDayResv(rec, id);
+      await set(ref(db, ROOT + '/dayreqs/' + id), rec);
+      S.dayForm = null; S.dErr = '';
+      toast(nameOf(rid) + 'さん ' + dayLabel(rec) + ' ' + HALF[rec.kind].l + '（' + dd(rec.days) + '日）を申請しました（Re三郎にも入りました）');
+      render();
+    } catch (e) { fail('保存できませんでした：' + e.message); }
+    return;
+  }
+  if (a === 'dok' || a === 'dng') {
+    const r = S.dayreqs[t.dataset.id]; if (!r || r.status !== 'pending' || !isApprover()) return;
+    if (r.rid === S.me) { toast('自分の申請は、ほかの承認者（相澤・木村・北村）に承認してもらってください'); return; }
+    let note = '';
+    if (a === 'dng') { note = prompt(nameOf(r.rid) + 'さん ' + dayLabel(r) + ' ' + HALF[r.kind].l + 'を却下します。理由（任意）', ''); if (note === null) return; }
+    const upd = { status: a === 'dok' ? 'approved' : 'rejected', approvedBy: S.me, approvedAt: Date.now() };
+    if (note) upd.rejectNote = note;
+    try {
+      if (a === 'dok') upd.resvIds = await putDayResv({ ...r, ...upd }, t.dataset.id); else { await dropDayResv(r); upd.resvIds = null; }
+      await update(ref(db, ROOT + '/dayreqs/' + t.dataset.id), upd);
+      toast(a === 'dok' ? '承認しました' : '却下しました');
+    } catch (e) { toast('できませんでした：' + e.message); }
+    return;
+  }
+  if (a === 'dcancel') {
+    const r = S.dayreqs[t.dataset.id]; if (!r) return;
+    if (!confirm(nameOf(r.rid) + 'さん ' + dayLabel(r) + ' ' + HALF[r.kind].l + '（' + dd(r.days) + '日）を取り消しますか？\nRe三郎の予定も消え、残りの日数が戻ります。')) return;
+    try { await dropDayResv(r); await update(ref(db, ROOT + '/dayreqs/' + t.dataset.id), { status: 'cancelled', cancelledBy: S.me, cancelledAt: Date.now(), resvIds: null }); toast('取り消しました'); } catch (e) { toast('できませんでした：' + e.message); }
+    return;
+  }
+  if (a === 'dadjsave') {
+    if (!isAdmin()) return;
+    const rid = $('#daWho').value, kind = $('#daKind').value, raw = $('#daDays').value, days = Number(String(raw).normalize('NFKC').replace(/[^\d.-]/g, '')), reason = $('#daReason').value.trim();
+    S.dAdjForm = { rid, kind, days: raw, reason };
+    const fail = (m) => { S.dAdjErr = m; render(); };
+    if (!rid) return fail('だれの分か選んでください。');
+    if (!days || Math.round(days * 2) !== days * 2) return fail('日数は0.5日単位で入れてください（減らすときは -1 のように）。');
+    if (kind === 'grant' && days < 0) return fail('付与はプラスで入れてください。減らすときは「修正」を選んでください。');
+    if (!reason) return fail('理由を入れてください。');
+    const b = dayBal(rid);
+    if (b.left + days < 0 && !confirm('残りがマイナス（' + dd(b.left + days) + '日）になります。このまま記録しますか？')) return;
+    try { await set(ref(db, ROOT + '/dayadj/' + uid()), { rid, kind, days, reason, by: S.me, at: Date.now() }); S.dAdjForm = null; S.dAdjErr = ''; toast(nameOf(rid) + 'さんに ' + (days > 0 ? '+' : '') + dd(days) + '日を記録しました'); render(); } catch (e) { fail('保存できませんでした：' + e.message); }
+    return;
+  }
+  if (a === 'dadjdel') {
+    const x = S.dayadj[t.dataset.id]; if (!x || !isAdmin()) return;
+    if (!confirm(nameOf(x.rid) + 'さんの「' + dd(x.days) + '日（' + (x.reason || '') + '）」を取り消しますか？\n取り消したことも記録に残ります。')) return;
+    try { await set(ref(db, ROOT + '/dayadj/' + uid()), { rid: x.rid, kind: 'adjust', days: -Number(x.days), reason: '取り消し：' + (x.reason || ''), by: S.me, at: Date.now(), undoOf: t.dataset.id }); toast('取り消しました'); } catch (e) { toast('できませんでした：' + e.message); }
+    return;
+  }
   if (a === 'apptype') { if (S.appForm) readAppForm(); S.appType = t.dataset.k; S.appErr = ''; render(); return; }
   if (a === 'appcsv') { csvDownload(); return; }
   if (a === 'appapply') {
@@ -584,6 +750,7 @@ document.addEventListener('change', async (ev) => {
   const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
   if (a === 'lgname') { S.loginSel = t.value; render(); const p = $('#lgPin'); if (p) p.focus(); return; }
   if (a === 'fy') { S.fy = +t.value; render(); return; }
+  if (a === 'dchg') { readDayForm(); S.dErr = ''; render(); return; }
   if (a === 'appym') { S.appYm = t.value || today().slice(0, 7); render(); return; }
   if (a === 'afchg') { readAppForm(); S.appErr = ''; render(); return; }
   if (a === 'afcalc') { const f = readAppForm(), ty = S.appType; if (CALC[ty]) f.amount = f[CALC[ty].from] === '' ? '' : calcAmt(ty, f[CALC[ty].from]); S.appErr = ''; render(); return; }
