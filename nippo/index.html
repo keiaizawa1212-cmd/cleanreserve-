@@ -644,7 +644,7 @@ function plDetailHTML() {
   const byCat = {}; p.ents.forEach((e) => { const k = e.catCode || '__none'; byCat[k] = (byCat[k] || 0) + dur(e); });
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const line = (l, v, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:5px 0">' + l + '</td><td style="padding:5px 0;text-align:right">' + v + '</td></tr>';
-  return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">◀ 一覧へ</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span>' +
+  return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">' + (S.plFrom === 'tacct' ? '◀ じぶん損益計算書へ' : '◀ 一覧へ') + '</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span>' +
     plCtl(c) +
     '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
     (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（割二郎の担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。売上を変えられるのは決算申告担当と相澤さんです。</p></div>' : '') +
@@ -764,7 +764,7 @@ function tacctHTML() {
   const kpi = (ic, l, v, col) => '<div style="flex:1;min-width:150px;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4"><div style="font-size:12px;color:#6b7280">' + ic + ' ' + l + '</div><div style="font-size:21px;font-weight:800;color:' + (col || '#1f232e') + '">' + v + '</div></div>';
   return head +
     '<div class="panel tpanel" style="border-radius:24px;padding:18px;background:#fbfbfe">' +
-    '<div class="row" style="margin-bottom:12px"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span><span class="chip" style="background:#f1f3fa">📆 ' + plRangeLabel(p) + '</span></div>' +
+    '<div class="row" style="margin-bottom:12px"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span><span class="chip" style="background:#f1f3fa">📆 ' + plRangeLabel(p) + '</span><a href="#" class="btn sm" data-act="tgoto" data-id="' + esc(c.id) + '" style="text-decoration:none">✏️ 担当・売上の入力へ</a></div>' +
     '<div style="text-align:center;margin:0 0 12px"><span style="display:inline-block;background:#fff;border-radius:999px;padding:6px 20px;font-weight:800;font-size:16px;box-shadow:0 2px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4">🧾 じぶん損益計算書</span></div>' +
     '<div class="trow" style="display:flex;flex-wrap:wrap;gap:14px;align-items:stretch">' +
     colL + '<div class="tdiv" style="width:3px;border-radius:3px;background:#d9dce6"></div>' + colR + '</div>' +
@@ -848,9 +848,9 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
-  if (['plopen', 'plback'].includes(a)) ev.preventDefault();
+  if (['plopen', 'plback', 'tgoto'].includes(a)) ev.preventDefault();
   switch (a) {
-    case 'view': S.view = t.dataset.v; S.plClient = null; render(); break;
+    case 'view': S.view = t.dataset.v; S.plClient = null; S.plFrom = ''; render(); break;
     case 'logout': S.me = null; LS.set('nippo.me', null); S.loginSel = ''; render(); break;
     case 'login': {
       const id = S.loginSel, p1 = ($('#lgPin') || {}).value || '', p2 = ($('#lgPin2') || {}).value;
@@ -874,8 +874,9 @@ document.addEventListener('click', async (ev) => {
     case 'import': importResv(); break;
     case 'aggmode': S.aggMode = t.dataset.v; render(); break;
     case 'csv': exportCsv(); break;
-    case 'plopen': S.plClient = t.dataset.id; render(); break;
-    case 'plback': S.plClient = null; render(); break;
+    case 'plopen': S.plClient = t.dataset.id; S.plFrom = ''; render(); break;
+    case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
+    case 'tgoto': S.view = 'pl'; S.plClient = t.dataset.id; S.plFrom = 'tacct'; render(); window.scrollTo(0, 0); break;
     case 'plscope': S.plScope = t.dataset.v; render(); break;
     case 'plmode': S.plMode = t.dataset.v; render(); break;
     case 'plsave': plSave(); break;
