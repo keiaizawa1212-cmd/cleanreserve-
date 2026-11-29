@@ -656,6 +656,25 @@ function tacctHTML() {
     block('💰', '売上', '#eef4ff', '#1a46d8', right, p.sales, p.sales || 0.0001) +
     (gross < 0 ? block('🥲', '粗損（赤字）', '#ffe4e2', '#c2410c', profitBody('工数が売上を上回っています', '足りない分 ' + yen(-gross) + '円', '#c2410c'), -gross, -gross) : '') + '</div>';
   const mood = gross < 0 ? ['🥲', '赤字です。工数の見直しか報酬の相談を'] : p.sales && gross / p.sales >= 0.6 ? ['😊', 'しっかり利益が出ています'] : p.sales && gross / p.sales >= 0.3 ? ['🙂', 'まずまずの利益です'] : p.sales ? ['😐', '粗利率が30%未満です'] : ['🤔', 'この期間の売上はまだありません'];
+  /* 改善ポイント（数字から自動で出す。最大5つ） */
+  const tips = [], hm2 = (h) => (Math.round(h * 10) / 10) + '時間', hours = p.min / 60;
+  const be = rate ? p.sales / rate : 0;   /* この売上で黒字でいられる工数の上限（時間） */
+  if (!p.sales && p.min) tips.push(['📝', 'この期間の売上が入っていません。「担当先の損益」で顧問料・決算料を入れると正しい損益になります。']);
+  if (p.sales && gross < 0) {
+    tips.push(['⏱️', 'この売上なら工数は' + hm2(be) + 'までが目安です。今は' + hm2(hours) + 'で、' + hm2(hours - be) + 'オーバーしています。']);
+    if (p.booked.length) tips.push(['💴', 'この期間を黒字にするには、顧問料があと月' + yen(Math.ceil(-gross / p.booked.length / 1000) * 1000) + '円ほど必要です（報酬の見直しの目安）。']);
+  } else if (p.sales && gross / p.sales < 0.3) {
+    tips.push(['⚠️', '粗利率30%を保つには工数を' + hm2(p.sales * 0.7 / rate) + '以内に。あと' + hm2(Math.max(0, be - hours)) + '使うと赤字になります。']);
+  } else if (p.sales && rate) {
+    tips.push(['👍', 'あと' + hm2(be - hours) + 'までは黒字の範囲です（粗利率30%を保つなら、あと' + hm2(Math.max(0, p.sales * 0.7 / rate - hours)) + '）。']);
+  }
+  if (L.length >= 2 && p.min >= 300) { const top = L[0]; const sh = top.m / p.min; if (sh >= 0.7) tips.push(['👥', esc((resById(top.rid) || {}).name || '') + 'さんに工数が集中しています（' + Math.round(sh * 100) + '%）。分担の見直しや、手順の共有を考えてみてください。']); }
+  const rvMin = L.filter((x) => { const rs = rolesOf(c, x.rid); return rs.length && rs.every((k) => k === 'rv'); }).reduce((a, x) => a + x.m, 0);
+  if (p.min >= 120 && rvMin / p.min > 0.3) tips.push(['🔍', 'レビューに全体の' + Math.round(rvMin / p.min * 100) + '%かかっています。チェックリスト化や、入力段階での確認で減らせるかもしれません。']);
+  const noCat = p.ents.filter((e) => !e.catCode).length;
+  if (noCat) tips.push(['🟠', '作業区分が未入力の記録が' + noCat + '件あります。入れておくと、どの作業に時間がかかっているか分かります。']);
+  if (!p.single && !p.filed && p.booked.length >= 3 && p.salesAll) { const projCost = p.cost / p.booked.length * 12, pr = (p.salesAll - projCost) / p.salesAll; tips.push(['📈', '1年間の見込み：売上' + yen(p.salesAll) + '円（決算料を含む）、今のペースの工数なら粗利率は約' + Math.round(pr * 100) + '%です。']); }
+  const tipsHTML = tips.slice(0, 5).map(([ic, t]) => '<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed #e3e5ee"><span style="flex:none;font-size:16px">' + ic + '</span><span style="font-size:13.5px;line-height:1.6">' + t + '</span></div>').join('');
   const kpi = (ic, l, v, col) => '<div style="flex:1;min-width:150px;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4"><div style="font-size:12px;color:#6b7280">' + ic + ' ' + l + '</div><div style="font-size:21px;font-weight:800;color:' + (col || '#1f232e') + '">' + v + '</div></div>';
   return head +
     '<div class="panel" style="border-radius:24px;padding:18px;background:#fbfbfe">' +
@@ -664,7 +683,7 @@ function tacctHTML() {
     '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:stretch">' +
     colL + '<div style="width:3px;border-radius:3px;background:#d9dce6"></div>' + colR + '</div>' +
     '<div style="display:flex;justify-content:center;margin-top:10px"><span style="background:#fff;border-radius:999px;padding:6px 18px;font-weight:800;box-shadow:0 0 0 1px #eceef4">左右の合計　' + yen(total) + '円</span></div>' +
-    '<div style="display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:10px 14px;margin-top:14px;box-shadow:0 0 0 1px #eceef4"><span style="font-size:26px">' + mood[0] + '</span><span style="font-weight:700">' + mood[1] + '</span></div>' +
+    '<div style="background:#fff;border-radius:16px;padding:10px 14px;margin-top:14px;box-shadow:0 0 0 1px #eceef4"><div style="display:flex;align-items:center;gap:10px' + (tipsHTML ? ';margin-bottom:6px' : '') + '"><span style="font-size:26px">' + mood[0] + '</span><span style="font-weight:700">' + mood[1] + '</span>' + (tipsHTML ? '<span class="grow"></span><span style="font-size:12px;color:#6b7280;background:#f4f5fa;border-radius:999px;padding:2px 10px">💡 改善のヒント</span>' : '') + '</div>' + tipsHTML + '</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">' +
     kpi('💰', '売上', yen(p.sales) + '円') + kpi('⏱️', '工数（' + hrs(p.min) + '）', yen(p.cost) + '円') + kpi(gross < 0 ? '🥲' : '🌱', '粗利', yen(gross) + '円', gross < 0 ? '#c2410c' : '#15803d') + kpi('⚡', '1時間あたり売上', p.perH ? yen(p.perH) + '円' : '–') + '</div>' +
     '<p class="hint" style="margin-top:10px">工数金額＝時間 × ' + yen(rate) + '円（作業区分・設定の単価）。売上は顧問料を月ごと、決算料・その他を申告月に計上。売上の入力は「担当先の損益」でできます。</p></div>';
