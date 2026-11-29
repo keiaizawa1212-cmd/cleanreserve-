@@ -823,7 +823,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 56;
+var APP_VERSION = 57;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2854,6 +2854,18 @@ function bindStaticEvents(){
   nip.style.whiteSpace = 'nowrap';
   cap.after(nip);
 
+  /* 時間有休（申請・承認・残り） */
+  var yk = document.createElement('a');
+  yk.id = 'yukyuLink';
+  yk.className = 'tab';
+  yk.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/yukyu/';
+  yk.target = '_blank';
+  yk.rel = 'noopener noreferrer';
+  yk.textContent = '時間有休';
+  yk.style.textDecoration = 'none';
+  yk.style.whiteSpace = 'nowrap';
+  nip.after(yk);
+
   /* 元締太郎（共通マスター） */
   var mj = document.createElement('a');
   mj.id = 'masterLink';
@@ -2864,7 +2876,7 @@ function bindStaticEvents(){
   mj.textContent = '元締太郎';
   mj.style.textDecoration = 'none';
   mj.style.whiteSpace = 'nowrap';
-  nip.after(mj);
+  yk.after(mj);
 })();
 </script>
 <style>
