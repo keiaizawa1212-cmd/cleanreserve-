@@ -832,7 +832,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 65;
+var APP_VERSION = 66;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -3170,6 +3170,112 @@ function bindStaticEvents(){
     var tb = q('#telBtn'); if (tb) tb.classList.toggle('on', name === 'tel');
   };
   switchView(typeof currentView === 'string' ? currentView : 'list');
+})();
+</script>
+<!-- 誕生日・入所記念日のお祝い（v66）：本人の端末にだけ紙吹雪とメッセージ。ほかの人にはタブの横に小さくお知らせ。
+     入所記念日は、源五郎の入所日から満1年ごと（在籍◯年になった日）。
+     誕生日が土日・祝日のときは、その前の平日に「◯日前ですが」として出す。 -->
+<style>
+#bdayOv{position:fixed;inset:0;z-index:9999;background:rgba(20,24,40,.55);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;animation:bdFade .4s ease}
+#bdayOv .card{position:relative;z-index:2;background:#fff;border-radius:22px;padding:30px 34px 24px;max-width:min(520px,88vw);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:bdPop .6s cubic-bezier(.2,1.4,.4,1)}
+#bdayOv .cake{font-size:64px;line-height:1;margin-bottom:10px}
+#bdayOv .pre{font-size:15px;color:#6b7280;font-weight:700;margin-bottom:4px}
+#bdayOv .msg{font-size:24px;font-weight:800;color:#1f2937;line-height:1.45}
+#bdayOv .from{margin-top:14px;font-size:13px;color:#6b7280}
+#bdayOv .tap{margin-top:12px;font-size:11.5px;color:#9ca3af}
+#bdayOv i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;z-index:1;animation:bdFall linear forwards}
+@keyframes bdFall{to{transform:translateY(110vh) rotate(720deg)}}
+@keyframes bdPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes bdFade{from{opacity:0}to{opacity:1}}
+#bdayNote{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 11px;border-radius:999px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:12.5px;font-weight:700;white-space:nowrap}
+@media (max-width:640px){#bdayOv .msg{font-size:20px} #bdayNote{font-size:11.5px;padding:2px 8px}}
+</style>
+<script>
+(function(){
+  var WD=['日','月','火','水','木','金','土'];
+  function p2(n){ return String(n).padStart(2,'0'); }
+  function ds(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+  function nm(s){ return String(s||'').replace(/[\s　]+/g,''); }
+  function off(d){ var w=d.getDay(); if(w===0||w===6) return true; try{ return typeof holidayName==='function' && !!holidayName(ds(d)); }catch(e){ return false; } }
+  /* その年の誕生日と、お祝いを出す日（土日祝なら前の平日） */
+  function plan(birth, y){
+    var m=+birth.slice(5,7), d=+birth.slice(8,10);
+    if(m===2 && d===29 && new Date(y,1,29).getMonth()!==1) d=28;
+    var b=new Date(y,m-1,d), s=new Date(b), n=0;
+    while(off(s) && n<10){ s.setDate(s.getDate()-1); n++; }
+    return { bday:b, show:ds(s), before:n };
+  }
+  function todayPlan(birth){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(birth||'')) return null;
+    var t=new Date(), today=ds(t);
+    for(var y=t.getFullYear(); y<=t.getFullYear()+1; y++){ var p=plan(birth,y); if(p.show===today) return p; }
+    return null;
+  }
+  function label(d){ return (d.getMonth()+1)+'月'+d.getDate()+'日（'+WD[d.getDay()]+'）'; }
+  function disp(name){ return String(name||'').replace(/　/g,' ').trim(); }
+
+  var queue=[];
+  function party(name, p, kind){
+    if(document.getElementById('bdayOv')){ queue.push([name,p,kind]); return; }
+    var ov=document.createElement('div'); ov.id='bdayOv';
+    var cols=['#f43f5e','#f59e0b','#10b981','#3b82f6','#a855f7','#ec4899','#eab308','#06b6d4'];
+    var h='';
+    for(var i=0;i<140;i++){ h+='<i style="left:'+(Math.random()*100)+'%;background:'+cols[i%cols.length]+';animation-duration:'+(2.6+Math.random()*3)+'s;animation-delay:'+(Math.random()*2.5)+'s;transform:rotate('+(Math.random()*360)+'deg)"></i>'; }
+    var nmH=disp(name).replace(/[&<>]/g,'');
+    h+= kind==='join'
+      ? '<div class="card"><div class="cake">🎊</div>'+(p.before?'<div class="pre">'+p.before+'日前ですが…</div>':'')+
+        '<div class="msg">入所'+p.years+'周年おめでとうございます、<br>'+nmH+'さん！</div>'+
+        '<div class="from">在籍'+p.years+'年、いつもありがとうございます。<br>三村会計事務所一同より</div><div class="tap">タップで閉じます</div></div>'
+      : '<div class="card"><div class="cake">🎂</div>'+(p.before?'<div class="pre">'+p.before+'日前ですが…</div>':'')+
+        '<div class="msg">お誕生日おめでとうございます、<br>'+nmH+'さん！</div>'+
+        '<div class="from">三村会計事務所一同より</div><div class="tap">タップで閉じます</div></div>';
+    ov.innerHTML=h;
+    function close(){ if(ov.parentNode){ ov.style.transition='opacity .4s'; ov.style.opacity='0'; setTimeout(function(){ ov.remove(); var q=queue.shift(); if(q) party(q[0],q[1],q[2]); },400); } }
+    ov.addEventListener('click',close);
+    setTimeout(close,12000);
+    document.body.appendChild(ov);
+  }
+  function note(list){
+    var el=document.getElementById('bdayNote');
+    if(!list.length){ if(el) el.remove(); return; }
+    if(!el){ el=document.createElement('span'); el.id='bdayNote'; var tabs=document.querySelector('.tabbar .tabs'); if(!tabs) return; tabs.insertAdjacentElement('afterend',el); }
+    el.textContent='🎉 '+list.map(function(x){ var what = x.kind==='join' ? '入所'+x.p.years+'周年' : '誕生日'; return (x.p.before ? label(x.p.bday)+'は' : '今日は')+disp(x.name)+'さんの'+what+'です'; }).join('／');
+  }
+
+  var res=[], staff={}, started=false;
+  function whoAmI(){
+    var u=nm((typeof username!=='undefined'&&username)||''); if(!u) return null;
+    var ex=res.filter(function(r){ return nm(r.name)===u; }); if(ex.length===1) return ex[0];
+    var st=res.filter(function(r){ return nm(r.name).indexOf(u)===0; }); return st.length===1 ? st[0] : null;
+  }
+  function run(){
+    var me=whoAmI(), others=[];
+    res.forEach(function(r){
+      var s=staff[r.id]||{}; if(s.active===false) return;
+      [['birth',(s.ext||{}).birth],['join',(s.ext||{}).joined]].forEach(function(kd){
+        var p=todayPlan(kd[1]); if(!p) return;
+        if(kd[0]==='join'){ p.years=p.bday.getFullYear()-(+kd[1].slice(0,4)); if(p.years<1) return; }
+        if(me && me.id===r.id){
+          var k='cr.'+(kd[0]==='join'?'join':'bday')+'.'+p.show+'.'+r.id, seen=false; try{ seen=localStorage.getItem(k)==='1'; localStorage.setItem(k,'1'); }catch(e){}
+          if(!seen) party(r.name,p,kd[0]);
+        } else others.push({ name:r.name, p:p, kind:kd[0] });
+      });
+    });
+    note(others);
+  }
+  function start(){
+    if(!started && window.firebase && firebase.apps && firebase.apps.length){
+      started=true;
+      var got=0;
+      firebase.database().ref('meta/resources').on('value',function(s){ var v=s.val()||[]; res=(Array.isArray(v)?v:Object.keys(v).map(function(k){return v[k];})).filter(Boolean).map(function(r){ return { id:String(r.id), name:String(r.name||'') }; }); got|=1; if(got===3) run(); });
+      firebase.database().ref('master/staff').on('value',function(s){ staff=s.val()||{}; got|=2; if(got===3) run(); });
+    }
+  }
+  /* お試し：URLに ?bdaytest をつけると、自分の名前で今すぐ表示（記録はしない） */
+  try{ if(/[?&]bdaytest/.test(location.search)) setTimeout(function(){ var me=whoAmI(); var nmT=me?me.name:((typeof username!=='undefined'&&username)||'テスト'), bf=/bdaytest=\d/.test(location.search)?+location.search.match(/bdaytest=(\d)/)[1]:0; party(nmT,{before:bf}); party(nmT,{before:bf,years:5},'join'); },2500); }catch(e){}
+  start(); var iv=setInterval(function(){ start(); if(started) clearInterval(iv); },3000);
+  /* 日付が変わったとき（開きっぱなしの端末）にも出す */
+  var lastDay=ds(new Date()); setInterval(function(){ var t=ds(new Date()); if(t!==lastDay){ lastDay=t; if(started) run(); } },60000);
 })();
 </script>
 </body>
