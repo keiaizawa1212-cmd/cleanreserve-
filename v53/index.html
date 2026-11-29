@@ -368,7 +368,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
   <button class="btn primary" id="newBtn">＋ 新規予約</button>
 </nav>
 
-<div class="memwarn" id="verWarn" hidden><div>⬆ 新しいバージョンの予約表が配布されています。この画面は古いバージョンです。ページを<b>再読込</b>（PC: Ctrl+F5 / スマホ: 再読込ボタン）するか、配布された<b>最新のURL</b>を開き直してください。予約データはクラウドから自動で引き継がれます。</div></div>
+<div class="memwarn" id="verWarn" hidden><div>⬆ 新しいバージョンの予約表が配布されています。この画面は古いバージョンです。ボタンを押すと最新版に切り替わります（予約データはそのまま引き継がれます）。 <button class="btn sm primary" type="button" onclick="crGoLatest()" style="margin-left:6px">最新版にする</button></div></div>
 
 <div class="memwarn" id="memWarn" hidden><div>⚠ このプレビュー画面ではデータ保存が制限されています。名前や設定を保存するには、HTMLファイルをダウンロードしてブラウザで直接開いてください。</div></div>
 
@@ -571,7 +571,8 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           </select></label>
       </div>
       <div class="f"><span>種類（色分け）</span><div class="typesel" id="fType"></div></div>
-      <div class="f" id="fCoBox"><span>会社・お客さん（任意・空欄のままでも保存できます）</span>
+      <div class="srow" id="fCoRow" style="gap:10px;align-items:flex-start;flex-wrap:nowrap">
+      <div class="f" id="fCoBox" style="flex:1 1 50%;min-width:0;position:relative"><span>会社名（空欄可）</span>
         <style>
           #fCoBox .cochip{border:1px solid #c9ccd8;background:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer;margin:0 4px 4px 0;color:#1f232e}
           #fCoBox .cochip:hover{background:#f4f5fa}
@@ -579,14 +580,17 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           #fCoBox .cohit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e3e5ee;background:#fff;padding:7px 10px;font-size:13px;cursor:pointer;color:#1f232e}
           #fCoBox .cohit:hover{background:#e8eefc}
           #fCoChips{display:none !important}
-          #fCoList:not(:empty){border:1px solid #c9ccd8;border-radius:6px;margin-top:4px;max-height:220px;overflow:auto}
+          #fCoList:not(:empty){border:1px solid #c9ccd8;border-radius:6px;margin-top:4px;max-height:260px;overflow:auto;position:absolute;left:0;right:0;z-index:60;background:#fff;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+          #fCoBox .cohead{font-size:11px;color:#6b7280;padding:5px 10px;background:#f4f5fa;border-bottom:1px solid #e3e5ee}
+          #fCoRow > .f{margin-bottom:0}
         </style>
         <div id="fCoChips" style="display:flex;flex-wrap:wrap;margin:2px 0 4px"></div>
-        <div class="srow" style="gap:6px"><input id="fCo" placeholder="会社名を2〜3文字で検索（例：アサヒ）" autocomplete="off" style="flex:1"><button class="btn sm ghost" id="fCoClear" type="button">クリア</button></div>
+        <div class="srow" style="gap:6px"><input id="fCo" placeholder="クリックで一覧" autocomplete="off" style="flex:1;min-width:0"><button class="btn sm ghost" id="fCoClear" type="button" title="会社名を消す" style="padding:4px 8px">×</button></div>
         <div id="fCoList"></div>
         <input type="hidden" id="fCoId">
       </div>
-      <label class="f"><span>詳細・メモ（任意）</span><input id="fPurpose" placeholder="例：営業定例会議" maxlength="60"></label>
+      <label class="f" style="flex:1 1 50%;min-width:0"><span>メモ（任意）</span><input id="fPurpose" placeholder="例：決算報告" maxlength="60"></label>
+      </div>
       <div class="f" style="margin-top:2px"><span>交通費精算（任意・電車往復代など）</span>
         <div class="srow" style="gap:8px;align-items:flex-end">
           <label class="f" style="flex:0 0 30%"><span>クライアント</span><input id="fClient" list="clientList" placeholder="例：日本生命"></label>
@@ -817,7 +821,8 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 53;
+var APP_VERSION = 54;
+function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
   { n:'ウェブ打合せ', c:'#ea7317' },
@@ -2020,7 +2025,7 @@ function connectFirebase(cfg){
         var remote = Number(snap.val()) || 0;
         var w = document.getElementById('verWarn');
         if(!w) return;
-        if(remote > APP_VERSION){ w.hidden = false; }
+        if(remote > APP_VERSION){ window.__newVer = remote; w.hidden = false; var fo=document.getElementById('formOverlay'); if(document.hidden || !(fo && fo.classList.contains('show'))) { if(document.hidden) window.__autoGo = true; else try{ toast('新しいバージョン（v'+remote+'）が出ました。上の「最新版にする」を押してください'); }catch(e){} } }
         else if(APP_VERSION > remote){ verRef.set(APP_VERSION); }
       });
       fb.ref.on('value', function(snap){
@@ -2770,7 +2775,7 @@ function bindStaticEvents(){
       .then(function(t){
         var m = t.match(/APP_VERSION = (\d+)/);
         var w = document.getElementById('verWarn');
-        if(m && w && (Number(m[1]) > APP_VERSION)) w.hidden = false;
+        if(m && w && (Number(m[1]) > APP_VERSION)){ window.__newVer = Number(m[1]); w.hidden = false; }
       }).catch(function(){});
   }
   setInterval(selfVersionCheck, 180000);
@@ -2786,6 +2791,12 @@ function bindStaticEvents(){
     }, 1200);
   });
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) selfVersionCheck(); });
+  /* 画面に戻ってきたとき、新しいバージョンが出ていて入力中でなければ自動で最新版へ */
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden) return;
+    var fo=document.getElementById('formOverlay');
+    if(Number(window.__newVer) > APP_VERSION && !(fo && fo.classList.contains('show'))) crGoLatest();
+  });
   document.addEventListener('visibilitychange', function(){
     if(!document.hidden){
       if(state.sync.mode==='sheets') sheetsPoll();
@@ -2939,7 +2950,15 @@ function bindStaticEvents(){
   function search() {
     var box = g('fCoList'); if (!box) return;
     var raw = g('fCo').value, q = nz(raw);
-    if (!q || (g('fCoId').value && raw === nameOf(g('fCoId').value))) { box.innerHTML = ''; return; }
+    if (g('fCoId').value && raw === nameOf(g('fCoId').value)) { box.innerHTML = ''; return; }
+    if (!q) {
+      if (!M.open || !M.clients) { box.innerHTML = ''; return; }
+      var top = chips(), seen0 = {}; top.forEach(function (c) { seen0[c.id] = 1; });
+      var rest = all().filter(function (c) { return c.active && !seen0[c.id]; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+      var btn = function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + (c.recent ? '🕘 ' : '') + e(c.name) + '</button>'; };
+      box.innerHTML = (top.length ? '<div class="cohead">最近・担当先</div>' + top.map(btn).join('') + '<div class="cohead">すべて（五十音順）</div>' : '') + rest.map(btn).join('');
+      return;
+    }
     var hits = all().filter(function (c) { return c.active && (nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0); })
       .sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name, 'ja'); }).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
@@ -2947,6 +2966,7 @@ function bindStaticEvents(){
   }
   function pick(id) {
     var n = nameOf(id); if (!n) return;
+    M.open = false;
     var old = M.last || nameOf(g('fCoId').value) || '';
     M.last = n;
     g('fCoId').value = id; g('fCo').value = n;
@@ -3002,7 +3022,13 @@ function bindStaticEvents(){
     var was = false;
     new MutationObserver(function () { var now = ov.classList.contains('show'); if (now && !was) onOpen(); was = now; }).observe(ov, { attributes: true, attributeFilter: ['class'] });
     document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#fCoBox [data-coid]'); if (b) { ev.preventDefault(); pick(b.getAttribute('data-coid')); } });
-    g('fCo').addEventListener('input', function () { g('fCoId').value = ''; render(); });
+    g('fCo').addEventListener('input', function () { g('fCoId').value = ''; M.open = true; render(); });
+    var coOpen = function () { M.open = true; if (g('fCoId').value) { g('fCo').select && g('fCo').select(); } search(); };
+    g('fCo').addEventListener('focus', coOpen);
+    g('fCo').addEventListener('click', coOpen);
+    g('fCo').addEventListener('blur', function () { setTimeout(function () { M.open = false; search(); }, 150); });
+    g('fCo').addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { M.open = false; search(); } });
+    g('fCoList').addEventListener('mousedown', function (ev) { ev.preventDefault(); });
     g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
     /* 保存の直前（本体の保存より先）：会社欄が空でも、交通費の「クライアント」欄が元締太郎の会社名ならその会社として扱う。
        交通費は0円でも、金額か経路が入っていればこの端末に覚える（徒歩・0円など） */
