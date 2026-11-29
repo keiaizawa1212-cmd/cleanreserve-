@@ -2993,7 +2993,8 @@ function bindStaticEvents(){
       var fv = ((g('fFare') || {}).value || '').trim(), fare = Number(fv) || 0, route = ((g('fRoute') || {}).value || '').trim();
       if (id && (fv !== '' || route)) memSave(id, fare, route);
     }, true);
-    document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('#fType')) setTimeout(syncExp, 0); });
+    document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('#fType')) setTimeout(syncExp, 0); }, true);
+    var ft = g('fType'); if (ft) new MutationObserver(function () { setTimeout(syncExp, 0); }).observe(ft, { childList: true, subtree: true, attributes: true });
     var mul = g('fMulti'); if (mul) mul.addEventListener('change', function () { var id = g('fCoId').value; if (id) fillFare(id, nameOf(id)); render(); });
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.addEventListener('input', function () { x.dataset.auto = ''; }); });
   }
