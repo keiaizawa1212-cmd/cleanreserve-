@@ -141,6 +141,7 @@ const TICKETS = [
   { k: 't3', y: 3, l: '勤続3年手当', ic: '🏋️', what: 'ボディスリージムの3か月プライベートレッスンコースの半額（7万円）を補助', cap: 70000, calc: (x) => Math.min(Math.floor(x / 2), 70000), paid: 'レッスン代（円）' },
   { k: 't5', y: 5, l: '勤続5年手当', ic: '🩺', what: '人間ドックを受診したら、その金額のうち5万円を補助', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの金額（円）' },
   { k: 't10', y: 10, l: '勤続10年手当', ic: '🎁', what: '人間ドックを受診したら、その金額のうち5万円を補助し、あわせて金一封', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの金額（円）', bonus: true },
+  { k: 't30', y: 30, l: '勤続30年手当', ic: '🏆', what: '三村会計マスタートロフィーを授与', award: true },
 ];
 const ticketOf = (k) => TICKETS.find((x) => x.k === k);
 const addYears = (d, n) => { const y = +d.slice(0, 4) + n, m = d.slice(5, 7), dd = d.slice(8, 10); const t = new Date(y, +m - 1, +dd); if (t.getMonth() !== +m - 1) t.setDate(0); return ymd(t); };
@@ -272,7 +273,7 @@ function render() {
   if (!(S.ready.res && S.ready.pins && S.ready.data)) { el.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
   if (!S.me) { el.innerHTML = loginHTML(); return; }
   const nPend = reqList().filter((r) => r.status === 'pending').length + dayReqList().filter((r) => r.status === 'pending').length + (isAppApprover() ? appList().filter((r) => r.status === 'pending').length + ticketList().filter((r) => r.status === 'pending').length : 0);
-  const nReady = TICKETS.filter((x) => { const t = ticketState(S.me, x.k); return t.ready && !t.pend; }).length;
+  const nReady = TICKETS.filter((x) => { const t = ticketState(S.me, x.k); return !x.award && t.ready && !t.pend; }).length;
   const tabs = [['me', '有給申請'], ['apps', '各種申請'], ['perk', '福利厚生' + (nReady ? '<span class="badge" style="background:#16a34a">🎫' + nReady + '</span>' : '')]];
   if (isApprover() || isAppApprover()) tabs.push(['approve', '承認' + (nPend ? '<span class="badge">' + nPend + '</span>' : '')]);
   if (isAdmin()) tabs.push(['admin', '管理']);
@@ -489,13 +490,15 @@ const RULES_HTML = '<div class="rules">' +
   '<h3>勤続手当（このタブのチケット）</h3><ul>' +
   '<li><b>勤続3年手当</b>：勤続3年以上在籍した者には、ボディスリージムでの3か月プライベートレッスンコースの半額（7万円）を補助する。</li>' +
   '<li><b>勤続5年手当</b>：勤続5年以上在籍し、人間ドックを受診した者には、当該金額のうち5万円を補助する。</li>' +
-  '<li><b>勤続10年手当</b>：勤続10年以上在籍し、人間ドックを受診した者には、当該金額のうち5万円を補助すると共に金一封を交付する。</li></ul>' +
-  '<p class="hint">チケットは入所日から3・5・10年で届きます。使うと、その使った日から数え直して、また3・5・10年たつと次のチケットが届きます。使える期限はありません。</p></div>';
+  '<li><b>勤続10年手当</b>：勤続10年以上在籍し、人間ドックを受診した者には、当該金額のうち5万円を補助すると共に金一封を交付する。</li>' +
+  '<li><b>勤続30年手当</b>：勤続30年以上在籍した者には、三村会計マスタートロフィーを授与する。</li></ul>' +
+  '<p class="hint">チケットは入所日から3・5・10・30年で届きます。使うと、その使った日から数え直して、また3・5・10年たつと次のチケットが届きます。使える期限はありません。</p></div>';
 function ticketCard(rid, x, own) {
   const t = ticketState(rid, x.k);
   let st2, btn = '';
   if (t.none) st2 = '<div class="hint">源五郎に入所日が入っていません</div>';
   else if (t.pend) st2 = '<span class="st pending">使用を申請中</span><div class="hint">' + dlabelY(t.pend.usedOn) + ' 利用・補助 ' + yen(t.pend.amount) + '</div>';
+  else if (t.ready && x.award) st2 = '<span class="st approved">🏆 授与対象です</span><div class="hint">' + dlabelY(t.from) + 'に在籍' + x.y + '年になりました。相澤さんから授与されます</div>';
   else if (t.ready) { st2 = '<span class="st approved">🎫 使えます</span><div class="hint">' + dlabelY(t.from) + 'に届きました' + (t.fromUse ? '（前回 ' + dlabelY(t.base) + ' に使用）' : '') + '</div>'; if (own) btn = '<button class="btn sm primary" data-act="tkuse" data-k="' + x.k + '" style="margin-top:8px">使う</button>'; }
   else st2 = '<span class="st cancelled">あと ' + ymLeft(t.from) + '</span><div class="hint">' + dlabelY(t.from) + 'に届きます' + (t.fromUse ? '（' + dlabelY(t.base) + ' に使ったので、そこから' + x.y + '年）' : '（入所 ' + dlabelY(t.base) + ' から' + x.y + '年）') + '</div>';
   return '<div class="panel" style="padding:14px 16px' + (t.ready && !t.pend ? ';border-color:#16a34a;box-shadow:0 0 0 2px #bbf7d0' : '') + '"><div class="row" style="gap:10px;flex-wrap:nowrap;align-items:flex-start"><span style="font-size:26px;flex:none">' + x.ic + '</span><div style="min-width:0"><b>' + x.l + '</b><div class="hint">' + esc(x.what) + '</div></div></div><div style="margin-top:10px">' + st2 + '</div>' + btn + '</div>';
@@ -516,7 +519,7 @@ function ticketTable(rows, opt) {
     rows.map((r) => { const x = ticketOf(r.type) || { l: r.type, ic: '' };
       return '<tr>' + (opt.who ? '<td style="white-space:nowrap"><b>' + esc(nameOf(r.rid)) + '</b></td>' : '') + '<td style="white-space:nowrap">' + x.ic + ' ' + x.l + '</td><td style="white-space:nowrap">' + (r.usedOn ? dlabelY(r.usedOn) : '') + '</td>' +
         '<td class="num">' + (r.paid ? yen(r.paid) : '') + '</td><td class="num"><b>' + (r.amount ? yen(r.amount) : '') + '</b>' + (r.bonus ? '<div class="hint">＋金一封 ' + yen(r.bonus) + '</div>' : '') + '</td><td>' + esc(r.memo || '') + '</td>' +
-        '<td>' + (r.kind === 'writeoff' && r.status === 'approved' ? '<span class="st cancelled">使用済み（導入前）</span>' : st(r.status)) + (r.approvedBy && r.status !== 'pending' ? '<div class="hint">' + esc(shortName(r.approvedBy)) + ' ' + new Date(r.approvedAt).toLocaleDateString('ja-JP') + (r.rejectNote ? '：' + esc(r.rejectNote) : '') + '</div>' : '') + '</td>' +
+        '<td>' + (r.type === 't30' && r.status === 'approved' ? '<span class="st approved">🏆 授与済み</span>' : r.kind === 'writeoff' && r.status === 'approved' ? '<span class="st cancelled">使用済み（導入前）</span>' : st(r.status)) + (r.approvedBy && r.status !== 'pending' ? '<div class="hint">' + esc(shortName(r.approvedBy)) + ' ' + new Date(r.approvedAt).toLocaleDateString('ja-JP') + (r.rejectNote ? '：' + esc(r.rejectNote) : '') + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + (opt.approve && r.status === 'pending' ? '<button class="btn sm primary" data-act="tkok" data-id="' + r.id + '">承認</button> <button class="btn sm danger" data-act="tkng" data-id="' + r.id + '">却下</button>' : '') +
         (!opt.approve && ((r.status === 'pending' && r.rid === S.me) || (isAppApprover() && ['pending', 'approved'].includes(r.status))) ? '<button class="btn sm" data-act="tkcancel" data-id="' + r.id + '">取り消す</button>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
 }
@@ -533,14 +536,14 @@ function ymLeftFrom(d) { const a = new Date(d + 'T00:00:00'), b = new Date(today
 function perkAdminHTML() {
   const people = staffList().filter((r) => (S.mstaff[r.id] || {}).active !== false);
   const f = S.woForm || {};
-  const cell = (rid, x) => { const t = ticketState(rid, x.k); return '<td>' + (t.none ? '<span class="hint">入所日なし</span>' : t.pend ? '<span class="st pending">申請中</span>' : t.ready ? '<span class="st approved">🎫 使える</span><div class="hint">' + dlabelY(t.from) + '〜</div>' : '<span class="hint">あと ' + ymLeft(t.from) + '<br>' + dlabelY(t.from) + '</span>') + '</td>'; };
+  const cell = (rid, x) => { const t = ticketState(rid, x.k); return '<td>' + (t.none ? '<span class="hint">入所日なし</span>' : t.pend ? '<span class="st pending">申請中</span>' : t.ready ? (x.award ? '<span class="st approved">🏆 授与対象</span><div class="hint">' + dlabelY(t.from) + '〜</div>' + (isAppApprover() ? '<button class="btn sm primary" style="margin-top:4px" data-act="tkaward" data-rid="' + esc(rid) + '">授与した</button>' : '') : '<span class="st approved">🎫 使える</span><div class="hint">' + dlabelY(t.from) + '〜</div>') : '<span class="hint">あと ' + ymLeft(t.from) + '<br>' + dlabelY(t.from) + '</span>') + '</td>'; };
   return '<div class="row" style="margin-top:6px"><h2 style="margin:0;font-size:17px">福利厚生（勤続チケット）</h2></div>' +
     '<div class="panel pad"><h2>全員のチケット</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>入所日・在籍</th>' + TICKETS.map((x) => '<th>' + x.ic + ' ' + x.l + '</th>').join('') + '</tr></thead><tbody>' +
     people.map((r) => { const j = ((S.mstaff[r.id] || {}).ext || {}).joined; return '<tr><td><b>' + esc(r.name) + '</b></td><td style="white-space:nowrap">' + (j ? dlabelY(j) + '<div class="hint">在籍 ' + ymLeftFrom(j) + '</div>' : '<span class="hint">源五郎で入所日を入れてください</span>') + '</td>' + TICKETS.map((x) => cell(r.id, x)).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>' +
     (isAppApprover() ? '<div class="panel pad"><h2>使用済みにする（導入前に使った分の消し込み）</h2><div class="grid2">' +
       '<div class="fld"><label>だれの分</label><select class="input" id="woWho"><option value="">選んでください</option>' + people.map((r) => '<option value="' + esc(r.id) + '"' + (f.rid === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
       '<div class="fld"><label>チケット</label><select class="input" id="woType">' + TICKETS.map((x) => '<option value="' + x.k + '"' + (f.type === x.k ? ' selected' : '') + '>' + x.l + '</option>').join('') + '</select></div>' +
-      '<div class="fld"><label>使った日（ここから数え直します）</label><input class="input" type="date" id="woDate" value="' + esc(f.date || '') + '"></div>' +
+      '<div class="fld"><label>使った日・授与した日（ここから数え直します）</label><input class="input" type="date" id="woDate" value="' + esc(f.date || '') + '"></div>' +
       '<div class="fld"><label>補助額（わかれば）</label><input class="input" id="woAmt" inputmode="numeric" value="' + esc(f.amt || '') + '"></div>' +
       '<div class="fld" style="grid-column:1/-1"><label>メモ</label><input class="input" id="woMemo" maxlength="80" value="' + esc(f.memo || '') + '" placeholder="例：2019年に人間ドック補助済み"></div></div>' +
       '<div class="row" style="margin-top:10px"><span class="hint">使った日がわからないときは、だいたいの日で入れてください。次のチケットはその日から数えます。</span><span class="grow"></span><button class="btn primary" data-act="wosave">使用済みにする</button></div><p class="err">' + esc(S.woErr || '') + '</p></div>' : '') +
@@ -715,6 +718,14 @@ document.addEventListener('click', async (ev) => {
     const r = S.tickets[t.dataset.id]; if (!r) return;
     if (!confirm(nameOf(r.rid) + 'さんの' + (ticketOf(r.type) || {}).l + '（' + (r.usedOn || '') + '）を取り消しますか？\n使用済みだった場合は、チケットが使える状態に戻ります。')) return;
     try { await update(ref(db, ROOT + '/tickets/' + t.dataset.id), { status: 'cancelled', cancelledBy: S.me, cancelledAt: Date.now() }); toast('取り消しました'); } catch (e) { toast('できませんでした：' + e.message); }
+    return;
+  }
+  if (a === 'tkaward') {
+    if (!isAppApprover()) return;
+    const rid = t.dataset.rid, d = prompt(nameOf(rid) + 'さんに三村会計マスタートロフィーを授与した日（例：' + today() + '）', today());
+    if (d === null) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) { toast('日付は 2026-12-01 のように入れてください'); return; }
+    try { await set(ref(db, ROOT + '/tickets/' + uid()), { rid, type: 't30', kind: 'writeoff', usedOn: d.trim(), amount: '', memo: '三村会計マスタートロフィー授与', status: 'approved', by: S.me, at: Date.now(), approvedBy: S.me, approvedAt: Date.now() }); toast('授与済みにしました'); } catch (e) { toast('できませんでした：' + e.message); }
     return;
   }
   if (a === 'wosave') {
