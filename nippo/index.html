@@ -374,7 +374,7 @@ function dayHTML() {
     '<input type="date" class="input" data-act="date" value="' + S.date + '" title="表示する最初の日">' +
     '<span style="color:#5c6270">〜</span><input type="date" class="input" data-act="dateTo" value="' + (multi ? days[days.length - 1] : '') + '" min="' + S.date + '" title="範囲で表示するときの最後の日（空なら1日だけ）">' +
     '<button class="btn sm" data-act="rng" data-n="7">1週間</button><button class="btn sm" data-act="rng" data-n="month">1か月</button>' + (multi ? '<button class="btn sm" data-act="rng" data-n="1">1日に戻す</button>' : '') +
-    whoSel + (multi ? '' : '<button class="btn" data-act="import">Re三郎の予定を取り込む</button>') + '<span class="grow"></span>' +
+    whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
@@ -457,10 +457,13 @@ function matchClient(text) {
 async function importResv() {
   try {
     const snap = await get(ref(db, 'reservations'));
-    const all = Object.entries(snap.val() || {}).map(([k, v]) => ({ ...v, id: v.id || k })).filter((x) => x.date === S.date && String(x.resourceId) === S.who && x.start && x.end);
-    const have = new Set(dayEntries(S.who, S.date).map((e) => e.srcResv).filter(Boolean));
+    const days = rangeDays(), multi = days.length > 1, inRange = new Set(days);
+    const all = Object.entries(snap.val() || {}).map(([k, v]) => ({ ...v, id: v.id || k })).filter((x) => inRange.has(x.date) && String(x.resourceId) === S.who && x.start && x.end);
+    const have = new Set([].concat(...days.map((d) => dayEntries(S.who, d))).map((e) => e.srcResv).filter(Boolean));
     const add = all.filter((x) => !have.has(x.id) && !SKIP_TYPES.includes(x.type));
-    if (!add.length) { toast(all.length ? 'この日に取り込む予定はありません（取り込み済み・休暇など）' : 'この日のRe三郎の予定はありません'); return; }
+    const where = multi ? 'この期間' : 'この日';
+    if (!add.length) { toast(all.length ? where + 'に取り込む予定はありません（取り込み済み・休暇など）' : where + 'のRe三郎の予定はありません'); return; }
+    if (multi && !confirm(shortDate(days[0]) + '〜' + shortDate(days[days.length - 1]) + ' のRe三郎の予定 ' + add.length + '件を取り込みます（取り込み済み・休暇は除きます）。よろしいですか？')) return;
     const upd = {};
     let filled = 0;
     add.forEach((x) => {
@@ -470,7 +473,7 @@ async function importResv() {
       if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
       else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = '0010'; }
       if (clientId && catCode) filled++;
-      upd[ROOT + '/entries/' + S.who + '/' + S.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, by: S.me, updatedAt: Date.now() };
+      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, by: S.me, updatedAt: Date.now() };
     });
     await update(ref(db), upd);
     toast(add.length + '件取り込みました' + (add.length - filled ? '（' + (add.length - filled) + '件はオレンジの点線：会社か作業区分を入れてください）' : ''));
