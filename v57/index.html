@@ -823,7 +823,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 57;
+var APP_VERSION = 58;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2861,10 +2861,25 @@ function bindStaticEvents(){
   yk.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/yukyu/';
   yk.target = '_blank';
   yk.rel = 'noopener noreferrer';
-  yk.textContent = '時間有休';
+  yk.innerHTML = '時間有休<span id="ykBadge" style="display:none;background:#dc2626;color:#fff;border-radius:999px;font-size:11px;line-height:17px;padding:0 6px;margin-left:5px"></span>';
   yk.style.textDecoration = 'none';
   yk.style.whiteSpace = 'nowrap';
-  nip.after(yk);
+  phoneTab.after(yk);   /* 電話対応のすぐ右（〆三郎の左） */
+
+  /* 承認者（北村・相澤・木村）には、承認待ちの件数を赤丸で出す */
+  (function(){
+    var APPR = ['北村','相澤','木村'], cnt = 0, started = false;
+    function isAppr(){ var u = String((typeof username !== 'undefined' && username) || '').replace(/[\s　]+/g,''); return !!u && APPR.some(function(n){ return u.indexOf(n) === 0; }); }
+    function paint(){ var b = document.getElementById('ykBadge'); if(!b) return; if(cnt && isAppr()){ b.textContent = cnt; b.style.display = ''; yk.title = '承認待ちの時間有休が' + cnt + '件あります'; } else { b.style.display = 'none'; yk.title = '時間有休（申請・残りの確認）'; } }
+    function start(){
+      if(!started && window.firebase && firebase.apps && firebase.apps.length){
+        started = true;
+        firebase.database().ref('yukyu/reqs').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cnt = n; paint(); });
+      }
+      paint();
+    }
+    start(); setInterval(start, 3000);
+  })();
 
   /* 元締太郎（共通マスター） */
   var mj = document.createElement('a');
@@ -2876,7 +2891,7 @@ function bindStaticEvents(){
   mj.textContent = '元締太郎';
   mj.style.textDecoration = 'none';
   mj.style.whiteSpace = 'nowrap';
-  yk.after(mj);
+  nip.after(mj);
 })();
 </script>
 <style>
