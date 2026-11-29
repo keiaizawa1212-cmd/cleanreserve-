@@ -832,7 +832,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 66;
+var APP_VERSION = 67;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2877,16 +2877,17 @@ function bindStaticEvents(){
 
   /* 承認者（北村・相澤・木村）には、承認待ちの件数を赤丸で出す */
   (function(){
-    var APPR = ['北村','相澤','木村'], cnt = 0, cntDay = 0, cntApps = 0, started = false;
+    var APPR = ['北村','相澤','木村'], cnt = 0, cntDay = 0, cntApps = 0, cntTk = 0, started = false;
     function isAizawa(){ var u = String((typeof username !== 'undefined' && username) || '').replace(/[\s　]+/g,''); return u.indexOf('相澤') === 0; }
     function isAppr(){ var u = String((typeof username !== 'undefined' && username) || '').replace(/[\s　]+/g,''); return !!u && APPR.some(function(n){ return u.indexOf(n) === 0; }); }
-    function paint(){ var b = document.getElementById('ykBadge'); if(!b) return; var n = (isAppr() ? cnt + cntDay : 0) + (isAizawa() ? cntApps : 0); if(n){ b.textContent = n; b.style.display = ''; yk.title = '申一郎：承認待ちが' + n + '件あります'; } else { b.style.display = 'none'; yk.title = '申一郎（有給・各種申請の申請・承認）'; } }
+    function paint(){ var b = document.getElementById('ykBadge'); if(!b) return; var n = (isAppr() ? cnt + cntDay : 0) + (isAizawa() ? cntApps + cntTk : 0); if(n){ b.textContent = n; b.style.display = ''; yk.title = '申一郎：承認待ちが' + n + '件あります'; } else { b.style.display = 'none'; yk.title = '申一郎（有給・各種申請の申請・承認）'; } }
     function start(){
       if(!started && window.firebase && firebase.apps && firebase.apps.length){
         started = true;
         firebase.database().ref('yukyu/reqs').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cnt = n; paint(); });
         firebase.database().ref('yukyu/apps').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cntApps = n; paint(); });
         firebase.database().ref('yukyu/dayreqs').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cntDay = n; paint(); });
+        firebase.database().ref('yukyu/tickets').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cntTk = n; paint(); });
       }
       paint();
     }
