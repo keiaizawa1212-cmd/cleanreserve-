@@ -2961,8 +2961,15 @@ function bindStaticEvents(){
     if (pf && pt && has && canFare) { pt.textContent = (mem ? 'この端末で前回入れた交通費' : '元締太郎の登録額') + '：往復 ' + Number(fare).toLocaleString('ja-JP') + '円' + (route ? '　経路: ' + route : ''); pf.hidden = false; var ub = g('fUsePrev'); if (ub) ub.hidden = true; }
     try { if (typeof updExpTotal === 'function') updExpTotal(); } catch (err) {}
   }
+  /* 交通費精算の欄は、種類が「外出」のときだけ出す（入っている金額は消さない） */
+  function syncExp() {
+    var pf = g('fPrevFare'), box = pf ? pf.parentElement : null; if (!box) return;
+    var t = ''; try { t = pickedType; } catch (err) {}
+    box.style.display = t === '外出' ? '' : 'none';
+  }
   function onOpen() {
     load();
+    setTimeout(syncExp, 0);
     var ed = null; try { ed = editing; } catch (err) {}
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.dataset.auto = ''; });
     var ub = g('fUsePrev'); if (ub) ub.hidden = false;
@@ -2986,6 +2993,7 @@ function bindStaticEvents(){
       var fv = ((g('fFare') || {}).value || '').trim(), fare = Number(fv) || 0, route = ((g('fRoute') || {}).value || '').trim();
       if (id && (fv !== '' || route)) memSave(id, fare, route);
     }, true);
+    document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('#fType')) setTimeout(syncExp, 0); });
     var mul = g('fMulti'); if (mul) mul.addEventListener('change', function () { var id = g('fCoId').value; if (id) fillFare(id, nameOf(id)); render(); });
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.addEventListener('input', function () { x.dataset.auto = ''; }); });
   }
