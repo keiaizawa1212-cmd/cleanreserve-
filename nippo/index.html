@@ -628,21 +628,34 @@ function tacctHTML() {
   /* 左（借方）：担当者ごとの工数 */
   const L = Object.entries(p.byWho).sort((a, b) => b[1] - a[1]).map(([rid, m]) => ({ rid, m, v: m / 60 * rate }));
   const gross = p.sales - p.cost, total = Math.max(p.sales, p.cost);
-  const cell = (l, v, sub, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:7px 10px">' + l + (sub ? '<div style="font-size:11.5px;color:#5c6270">' + sub + '</div>' : '') + '</td><td style="padding:7px 10px;text-align:right;white-space:nowrap;vertical-align:top">' + v + '</td></tr>';
-  const left = (L.length ? L.map((x) => cell('<i class="dot" style="background:' + colorOf(x.rid) + ';margin-right:6px"></i>' + esc((resById(x.rid) || {}).name || x.rid), yen(x.v), roleText(c, x.rid) + '・' + hrs(x.m) + ' × ' + yen(rate) + '円')).join('') : cell('<span style="color:#8a8f9c">この期間の工数はありません</span>', '0')) +
-    (gross >= 0 ? cell('<b style="color:#15803d">粗利</b>', '<b style="color:#15803d">' + yen(gross) + '</b>', p.sales ? '粗利率 ' + (gross / p.sales * 100).toFixed(1) + '%' : '', 'background:#f0faf3') : '');
-  const right = R.map(([l, v]) => cell(esc(l), yen(v))).join('') +
-    (!p.filed && (num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) ? cell('<span style="color:#8a8f9c">決算料・その他（' + (+p.cy.end.slice(5, 7)) + '月の申告で計上）</span>', '<span style="color:#8a8f9c">未計上 ' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '</span>') : '') +
-    (gross < 0 ? cell('<b style="color:#b42318">粗損（赤字）</b>', '<b style="color:#b42318">' + yen(-gross) + '</b>', '工数が売上を上回っています', 'background:#fdecea') : '');
-  const side = (title, body, sum) => '<div style="flex:1;min-width:280px;display:flex;flex-direction:column"><div style="text-align:center;font-weight:800;padding:8px;border-bottom:2px solid #1f232e">' + title + '</div>' +
-    '<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>' + body + '</tbody></table><div style="flex:1"></div>' +
-    '<div style="display:flex;justify-content:space-between;padding:8px 10px;border-top:2px solid #1f232e;border-bottom:4px double #1f232e;font-weight:800"><span>合計</span><span>' + yen(sum) + '</span></div></div>';
+  /* やわらかい見た目：丸いカード・パステル色・アイコン */
+  const initial = (rid) => String((resById(rid) || {}).name || '?').trim().charAt(0);
+  const avatar = (rid) => '<span style="flex:none;width:34px;height:34px;border-radius:50%;background:' + colorOf(rid) + ';color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;box-shadow:0 2px 0 rgba(0,0,0,.08)">' + esc(initial(rid)) + '</span>';
+  const icon = (ch, bg) => '<span style="flex:none;width:34px;height:34px;border-radius:50%;background:' + bg + ';display:inline-flex;align-items:center;justify-content:center;font-size:17px">' + ch + '</span>';
+  const item = (ic, l, v, sub, bg, vc) => '<div style="display:flex;align-items:center;gap:10px;background:' + (bg || '#fff') + ';border-radius:14px;padding:9px 12px;margin-bottom:8px;box-shadow:0 1px 0 rgba(31,35,46,.06)">' + ic +
+    '<div style="flex:1;min-width:0"><div style="font-weight:700">' + l + '</div>' + (sub ? '<div style="font-size:11.5px;color:#6b7280">' + sub + '</div>' : '') + '</div><div style="font-weight:800;font-size:15.5px;white-space:nowrap;color:' + (vc || '#1f232e') + '">' + v + '<span style="font-size:11px;font-weight:700;margin-left:2px">円</span></div></div>';
+  const bar = (v, col) => total ? '<div style="height:6px;border-radius:999px;background:rgba(0,0,0,.06);margin:-4px 12px 10px;overflow:hidden"><div style="height:100%;width:' + Math.max(2, v / total * 100) + '%;background:' + col + ';border-radius:999px"></div></div>' : '';
+  const left = (L.length ? L.map((x) => item(avatar(x.rid), esc((resById(x.rid) || {}).name || x.rid), yen(x.v), roleText(c, x.rid) + '・' + hrs(x.m) + ' × ' + yen(rate) + '円', '#fff') + bar(x.v, colorOf(x.rid))).join('') : '<div style="text-align:center;color:#8a8f9c;padding:18px">🕊️ この期間の工数はありません</div>') +
+    (gross >= 0 ? item(icon('🌱', '#d9f5e3'), '<span style="color:#15803d">粗利</span>', yen(gross), p.sales ? '粗利率 ' + (gross / p.sales * 100).toFixed(1) + '%' : '', '#ecfbf1', '#15803d') + bar(gross, '#34c26a') : '');
+  const salesIcons = ['📅', '📘', '✨', '✨'];
+  const right = R.map(([l, v], i) => item(icon(salesIcons[i] || '✨', '#e0ecff'), esc(l), yen(v), '', '#fff') + bar(v, '#5b8def')).join('') +
+    (!p.filed && (num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) ? '<div style="display:flex;align-items:center;gap:10px;border:2px dashed #c9d6f2;border-radius:14px;padding:8px 12px;margin-bottom:8px;color:#8a94ab">' + icon('⏳', '#eef2fa') + '<div style="flex:1">決算料・その他<div style="font-size:11.5px">' + (+p.cy.end.slice(5, 7)) + '月の申告で計上予定</div></div><div style="font-weight:700;white-space:nowrap">' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '円</div></div>' : '') +
+    (gross < 0 ? item(icon('🥲', '#ffe1e1'), '<span style="color:#c2410c">粗損（赤字）</span>', yen(-gross), '工数が売上を上回っています', '#fff1f0', '#c2410c') + bar(-gross, '#f87171') : '');
+  const side = (emoji, title, bg, hd, body, sum) => '<div style="flex:1;min-width:280px;background:' + bg + ';border-radius:22px;padding:14px 14px 12px;display:flex;flex-direction:column">' +
+    '<div style="align-self:center;display:inline-flex;align-items:center;gap:6px;background:#fff;color:' + hd + ';font-weight:800;border-radius:999px;padding:6px 16px;margin-bottom:12px;box-shadow:0 2px 0 rgba(31,35,46,.06)"><span style="font-size:18px">' + emoji + '</span>' + title + '</div>' +
+    body + '<div style="flex:1"></div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:999px;padding:8px 16px;margin-top:4px;font-weight:800;border:2px solid ' + hd + '33"><span style="color:' + hd + '">合計</span><span style="font-size:17px">' + yen(sum) + '<span style="font-size:11px;margin-left:2px">円</span></span></div></div>';
+  const mood = gross < 0 ? ['🥲', '赤字です。工数の見直しか報酬の相談を'] : p.sales && gross / p.sales >= 0.6 ? ['😊', 'しっかり利益が出ています'] : p.sales && gross / p.sales >= 0.3 ? ['🙂', 'まずまずの利益です'] : p.sales ? ['😐', '粗利率が30%未満です'] : ['🤔', 'この期間の売上はまだありません'];
+  const kpi = (ic, l, v, col) => '<div style="flex:1;min-width:150px;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4"><div style="font-size:12px;color:#6b7280">' + ic + ' ' + l + '</div><div style="font-size:21px;font-weight:800;color:' + (col || '#1f232e') + '">' + v + '</div></div>';
   return head +
-    '<div class="panel pad"><div class="row" style="margin-bottom:10px"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span><span class="chip">' + plRangeLabel(p) + '</span></div>' +
-    '<div style="text-align:center;font-weight:800;font-size:16px;margin:4px 0 0">損益計算書</div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:0">' + side('費用（工数）・粗利', left, total) + '<div style="width:2px;background:#1f232e"></div>' + side('売上', right, total) + '</div>' +
-    '<div class="kpi" style="margin-top:14px"><div class="panel"><div class="l">売上</div><div class="v">' + yen(p.sales) + '円</div></div><div class="panel"><div class="l">工数（' + hrs(p.min) + '）</div><div class="v">' + yen(p.cost) + '円</div></div>' +
-    '<div class="panel"><div class="l">粗利</div><div class="v" style="color:' + (gross < 0 ? '#b42318' : '#15803d') + '">' + yen(gross) + '円</div></div><div class="panel"><div class="l">1時間あたり売上</div><div class="v">' + (p.perH ? yen(p.perH) + '円' : '–') + '</div></div></div>' +
+    '<div class="panel" style="border-radius:24px;padding:18px;background:#fbfbfe">' +
+    '<div class="row" style="margin-bottom:12px"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span><span class="chip" style="background:#f1f3fa">📆 ' + plRangeLabel(p) + '</span></div>' +
+    '<div style="text-align:center;margin:0 0 12px"><span style="display:inline-block;background:#fff;border-radius:999px;padding:6px 20px;font-weight:800;font-size:16px;box-shadow:0 2px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4">🧾 損益計算書</span></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:stretch">' +
+    side('💼', 'かかった工数・粗利', '#fff4ea', '#c2410c', left, total) + side('💰', '売上', '#eef4ff', '#1a46d8', right, total) + '</div>' +
+    '<div style="display:flex;align-items:center;gap:10px;background:#fff;border-radius:16px;padding:10px 14px;margin-top:14px;box-shadow:0 0 0 1px #eceef4"><span style="font-size:26px">' + mood[0] + '</span><span style="font-weight:700">' + mood[1] + '</span></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">' +
+    kpi('💰', '売上', yen(p.sales) + '円') + kpi('⏱️', '工数（' + hrs(p.min) + '）', yen(p.cost) + '円') + kpi(gross < 0 ? '🥲' : '🌱', '粗利', yen(gross) + '円', gross < 0 ? '#c2410c' : '#15803d') + kpi('⚡', '1時間あたり売上', p.perH ? yen(p.perH) + '円' : '–') + '</div>' +
     '<p class="hint" style="margin-top:10px">工数金額＝時間 × ' + yen(rate) + '円（作業区分・設定の単価）。売上は顧問料を月ごと、決算料・その他を申告月に計上。売上の入力は「担当先の損益」でできます。</p></div>';
 }
 async function plSave() {
