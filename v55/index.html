@@ -584,6 +584,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           #fCoBox .cohead{font-size:11px;color:#6b7280;padding:5px 10px;background:#f4f5fa;border-bottom:1px solid #e3e5ee}
           #fCoRow > .f{margin-bottom:0}
           #fCo::placeholder{font-size:12px}
+          #fCoBox .cohit.hi{background:#dbe5fb}
         </style>
         <div id="fCoChips" style="display:flex;flex-wrap:wrap;margin:2px 0 4px"></div>
         <div class="srow" style="gap:6px"><input id="fCo" placeholder="クリック→一覧、入力→検索" autocomplete="off" style="flex:1;min-width:0"><button class="btn sm ghost" id="fCoClear" type="button" title="会社名を消す" style="padding:4px 8px">×</button></div>
@@ -822,7 +823,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 55;
+var APP_VERSION = 56;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2957,13 +2958,15 @@ function bindStaticEvents(){
       var top = chips(), seen0 = {}; top.forEach(function (c) { seen0[c.id] = 1; });
       var rest = all().filter(function (c) { return c.active && !seen0[c.id]; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
       var btn = function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + (c.recent ? '🕘 ' : '') + e(c.name) + '</button>'; };
+      M.hi = -1;
       box.innerHTML = (top.length ? '<div class="cohead">最近・担当先</div>' + top.map(btn).join('') + '<div class="cohead">すべて（五十音順）</div>' : '') + rest.map(btn).join('');
       return;
     }
     var hits = all().filter(function (c) { return c.active && (nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0); })
       .sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name, 'ja'); }).slice(0, 8);
-    box.innerHTML = hits.length ? hits.map(function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
+    box.innerHTML = hits.length ? hits.map(function (c, i) { return '<button type="button" class="cohit' + (i === 0 ? ' hi' : '') + '" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
       : '<div class="statline" style="padding:7px 10px">見つかりません（空欄のままでも保存できます）</div>';
+    M.hi = hits.length ? 0 : -1;
   }
   function pick(id) {
     var n = nameOf(id); if (!n) return;
@@ -3028,7 +3031,25 @@ function bindStaticEvents(){
     g('fCo').addEventListener('focus', coOpen);
     g('fCo').addEventListener('click', coOpen);
     g('fCo').addEventListener('blur', function () { setTimeout(function () { M.open = false; search(); }, 150); });
-    g('fCo').addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { M.open = false; search(); } });
+    /* キーボード：↑↓で候補を選ぶ、Enterで決定（絞り込み中は先頭の候補）。日本語変換中のEnterは無視 */
+    g('fCo').addEventListener('keydown', function (ev) {
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') { M.open = false; search(); return; }
+      var items = [].slice.call(g('fCoList').querySelectorAll('.cohit'));
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        if (!items.length) return; ev.preventDefault();
+        var dn = ev.key === 'ArrowDown';
+        M.hi = (M.hi == null || M.hi < 0) ? (dn ? 0 : items.length - 1) : (M.hi + (dn ? 1 : -1) + items.length) % items.length;
+        items.forEach(function (b, i) { b.classList.toggle('hi', i === M.hi); });
+        items[M.hi].scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault(); ev.stopPropagation();
+        var b = items[M.hi >= 0 ? M.hi : 0];
+        if (b) { pick(b.getAttribute('data-coid')); var fp = g('fPurpose'); if (fp) { fp.focus(); try { fp.setSelectionRange(fp.value.length, fp.value.length); } catch (x) {} } }
+      }
+    });
     g('fCoList').addEventListener('mousedown', function (ev) { ev.preventDefault(); });
     g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
     /* 保存の直前（本体の保存より先）：会社欄が空でも、交通費の「クライアント」欄が元締太郎の会社名ならその会社として扱う。
