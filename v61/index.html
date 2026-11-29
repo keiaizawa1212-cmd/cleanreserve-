@@ -832,7 +832,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 61;
+var APP_VERSION = 62;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -1166,7 +1166,7 @@ function exportExpCsv(){
   .forEach(function(x){
     if(x.date < from || x.date > to) return;
     if(who && x.resourceId !== who) return;
-    /* クライアント：元締太郎で選んだ会社名を優先。1文字だけの古い入力（自動補完の残り）は使わない */
+    /* クライアント：源五郎で選んだ会社名を優先。1文字だけの古い入力（自動補完の残り）は使わない */
     var cli0 = String(x.client || '').trim(), cli1 = String(guessClient(x.purpose) || '').trim(), cli = x.clientName || (cli0.length > 1 ? cli0 : '') || (cli1.length > 1 ? cli1 : '');
     var purp = String(x.purpose||'').replace(/^〔[^〕]*〕/,'');
     var res = x.resourceName || '';
@@ -2834,12 +2834,12 @@ function bindStaticEvents(){
   link.href = 'https://keiaizawa1212-cmd.github.io/gekanjo/';
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  link.textContent = '〆二郎';
+  link.textContent = '〆太郎';
   link.style.textDecoration = 'none';
   link.style.whiteSpace = 'nowrap';
   phoneTab.after(link);
 
-  /* 割振郎（〆二郎の右） */
+  /* 割振郎（〆太郎の右） */
   var cap = document.createElement('a');
   cap.id = 'capacityLink';
   cap.className = 'tab';
@@ -2873,7 +2873,7 @@ function bindStaticEvents(){
   yk.innerHTML = '申一郎<span id="ykBadge" style="display:none;background:#dc2626;color:#fff;border-radius:999px;font-size:11px;line-height:17px;padding:0 6px;margin-left:5px"></span>';
   yk.style.textDecoration = 'none';
   yk.style.whiteSpace = 'nowrap';
-  phoneTab.after(yk);   /* 電話対応のすぐ右（〆二郎の左） */
+  phoneTab.after(yk);   /* 電話対応のすぐ右（〆太郎の左） */
 
   /* 承認者（北村・相澤・木村）には、承認待ちの件数を赤丸で出す */
   (function(){
@@ -2890,14 +2890,14 @@ function bindStaticEvents(){
     start(); setInterval(start, 3000);
   })();
 
-  /* 元締太郎（共通マスター） */
+  /* 源五郎（共通マスター） */
   var mj = document.createElement('a');
   mj.id = 'masterLink';
   mj.className = 'tab';
   mj.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/master/';
   mj.target = '_blank';
   mj.rel = 'noopener noreferrer';
-  mj.textContent = '元締太郎';
+  mj.textContent = '源五郎';
   mj.style.textDecoration = 'none';
   mj.style.whiteSpace = 'nowrap';
   nip.after(mj);
@@ -2949,7 +2949,7 @@ function bindStaticEvents(){
 </script>
 
 <script>
-/* 予約画面の「会社・お客さん」：元締太郎（master/clients）から選ぶ。空欄でも保存できる。
+/* 予約画面の「会社・お客さん」：源五郎（master/clients）から選ぶ。空欄でも保存できる。
    ボタン＝その人が最近予約で使った会社＋日誌郎で担当になっている会社。ほかは検索。 */
 (function () {
   var M = { clients: null, roles: {}, on: false };
@@ -3022,7 +3022,7 @@ function bindStaticEvents(){
     fillFare(id, n);
     render();
   }
-  /* 交通費：①この端末（PC・スマホ）でこの会社に最後に入れた額・経路 ②元締太郎の「往復交通費」「交通経路」。
+  /* 交通費：①この端末（PC・スマホ）でこの会社に最後に入れた額・経路 ②源五郎の「往復交通費」「交通経路」。
      予約した人ではなく、使っている端末ごとに覚える。手で入れた額は上書きしない */
   var FKEY = 'cofare.v1';
   function memAll() { try { return JSON.parse(localStorage.getItem(FKEY) || '{}') || {}; } catch (err) { return {}; } }
@@ -3037,7 +3037,7 @@ function bindStaticEvents(){
     if (canFare) { ff.value = has ? String(fare) : ''; ff.dataset.auto = has ? '1' : ''; }
     if (canRoute) { fr.value = route || ''; fr.dataset.auto = route ? '1' : ''; }
     var pf = g('fPrevFare'), pt = g('fPrevTxt');
-    if (pf && pt && has && canFare) { pt.textContent = (mem ? 'この端末で前回入れた交通費' : '元締太郎の登録額') + '：往復 ' + Number(fare).toLocaleString('ja-JP') + '円' + (route ? '　経路: ' + route : ''); pf.hidden = false; var ub = g('fUsePrev'); if (ub) ub.hidden = true; }
+    if (pf && pt && has && canFare) { pt.textContent = (mem ? 'この端末で前回入れた交通費' : '源五郎の登録額') + '：往復 ' + Number(fare).toLocaleString('ja-JP') + '円' + (route ? '　経路: ' + route : ''); pf.hidden = false; var ub = g('fUsePrev'); if (ub) ub.hidden = true; }
     try { if (typeof updExpTotal === 'function') updExpTotal(); } catch (err) {}
   }
   /* 交通費精算の欄は、種類が「外出」のときだけ出す（入っている金額は消さない） */
@@ -3088,7 +3088,7 @@ function bindStaticEvents(){
     });
     g('fCoList').addEventListener('mousedown', function (ev) { ev.preventDefault(); });
     g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
-    /* 保存の直前（本体の保存より先）：会社欄が空でも、交通費の「クライアント」欄が元締太郎の会社名ならその会社として扱う。
+    /* 保存の直前（本体の保存より先）：会社欄が空でも、交通費の「クライアント」欄が源五郎の会社名ならその会社として扱う。
        交通費は0円でも、金額か経路が入っていればこの端末に覚える（徒歩・0円など） */
     var sv = g('fSave'); if (sv) sv.addEventListener('click', function () {
       var id = g('fCoId').value;
