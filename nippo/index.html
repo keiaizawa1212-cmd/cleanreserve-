@@ -63,6 +63,10 @@ table.t .num{text-align:right;white-space:nowrap}
 .tl-row.tiny .blk b{font-size:11px;line-height:1.2}
 .tl-row.sat .tl-lab b{color:#1a46d8}.tl-row.sun .tl-lab b{color:#d0342c}
 .tl-row.today{background:#f4f7ff}
+.colist:not(:empty){position:absolute;left:0;right:0;top:62px;z-index:95;background:#fff;border:1px solid var(--line);border-radius:6px;max-height:280px;overflow:auto;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+.colist .cohit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line2);background:#fff;padding:7px 10px;font-size:13.5px;cursor:pointer}
+.colist .cohit:hover,.colist .cohit.hi{background:#dbe5fb}
+.colist .cohead{font-size:11px;color:var(--sub);padding:5px 10px;background:var(--stripe);border-bottom:1px solid var(--line2)}
 .track{position:relative;flex:1;user-select:none;cursor:crosshair}
 .slot{position:absolute;top:0;bottom:0;border-right:1px solid var(--line2)}
 .slot.h{border-right-color:var(--line)}
@@ -393,13 +397,12 @@ function dlgHTML() {
   const act = S.clients.filter((c) => c.active !== false); /* 休止・解約の会社は新規入力の候補に出さない */
   const mine = act.filter((c) => isInvolved(c, S.who)), others = act.filter((c) => !isInvolved(c, S.who));
   const c = clientById(e.clientId);
-  const opts = '<option value="' + esc(OFFICE.name) + '"></option>' + mine.concat(others).map((x) => '<option value="' + esc(x.name) + '"></option>').join('');
   return '<div class="ov" data-act="ovclose"><div class="dlg" role="dialog" aria-label="作業を記録">' +
     '<div class="dlg-h"><h2 style="margin:0;flex:1">' + (d.isNew ? '作業を記録' : '記録を修正') + '</h2><button class="btn sm" data-act="close" aria-label="閉じる">×</button></div>' +
     '<div class="dlg-b"><div class="row"><i class="dot" style="background:' + colorOf(S.who) + '"></i><b>' + esc((resById(S.who) || {}).name || '') + '</b><span style="color:#5c6270">' + dateLabel(e.date || S.date) + '</span></div>' +
     '<div class="row"><div class="fld"><label for="dStart">開始</label>' + tsel('dStart', e.start) + '</div><div class="fld"><label for="dEnd">終了</label>' + tsel('dEnd', e.end) + '</div></div>' +
-    '<div class="fld"><label for="dClient">クライアント</label><input id="dClient" class="input" list="clientList" autocomplete="off" placeholder="会社名の一部を入れて選ぶ" value="' + esc(c ? c.name : (e.clientName || '')) + '" data-act="client"><datalist id="clientList">' + opts + '</datalist>' +
-    '<p class="hint">自分の担当先が先に出ます。会社に紐づかない作業は「事務所内」を選ぶと、作業区分が0010 打合せになります。</p></div>' +
+    '<div class="fld" style="position:relative"><label for="dClient">クライアント</label><input id="dClient" class="input" autocomplete="off" placeholder="クリック→一覧、入力→検索" value="' + esc(c ? c.name : (e.clientName || '')) + '" data-act="client"><div id="dCoList" class="colist"></div>' +
+    '<p class="hint">クリックで一覧（自分の担当先が先）、文字を入れると検索、Enterで決定。会社に紐づかない作業は「事務所内」を選ぶと、作業区分が0010 打合せになります。</p></div>' +
     '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input"><option value="">選んでください</option>' + catsSorted().map((x) => '<option value="' + esc(x.code) + '"' + (x.code === e.catCode ? ' selected' : '') + '>' + esc(x.code + '　' + x.name) + '</option>').join('') + '</select></div>' +
     '<div class="fld"><label for="dMemo">メモ（任意）</label><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
     '<p class="err" id="dErr"></p></div>' +
@@ -694,6 +697,55 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.cat) { const v = t.value.trim(); if (!v) return; await update(ref(db, ROOT + '/categories/' + t.dataset.cat), { [t.dataset.f]: v }); toast('保存しました'); }
 });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'lgPin' || ev.key === 'Enter' && ev.target.id === 'lgPin2') { const b = document.querySelector('[data-act="login"]'); if (b) b.click(); } });
+
+/* クライアント欄：クリックで一覧・入力で検索・Enterで決定（Re三郎と同じ） */
+const CO = { open: false, hi: -1 };
+const coNz = (x) => String(x || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase();
+function coRender() {
+  const box = $('#dCoList'), inp = $('#dClient'); if (!box || !inp) return;
+  if (!CO.open) { box.innerHTML = ''; return; }
+  const q = coNz(inp.value), act = S.clients.filter((c) => c.active !== false);
+  const btn = (c, i) => '<button type="button" class="cohit' + (i === CO.hi ? ' hi' : '') + '" data-co="' + esc(c.name) + '">' + esc(c.id === OFFICE.id ? OFFICE.name : c.name) + '</button>';
+  let items, html;
+  if (!q) {
+    const mine = act.filter((c) => isInvolved(c, S.who)), others = act.filter((c) => !isInvolved(c, S.who)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+    items = [OFFICE].concat(mine, others); let i = 0;
+    html = btn(OFFICE, i++) + (mine.length ? '<div class="cohead">自分の担当先</div>' + mine.map((c) => btn(c, i++)).join('') : '') + '<div class="cohead">すべて（五十音順）</div>' + others.map((c) => btn(c, i++)).join('');
+  } else {
+    if (inp.value.trim() === OFFICE.name || act.some((c) => c.name === inp.value.trim())) { box.innerHTML = ''; return; }
+    items = [OFFICE].concat(act).filter((c) => coNz(c.name).includes(q) || coNz(c.kana).includes(q) || coNz(((c.ext || {}).short)).includes(q) || (c.id === OFFICE.id && '事務所内'.includes(q)));
+    items.sort((a, b) => (isInvolved(b, S.who) ? 1 : 0) - (isInvolved(a, S.who) ? 1 : 0));
+    items = items.slice(0, 12);
+    if (CO.hi < 0 && items.length) CO.hi = 0;
+    html = items.length ? items.map((c, i) => btn(c, i)).join('') : '<div class="cohead">見つかりません</div>';
+  }
+  CO.items = items; box.innerHTML = html;
+}
+function coPick(name) {
+  const inp = $('#dClient'); if (!inp) return;
+  inp.value = name; CO.open = false; CO.hi = -1; coRender();
+  if (name === OFFICE.name) { const c = $('#dCat'); if (c && !c.value) c.value = '0010'; }
+  const cat = $('#dCat'); if (cat) cat.focus();
+}
+document.addEventListener('focusin', (ev) => { if (ev.target.id === 'dClient') { CO.open = true; CO.hi = -1; coRender(); } });
+document.addEventListener('click', (ev) => { if (ev.target.id === 'dClient') { CO.open = true; coRender(); } const b = ev.target.closest && ev.target.closest('#dCoList [data-co]'); if (b) coPick(b.dataset.co); });
+document.addEventListener('mousedown', (ev) => { if (ev.target.closest && ev.target.closest('#dCoList')) ev.preventDefault(); });
+document.addEventListener('focusout', (ev) => { if (ev.target.id === 'dClient') setTimeout(() => { CO.open = false; coRender(); }, 150); });
+document.addEventListener('input', (ev) => { if (ev.target.id === 'dClient') { CO.open = true; CO.hi = -1; coRender(); } });
+document.addEventListener('keydown', (ev) => {
+  if (ev.target.id !== 'dClient' || ev.isComposing || ev.keyCode === 229) return;
+  const items = CO.items || [];
+  if (ev.key === 'Escape') { if (CO.open) { ev.stopPropagation(); CO.open = false; coRender(); } return; }
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    if (!CO.open) { CO.open = true; coRender(); return; }
+    if (!items.length) return; ev.preventDefault();
+    const dn = ev.key === 'ArrowDown';
+    CO.hi = CO.hi < 0 ? (dn ? 0 : items.length - 1) : (CO.hi + (dn ? 1 : -1) + items.length) % items.length;
+    coRender(); const h = document.querySelector('#dCoList .cohit.hi'); if (h) h.scrollIntoView({ block: 'nearest' });
+    return;
+  }
+  if (ev.key === 'Enter' && CO.open && items.length) { ev.preventDefault(); const c = items[CO.hi >= 0 ? CO.hi : 0]; coPick(c.id === OFFICE.id ? OFFICE.name : c.name); }
+});
 
 /* タイムラインのクリック・ドラッグ */
 function afterRender() {
