@@ -254,11 +254,12 @@ function render() {
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   const r = meRes();
-  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', '損益計算書'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
   let body = '';
   if (S.view === 'day') body = dayHTML();
   else if (S.view === 'agg') body = aggHTML();
   else if (S.view === 'pl') body = S.plClient ? plDetailHTML() : plListHTML();
+  else if (S.view === 'tacct') body = tacctHTML();
   else if (S.view === 'admin') body = adminHTML();
   $('#app').innerHTML =
     '<nav class="tabbar"><div class="tabs">' +
@@ -608,6 +609,42 @@ function plDetailHTML() {
     '<div class="panel pad"><h2>工数の内訳（日誌郎から自動集計・' + plRangeLabel(p) + '）</h2>' + (cats.length ? '<div class="bar">' + cats.map(([k, m], i) => '<div title="' + esc(k) + '" style="width:' + (m / p.min * 100) + '%;background:' + PAL[i % PAL.length] + '"></div>').join('') + '</div>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px;font-size:13px;margin-top:8px">' + cats.map(([k, m], i) => '<div><i class="dot" style="background:' + PAL[i % PAL.length] + ';margin-right:6px"></i>' + esc(k === '__none' ? '区分未入力' : k + ' ' + catName(k)) + '　<b>' + hrs(m) + '</b></div>').join('') + '</div>' : '<p class="hint">この期間の記録はまだありません。</p>') + '</div>';
 }
+/* ----- 損益計算書（T勘定） ----- */
+function tacctHTML() {
+  const sid = isAdmin() ? null : S.me;
+  const cl = plClients().filter((c) => c.active !== false || c.id === S.tClient);
+  const mine = cl.filter((c) => isInvolved(c, S.me)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  const rest = cl.filter((c) => !isInvolved(c, S.me)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  const opt = (c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '</option>';
+  const sel = '<select class="input" data-act="tcli" style="min-width:260px"><option value="">お客さんを選んでください</option>' +
+    (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '') + '</select>';
+  const head = '<div class="row"><h1>損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl() + '</div>';
+  const c = S.clients.find((x) => x.id === S.tClient);
+  if (!c) return head + '<div class="panel pad"><p class="hint">お客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
+  const p = plCalc(c), sv = p.sv, rate = num(S.settings.rate);
+  /* 右（貸方）：売上 */
+  const R = [['顧問料' + (p.single ? '（' + (+p.sel.slice(5, 7)) + '月分）' : '（' + p.booked.length + 'か月分）'), p.monthly]];
+  if (p.filed) { R.push(['決算料', num(sv.kessan)]); if (sv.o1n || num(sv.o1v)) R.push([sv.o1n || 'その他1', num(sv.o1v)]); if (sv.o2n || num(sv.o2v)) R.push([sv.o2n || 'その他2', num(sv.o2v)]); }
+  /* 左（借方）：担当者ごとの工数 */
+  const L = Object.entries(p.byWho).sort((a, b) => b[1] - a[1]).map(([rid, m]) => ({ rid, m, v: m / 60 * rate }));
+  const gross = p.sales - p.cost, total = Math.max(p.sales, p.cost);
+  const cell = (l, v, sub, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:7px 10px">' + l + (sub ? '<div style="font-size:11.5px;color:#5c6270">' + sub + '</div>' : '') + '</td><td style="padding:7px 10px;text-align:right;white-space:nowrap;vertical-align:top">' + v + '</td></tr>';
+  const left = (L.length ? L.map((x) => cell('<i class="dot" style="background:' + colorOf(x.rid) + ';margin-right:6px"></i>' + esc((resById(x.rid) || {}).name || x.rid), yen(x.v), roleText(c, x.rid) + '・' + hrs(x.m) + ' × ' + yen(rate) + '円')).join('') : cell('<span style="color:#8a8f9c">この期間の工数はありません</span>', '0')) +
+    (gross >= 0 ? cell('<b style="color:#15803d">粗利</b>', '<b style="color:#15803d">' + yen(gross) + '</b>', p.sales ? '粗利率 ' + (gross / p.sales * 100).toFixed(1) + '%' : '', 'background:#f0faf3') : '');
+  const right = R.map(([l, v]) => cell(esc(l), yen(v))).join('') +
+    (!p.filed && (num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) ? cell('<span style="color:#8a8f9c">決算料・その他（' + (+p.cy.end.slice(5, 7)) + '月の申告で計上）</span>', '<span style="color:#8a8f9c">未計上 ' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '</span>') : '') +
+    (gross < 0 ? cell('<b style="color:#b42318">粗損（赤字）</b>', '<b style="color:#b42318">' + yen(-gross) + '</b>', '工数が売上を上回っています', 'background:#fdecea') : '');
+  const side = (title, body, sum) => '<div style="flex:1;min-width:280px;display:flex;flex-direction:column"><div style="text-align:center;font-weight:800;padding:8px;border-bottom:2px solid #1f232e">' + title + '</div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>' + body + '</tbody></table><div style="flex:1"></div>' +
+    '<div style="display:flex;justify-content:space-between;padding:8px 10px;border-top:2px solid #1f232e;border-bottom:4px double #1f232e;font-weight:800"><span>合計</span><span>' + yen(sum) + '</span></div></div>';
+  return head +
+    '<div class="panel pad"><div class="row" style="margin-bottom:10px"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span><span class="chip">' + plRangeLabel(p) + '</span></div>' +
+    '<div style="text-align:center;font-weight:800;font-size:16px;margin:4px 0 0">損益計算書</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:0">' + side('費用（工数）・粗利', left, total) + '<div style="width:2px;background:#1f232e"></div>' + side('売上', right, total) + '</div>' +
+    '<div class="kpi" style="margin-top:14px"><div class="panel"><div class="l">売上</div><div class="v">' + yen(p.sales) + '円</div></div><div class="panel"><div class="l">工数（' + hrs(p.min) + '）</div><div class="v">' + yen(p.cost) + '円</div></div>' +
+    '<div class="panel"><div class="l">粗利</div><div class="v" style="color:' + (gross < 0 ? '#b42318' : '#15803d') + '">' + yen(gross) + '円</div></div><div class="panel"><div class="l">1時間あたり売上</div><div class="v">' + (p.perH ? yen(p.perH) + '円' : '–') + '</div></div></div>' +
+    '<p class="hint" style="margin-top:10px">工数金額＝時間 × ' + yen(rate) + '円（作業区分・設定の単価）。売上は顧問料を月ごと、決算料・その他を申告月に計上。売上の入力は「担当先の損益」でできます。</p></div>';
+}
 async function plSave() {
   const c = S.clients.find((x) => x.id === S.plClient), p = plCalc(c);
   if (!canEditSales(c)) { toast('売上を変えられるのは決算申告担当と相澤さんだけです'); return; }
@@ -683,6 +720,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'aggs') { S.aggStaff = t.value; render(); return; }
   if (t.dataset.act === 'ploff') { S.plOffset = +t.value; render(); return; }
   if (t.dataset.act === 'plym') { S.plYm = t.value; render(); return; }
+  if (t.dataset.act === 'tcli') { S.tClient = t.value; render(); return; }
   if (t.dataset.act === 'hrsclient') { S.hrsClient = t.value; return; }
   if (t.dataset.act === 'plrole' && isAdmin() && S.plClient) {
     const c = clientById(S.plClient), rid = t.dataset.rid, set1 = new Set(rolesOf(c, rid));
