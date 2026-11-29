@@ -106,9 +106,9 @@ const DEFAULT_DH = { rmw26vb2nr808gh: 4 };  // 岡村（由）さんは1日4時�
 const APP_APPROVERS = ['r4'];              // 各種申請の承認は相澤だけ
 const APP_TYPES = [
   { k: 'summer', l: '夏季休暇', ic: '🌻' },
-  { k: 'newclient', l: '開拓手当', ic: '🤝', rule: '契約顧問料×2か月分' },
+  { k: 'newclient', l: '新規顧問先開拓手当', ic: '🤝', rule: '顧問料×2か月分' },
   { k: 'insurance', l: '保険代理店手数料手当', ic: '🛡️', rule: '代理店収入×20%' },
-  { k: 'souzoku', l: '相続税申告手当', ic: '📜', rule: '申告報酬×10%' },
+  { k: 'souzoku', l: '相続税申告特別手当', ic: '📜', rule: '申告報酬×10%' },
   { k: 'souzokuIntro', l: '相続税紹介特別手当', ic: '🔗', rule: '申告報酬×3%' },
   { k: 'other', l: 'その他申請', ic: '📝' },
 ];
@@ -118,12 +118,18 @@ const CALC = { newclient: { from: 'feeMonthly', rate: 2 }, insurance: { from: 'a
 const MEMO = { k: 'memo', l: 'メモ（任意）', t: 'text', full: 1 };
 const APP_FIELDS = {
   summer: [{ k: 'from', l: '休む日（から）', t: 'date', req: 1 }, { k: 'to', l: '休む日（まで）', t: 'date', req: 1 }, MEMO],
-  newclient: [{ k: 'client', l: 'お客さん', t: 'client', req: 1 }, { k: 'contractStart', l: '契約開始日', t: 'date' }, { k: 'feeMonthly', l: '契約顧問料・月額（円）', t: 'yen', req: 1 }, AMT, MEMO],
-  insurance: [{ k: 'client', l: 'お客さん（契約者）', t: 'client', req: 1 }, { k: 'company', l: '保険会社', t: 'text' }, { k: 'product', l: '保険の種類', t: 'text' }, { k: 'contractDate', l: '契約日', t: 'date' }, { k: 'agencyIncome', l: '代理店収入（円）', t: 'yen', req: 1 }, AMT, MEMO],
-  souzoku: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'fee', l: '申告報酬（円）', t: 'yen', req: 1 }, AMT, MEMO],
-  souzokuIntro: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'introTo', l: '紹介先・紹介の内容', t: 'text' }, { k: 'fee', l: '申告報酬（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  newclient: [{ k: 'client', l: 'お客さん', t: 'client', req: 1 }, { k: 'contractStart', l: '契約開始日', t: 'date', req: 1 }, { k: 'feeMonthly', l: '顧問料・月額（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  insurance: [{ k: 'client', l: 'お客さん（契約者）', t: 'client', req: 1 }, { k: 'company', l: '保険会社', t: 'text' }, { k: 'product', l: '保険の種類', t: 'text' }, { k: 'contractDate', l: '契約日', t: 'date', req: 1 }, { k: 'agencyIncome', l: '代理店収入（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  souzoku: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'filedAt', l: '申告日', t: 'date', req: 1 }, { k: 'fee', l: '申告報酬（円）', t: 'yen', req: 1 }, AMT, MEMO],
+  souzokuIntro: [{ k: 'client', l: 'ご依頼者', t: 'client', req: 1 }, { k: 'decedent', l: '被相続人のお名前', t: 'text' }, { k: 'introTo', l: '紹介先・紹介の内容', t: 'text' }, { k: 'filedAt', l: '申告日', t: 'date', req: 1 }, { k: 'fee', l: '申告報酬（円）', t: 'yen', req: 1 }, AMT, MEMO],
   other: [{ k: 'title', l: '件名', t: 'text', req: 1, full: 1 }, { k: 'body', l: '内容', t: 'area', req: 1, full: 1 }, { k: 'amount', l: '金額（円・あれば）', t: 'yen' }],
 };
+/* インセンティブ手当は「事業年度末にその事業年度にかかる分を一括して支払う」（各種インセンティブ手当取決事項 2017.11.25）
+   どの事業年度の分かは、この日付で決める */
+const INC_DATE = { newclient: 'contractStart', insurance: 'contractDate', souzoku: 'filedAt', souzokuIntro: 'filedAt' };
+const isInc = (t) => !!INC_DATE[t];
+const incFy = (r) => r.fy !== undefined ? Number(r.fy) : fyOf(((r.f || {})[INC_DATE[r.type]]) || ymd(new Date(r.at || Date.now())));
+const payDay = (fy) => (fy + 1) + '年9月末';
 const calcAmt = (ty, base) => Math.floor(Number(base || 0) * CALC[ty].rate);
 const typeOf = (k) => APP_TYPES.find((x) => x.k === k) || { k, l: k, ic: '📝' };
 
@@ -464,19 +470,19 @@ function appFormHTML() {
     '<div class="grid2">' + fl.map(fld).join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><span class="calc">' + calc + '</span><span class="grow"></span><button class="btn primary" data-act="appapply">申請する</button></div>' +
     '<p class="err">' + esc(S.appErr || '') + '</p>' +
-    '<p class="hint">' + (ty === 'summer' ? '日数の上限はありません。申請するとRe三郎に「休暇」として入り、相澤さんが承認すると確定します。' : CALC[ty] ? '支給額は基準どおり自動で計算します（円未満切り捨て）。必要なら手で直せます。相澤さんが承認すると確定します。' : '金額があれば入れてください。相澤さんが承認すると確定します。') + '</p></div>';
+    '<p class="hint">' + (ty === 'summer' ? '日数の上限はありません。申請するとRe三郎に「休暇」として入り、相澤さんが承認すると確定します。' : CALC[ty] ? '支給額は基準どおり自動で計算します（円未満切り捨て）。必要なら手で直せます。相澤さんが承認すると確定し、<b>' + esc(INC_DATE[ty] === 'filedAt' ? '申告日' : INC_DATE[ty] === 'contractStart' ? '契約開始日' : '契約日') + 'の事業年度末（10月〜翌9月の年度の終わり）にまとめて支給</b>されます。' : '金額があれば入れてください。相澤さんが承認すると確定します。') + '</p></div>';
 }
 function appTable(rows, opt) {
   opt = opt || {};
   if (!rows.length) return '<p class="hint">' + (opt.empty || 'まだありません') + '</p>';
   return '<div class="scroll"><table class="t"><thead><tr>' + (opt.who ? '<th>名前</th>' : '') + '<th>種類</th><th>内容</th><th class="num">金額</th><th>申請日</th><th>状態</th><th></th></tr></thead><tbody>' +
     rows.map((r) => {
-      const canCancel = !opt.approve && (r.rid === S.me || isAppApprover()) && (r.status === 'pending' || (r.status === 'approved' && (isAppApprover() || (r.type === 'summer' && (r.f || {}).from >= today()))));
+      const canCancel = !opt.approve && !r.paidAt && (r.rid === S.me || isAppApprover()) && (r.status === 'pending' || (r.status === 'approved' && (isAppApprover() || (r.type === 'summer' && (r.f || {}).from >= today()))));
       return '<tr>' + (opt.who ? '<td style="white-space:nowrap"><b>' + esc(nameOf(r.rid)) + '</b></td>' : '') +
         '<td style="white-space:nowrap">' + typeOf(r.type).ic + ' ' + esc(typeOf(r.type).l) + '</td><td>' + appSummary(r) + '</td>' +
         '<td class="num">' + (r.amount ? '<b>' + yen(r.amount) + '</b>' : '') + (r.rule ? '<div class="hint">' + esc(r.rule) + '</div>' : '') + (r.calcAmount !== undefined && r.amount !== r.calcAmount ? '<div class="hint" style="color:#b45309">基準どおりなら ' + yen(r.calcAmount) + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + new Date(r.at).toLocaleDateString('ja-JP') + '</td>' +
-        '<td>' + st(r.status) + (r.approvedBy && r.status !== 'pending' && r.status !== 'cancelled' ? '<div class="hint">' + esc(shortName(r.approvedBy)) + ' ' + new Date(r.approvedAt).toLocaleDateString('ja-JP') + (r.rejectNote ? '：' + esc(r.rejectNote) : '') + '</div>' : '') + '</td>' +
+        '<td>' + (isInc(r.type) && r.status === 'approved' ? (r.paidAt ? '<span class="st approved">支給済み</span><div class="hint">' + new Date(r.paidAt).toLocaleDateString('ja-JP') + '</div>' : '<span class="st approved">確定</span><div class="hint">' + payDay(incFy(r)) + 'に支給予定</div>') : st(r.status)) + (r.approvedBy && r.status !== 'pending' && r.status !== 'cancelled' ? '<div class="hint">' + esc(shortName(r.approvedBy)) + ' ' + new Date(r.approvedAt).toLocaleDateString('ja-JP') + (r.rejectNote ? '：' + esc(r.rejectNote) : '') + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + (opt.approve && r.status === 'pending' ? '<button class="btn sm primary" data-act="appok" data-id="' + r.id + '">承認</button> <button class="btn sm danger" data-act="appng" data-id="' + r.id + '">却下</button>' : '') +
         (canCancel ? '<button class="btn sm" data-act="appcancel" data-id="' + r.id + '">取り消す</button>' : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
@@ -485,18 +491,55 @@ function appsHTML() {
   const mine = appList().filter((r) => r.rid === S.me).sort((a, b) => (b.at || 0) - (a.at || 0));
   return '<div class="row"><h1>各種申請</h1><span class="hint">申請したいものを選んでください。承認は相澤さんです。</span></div>' +
     '<div class="types">' + APP_TYPES.map((x) => { const n = mine.filter((r) => r.type === x.k && r.status === 'pending').length; return '<button class="type' + (S.appType === x.k ? ' on' : '') + '" data-act="apptype" data-k="' + x.k + '"><span class="ic">' + x.ic + '</span>' + esc(x.l) + (n ? '<span class="cnt">申請中 ' + n + '</span>' : '') + '</button>'; }).join('') + '</div>' +
+    (isInc(S.appType) ? incMineHTML(mine) : '') +
     appFormHTML() +
     '<div class="panel pad"><h2>自分の申請</h2>' + appTable(mine.slice(0, 60), { empty: 'まだ申請はありません' }) + '</div>';
 }
-/* 管理：承認済みの各種申請（承認した月ごと）とCSV */
-function appsAdminRows() { return appList().filter((r) => r.status === 'approved' && r.approvedAt && ymd(new Date(r.approvedAt)).slice(0, 7) === S.appYm).sort((a, b) => (a.rid + a.type + a.at) < (b.rid + b.type + b.at) ? -1 : 1); }
+/* 自分のインセンティブ手当（今の事業年度） */
+function incMineHTML(mine) {
+  const fy = fyOf(today()), rs = mine.filter((r) => isInc(r.type) && incFy(r) === fy);
+  const ok = rs.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.amount || 0), 0), pe = rs.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.amount || 0), 0);
+  return '<div class="kpi"><div class="panel"><div class="l">今年度のインセンティブ手当（確定）</div><div class="v" style="color:#1a46d8">' + yen(ok || 0) + '</div><div class="hint">' + fyLabel(fy) + '・' + payDay(fy) + 'にまとめて支給</div></div>' +
+    '<div class="panel"><div class="l">申請中</div><div class="v">' + yen(pe || 0) + '</div><div class="hint">相澤さんの承認待ち</div></div></div>';
+}
+/* 管理：インセンティブ手当（事業年度ごと・年度末に一括支給） */
+function incRows(fy) { return appList().filter((r) => isInc(r.type) && incFy(r) === fy && ['approved', 'pending'].includes(r.status)).sort((a, b) => (a.rid + a.type + a.at) < (b.rid + b.type + b.at) ? -1 : 1); }
+function incAdminHTML() {
+  const fy = S.incFy ?? fyOf(today()), rows = incRows(fy), ok = rows.filter((r) => r.status === 'approved');
+  const people = [...new Set(rows.map((r) => r.rid))];
+  const sum = (a) => a.reduce((s, r) => s + Number(r.amount || 0), 0);
+  const unpaid = ok.filter((r) => !r.paidAt);
+  const fys = [...new Set(appList().filter((r) => isInc(r.type)).map(incFy).concat([fyOf(today()), fyOf(today()) - 1]))].sort((a, b) => b - a);
+  return '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">インセンティブ手当（事業年度末に一括支給）</h2>' +
+    '<select class="input" data-act="incfy" style="padding:3px 6px">' + fys.map((f) => '<option value="' + f + '"' + (f === fy ? ' selected' : '') + '>' + fyLabel(f) + '</option>').join('') + '</select>' +
+    '<span class="chip">確定 ' + yen(sum(ok) || 0) + (unpaid.length < ok.length ? '（支給済み ' + yen(sum(ok.filter((r) => r.paidAt)) || 0) + '）' : '') + '</span>' + (rows.length > ok.length ? '<span class="chip" style="color:#b45309">申請中 ' + (rows.length - ok.length) + '件</span>' : '') +
+    '<span class="grow"></span><button class="btn sm" data-act="inccsv"' + (ok.length ? '' : ' disabled') + '>CSVで書き出す</button>' +
+    (isAppApprover() ? ' <button class="btn sm primary" data-act="incpay"' + (unpaid.length ? '' : ' disabled') + '>確定分を支給済みにする</button>' : '') + '</div>' +
+    '<p class="hint" style="margin-bottom:8px">申告日（相続税）・契約開始日（新規顧問先）・契約日（保険）がどの事業年度に入るかで集計します。' + payDay(fy) + 'にまとめて支給する分です。</p>' +
+    (people.length ? '<div class="scroll" style="margin-bottom:10px"><table class="t"><thead><tr><th>名前</th>' + APP_TYPES.filter((x) => isInc(x.k)).map((x) => '<th class="num">' + esc(x.l) + '</th>').join('') + '<th class="num">確定 合計</th><th class="num">申請中</th></tr></thead><tbody>' +
+      people.map((rid) => { const mine = rows.filter((r) => r.rid === rid), okm = mine.filter((r) => r.status === 'approved'); return '<tr><td><b>' + esc(nameOf(rid)) + '</b></td>' + APP_TYPES.filter((x) => isInc(x.k)).map((x) => { const v = sum(okm.filter((r) => r.type === x.k)); return '<td class="num">' + (v ? yen(v) : '') + '</td>'; }).join('') + '<td class="num"><b>' + yen(sum(okm) || 0) + '</b></td><td class="num">' + (sum(mine.filter((r) => r.status === 'pending')) ? yen(sum(mine.filter((r) => r.status === 'pending'))) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') +
+    appTable(rows, { who: true, empty: 'この年度のインセンティブ手当はまだありません' }) + '</div>';
+}
+function incCsv() {
+  const fy = S.incFy ?? fyOf(today()), rows = incRows(fy).filter((r) => r.status === 'approved');
+  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['事業年度', '名前', '種類', 'お客さん', '基準日', 'もとの金額', '支給基準', '支給額', '承認日', '支給'];
+  const body = rows.map((r) => { const f = r.f || {}, c = CALC[r.type] || {}; return [fyLabel(fy), nameOf(r.rid), typeOf(r.type).l, f.client || '', f[INC_DATE[r.type]] || '', f[c.from] || '', typeOf(r.type).rule || '', r.amount || '', new Date(r.approvedAt).toLocaleDateString('ja-JP'), r.paidAt ? '支給済み ' + new Date(r.paidAt).toLocaleDateString('ja-JP') : '未支給'].map(q).join(','); });
+  const blob = new Blob(['\ufeff' + [head.map(q).join(',')].concat(body).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '申一郎_インセンティブ手当_' + fy + '年度.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+/* 管理：インセンティブ以外の各種申請（承認した月ごと）とCSV */
+function appsAdminRows() { return appList().filter((r) => !isInc(r.type) && r.status === 'approved' && r.approvedAt && ymd(new Date(r.approvedAt)).slice(0, 7) === S.appYm).sort((a, b) => (a.rid + a.type + a.at) < (b.rid + b.type + b.at) ? -1 : 1); }
 function appsAdminHTML() {
+  return incAdminHTML() + otherAdminHTML();
+}
+function otherAdminHTML() {
   const rows = appsAdminRows(), total = rows.reduce((s, r) => s + Number(r.amount || 0), 0);
-  const pend = appList().filter((r) => r.status === 'pending').length;
-  return '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">各種申請（承認済み）</h2><input class="input" type="month" data-act="appym" value="' + esc(S.appYm) + '" style="padding:3px 6px">' +
+  const pend = appList().filter((r) => !isInc(r.type) && r.status === 'pending').length;
+  return '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">夏季休暇・その他の申請（承認済み）</h2><input class="input" type="month" data-act="appym" value="' + esc(S.appYm) + '" style="padding:3px 6px">' +
     '<span class="chip">' + rows.length + '件・金額合計 ' + yen(total || 0) + '</span>' + (pend ? '<span class="chip" style="color:#b45309">承認待ち ' + pend + '件</span>' : '') +
     '<span class="grow"></span><button class="btn sm" data-act="appcsv"' + (rows.length ? '' : ' disabled') + '>CSVで書き出す</button></div>' +
-    '<p class="hint" style="margin-bottom:8px">相澤さんが承認した月で表示します（給与への反映用）。</p>' +
+    '<p class="hint" style="margin-bottom:8px">相澤さんが承認した月で表示します。</p>' +
     appTable(rows, { who: true, empty: 'この月に承認した申請はありません' }) + '</div>';
 }
 function readAppForm() {
@@ -612,6 +655,16 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'apptype') { if (S.appForm) readAppForm(); S.appType = t.dataset.k; S.appErr = ''; render(); return; }
   if (a === 'appcsv') { csvDownload(); return; }
+  if (a === 'inccsv') { incCsv(); return; }
+  if (a === 'incpay') {
+    if (!isAppApprover()) return;
+    const fy = S.incFy ?? fyOf(today()), rs = incRows(fy).filter((r) => r.status === 'approved' && !r.paidAt);
+    const tot = rs.reduce((s, r) => s + Number(r.amount || 0), 0);
+    if (!rs.length || !confirm(fyLabel(fy) + 'のインセンティブ手当（確定 ' + rs.length + '件・' + yen(tot) + '）を「支給済み」にしますか？\n支給した後に押してください。')) return;
+    const upd = {}, now = Date.now(); rs.forEach((r) => { upd[ROOT + '/apps/' + r.id + '/paidAt'] = now; upd[ROOT + '/apps/' + r.id + '/paidBy'] = S.me; });
+    try { await update(ref(db), upd); toast('支給済みにしました'); } catch (e) { toast('できませんでした：' + e.message); }
+    return;
+  }
   if (a === 'appapply') {
     const ty = S.appType, f = readAppForm(), fail = (m) => { S.appErr = m; render(); };
     const miss = (APP_FIELDS[ty] || []).find((x) => x.req && (f[x.k] === '' || f[x.k] === undefined));
@@ -619,6 +672,7 @@ document.addEventListener('click', async (ev) => {
     const rec = { type: ty, rid: S.me, f, status: 'pending', by: S.me, at: Date.now() };
     if (f.amount !== '' && f.amount !== undefined) rec.amount = f.amount;
     if (CALC[ty]) { rec.calcAmount = calcAmt(ty, f[CALC[ty].from]); rec.rule = typeOf(ty).rule; }
+    if (isInc(ty)) rec.fy = fyOf(f[INC_DATE[ty]]);
     if (ty === 'summer') {
       if (f.to < f.from) return fail('「まで」は「から」より後にしてください。');
       const ds = weekdays(f.from, f.to); if (!ds.length) return fail('平日が入っていません（土日だけになっています）。');
@@ -627,7 +681,7 @@ document.addEventListener('click', async (ev) => {
       if (dup) return fail('同じ期間にすでに夏季休暇の申請があります（' + dup.f.from + '〜' + dup.f.to + '）。');
       rec.days = ds.length;
     }
-    if (!confirm(typeOf(ty).l + 'を申請します。よろしいですか？' + (rec.amount ? '\n支給額：' + yen(rec.amount) + (rec.calcAmount !== undefined && rec.calcAmount !== rec.amount ? '（基準どおりなら ' + yen(rec.calcAmount) + '）' : '') : '') + (ty === 'summer' ? '\n' + f.from + '〜' + f.to + '（平日' + rec.days + '日）' : ''))) return;
+    if (!confirm(typeOf(ty).l + 'を申請します。よろしいですか？' + (rec.fy !== undefined ? '\n' + fyLabel(rec.fy) + '分（' + payDay(rec.fy) + 'にまとめて支給）' : '') + (rec.amount ? '\n支給額：' + yen(rec.amount) + (rec.calcAmount !== undefined && rec.calcAmount !== rec.amount ? '（基準どおりなら ' + yen(rec.calcAmount) + '）' : '') : '') + (ty === 'summer' ? '\n' + f.from + '〜' + f.to + '（平日' + rec.days + '日）' : ''))) return;
     const id = uid();
     try {
       if (ty === 'summer') rec.resvIds = await putSummer(rec, id);
@@ -751,6 +805,7 @@ document.addEventListener('change', async (ev) => {
   if (a === 'lgname') { S.loginSel = t.value; render(); const p = $('#lgPin'); if (p) p.focus(); return; }
   if (a === 'fy') { S.fy = +t.value; render(); return; }
   if (a === 'dchg') { readDayForm(); S.dErr = ''; render(); return; }
+  if (a === 'incfy') { S.incFy = +t.value; render(); return; }
   if (a === 'appym') { S.appYm = t.value || today().slice(0, 7); render(); return; }
   if (a === 'afchg') { readAppForm(); S.appErr = ''; render(); return; }
   if (a === 'afcalc') { const f = readAppForm(), ty = S.appType; if (CALC[ty]) f.amount = f[CALC[ty].from] === '' ? '' : calcAmt(ty, f[CALC[ty].from]); S.appErr = ''; render(); return; }
