@@ -823,7 +823,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 58;
+var APP_VERSION = 59;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -3123,6 +3123,41 @@ function bindStaticEvents(){
     f.value = g('expQFrom').value; t.value = g('expQTo').value; w.value = who;
     exportExpCsv(); close();
   });
+})();
+</script>
+<script>
+/* v59：タブを整理（一覧→Re三郎、アイテム別・カレンダーは「◯件の予約」の横の切り替えに、電話対応は左の「新規電話対応」ボタンから） */
+(function () {
+  var q = function (s) { return document.querySelector(s); };
+  var listTab = q('button.tab[data-view="list"]'); if (listTab) listTab.textContent = 'Re三郎';
+  ['item', 'month', 'tel'].forEach(function (v) { var t = q('button.tab[data-view="' + v + '"]'); if (t) t.style.display = 'none'; });
+  var st = document.createElement('style');
+  st.textContent = '.vsw{display:inline-flex;border:1px solid var(--line,#c9ccd8);border-radius:999px;overflow:hidden;background:#fff;margin-left:4px}' +
+    '.vsw button{border:0;background:#fff;padding:4px 12px;font-size:12.5px;font-weight:700;color:#4a4f5e;cursor:pointer}' +
+    '.vsw button+button{border-left:1px solid var(--line,#c9ccd8)}.vsw button.on{background:#1a46d8;color:#fff}' +
+    '.telback{border:1px solid var(--line,#c9ccd8);background:#fff;border-radius:999px;padding:4px 12px;font-weight:700;font-size:13px;color:#1a46d8;cursor:pointer;margin-right:6px}';
+  document.head.appendChild(st);
+  var VIEWS = [['list', '一覧'], ['item', 'アイテム別'], ['month', 'カレンダー']];
+  function mk() { var w = document.createElement('span'); w.className = 'vsw'; VIEWS.forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-sw', v[0]); b.textContent = v[1]; w.appendChild(b); }); return w; }
+  /* 3つの画面それぞれの見出しの右に切り替えを置く（一覧は「◯件の予約」の隣） */
+  var stat = q('#statLine'); if (stat) stat.after(mk());
+  var itemHead = q('section.view[data-view="item"] .datehead'); if (itemHead) itemHead.appendChild(mk());
+  var monHead = q('section.view[data-view="month"] .datehead'); if (monHead) monHead.appendChild(mk());
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('.vsw [data-sw]'); if (b) switchView(b.getAttribute('data-sw')); });
+  /* 電話対応：左の「かんたん操作ガイド」を「新規電話対応」に置き換え */
+  var gb = q('#guideBtn');
+  if (gb) { var nb = gb.cloneNode(false); nb.id = 'telBtn'; nb.textContent = '📞 新規電話対応'; gb.replaceWith(nb); nb.addEventListener('click', function () { switchView('tel'); window.scrollTo(0, 0); }); }
+  var telHead = q('section.view[data-view="tel"] .datehead');
+  if (telHead) { var back = document.createElement('button'); back.type = 'button'; back.className = 'telback'; back.textContent = '◀ 予定表に戻る'; back.addEventListener('click', function () { switchView('list'); }); telHead.insertBefore(back, telHead.firstChild); }
+  /* 切り替えのたびに、ボタンの色と「Re三郎」タブの選択状態を合わせる */
+  var orig = switchView;
+  switchView = function (name) {
+    orig(name);
+    Array.prototype.forEach.call(document.querySelectorAll('.vsw [data-sw]'), function (b) { b.classList.toggle('on', b.getAttribute('data-sw') === name); });
+    if (listTab) listTab.classList.toggle('on', name !== 'tel');
+    var tb = q('#telBtn'); if (tb) tb.classList.toggle('on', name === 'tel');
+  };
+  switchView(typeof currentView === 'string' ? currentView : 'list');
 })();
 </script>
 </body>
