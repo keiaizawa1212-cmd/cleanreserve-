@@ -547,10 +547,23 @@ function exportCsv() {
 }
 
 /* ----- 担当先の損益 ----- */
+/* 売上：その1年（申告月で区切る）の分が保存されていなければ、前の1年と同じ金額で自動計算する。
+   顧問料は前の1年の最後の月額を12か月分、決算料も同じ額。その他（スポット）は引き継がない。
+   変わるときは「担当先の損益」の売上の入力で直して保存すれば、その1年はその金額になる（源五郎とは別に管理） */
+function salesOf(c, key) {
+  const all = S.sales[c.id] || {};
+  if (all[key]) return all[key];
+  const pk = Object.keys(all).filter((k) => k < key && all[k]).sort().pop();
+  if (!pk) return {};
+  const src = all[pk], sm = src.m || {};
+  const last = Object.keys(sm).sort().map((k) => num(sm[k])).filter(Boolean).pop() || 0;
+  const m = {}; if (last) for (let i = 0; i < 12; i++) m[ymAdd(key, i - 11)] = last;
+  return { m, kessan: num(src.kessan), carried: pk };
+}
 function plCalc(c) {
   const sel = S.plYm || ymOf(today()), single = S.plMode === 'month';
   const cy = cycleAt(c, sel), key = cy.end;
-  const sv = ((S.sales[c.id] || {})[key]) || {};
+  const sv = salesOf(c, key);
   const months = []; for (let i = 0; i < 12; i++) months.push(ymAdd(cy.start, i));
   // 計上ルール：顧問料は経過した月（今月まで）だけ、決算料・その他は申告月になったら計上
   // 単月：選んだ月だけ／累計：その1年の始まり〜選んだ月
@@ -618,6 +631,7 @@ function plDetailHTML() {
     '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
     (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（割二郎の担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。売上を変えられるのは決算申告担当と相澤さんです。</p></div>' : '') +
     '<div class="panel pad"' + (canEditSales(c) ? '' : ' style="opacity:.75;pointer-events:none"') + '><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
+    (sv.carried ? '<div style="background:#eef4ff;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px">🔁 この1年の売上はまだ保存されていないので、<b>前の1年（' + ymAdd(sv.carried, -11).replace('-', '/') + '〜' + sv.carried.replace('-', '/') + '）と同じ金額</b>で計算しています（顧問料 月' + yen(Object.values(sv.m || {})[0] || 0) + '円・決算料 ' + yen(sv.kessan || 0) + '円）。変わる場合は直して「売上を保存」してください。</div>' : '') +
     '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
     '<div class="mgrid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px">' +
     '<label class="fld">決算料<input class="input" style="text-align:right" inputmode="numeric" id="pKessan" value="' + (sv.kessan ? yen(sv.kessan) : '') + '"></label>' +
@@ -703,6 +717,7 @@ function tacctHTML() {
   if (!p.single && !p.filed && p.booked.length >= 3 && p.salesAll) { const projCost = p.cost / p.booked.length * 12, pr = (p.salesAll - projCost) / p.salesAll; tips.push(['📈', '1年間の見込み：売上' + yen(p.salesAll) + '円（決算料を含む）、今のペースの工数なら粗利率は約' + Math.round(pr * 100) + '%です。']); }
   /* わかること（事実）：分かる情報はすべて出す */
   const facts = [];
+  if (sv.carried) facts.push(['🔁', 'この1年の売上はまだ入力されていないので、前の1年と同じ金額（顧問料 月' + yen(Object.values(sv.m || {})[0] || 0) + '円・決算料 ' + yen(sv.kessan || 0) + '円）で計算しています。変わる場合は「担当先の損益」で直してください。']);
   if (p.manMin) facts.push(['✍️', 'このうち手入力の工数は' + hrs(p.manMin) + '（日誌郎の記録は' + hrs(p.actMin) + '）。']);
   if (p.ents.length || p.man.length) {
     const days = new Set(p.ents.map((e) => e.date)).size, last = p.ents.map((e) => e.date).sort().pop();
