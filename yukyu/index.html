@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>時間有休 — 三村会計事務所</title>
+<title>申一郎 — 三村会計事務所</title>
 <!--
-  時間有休（時間単位の有給休暇の申請・承認・残り管理）
+  申一郎（申請アプリ。今は時間有休＝時間単位の有給休暇の申請・承認・残り管理）
   ・データはRe三郎と同じFirebase（Realtime Database）の「yukyu」の下に保存。
   ・入室は日誌郎と同じ暗証番号（nippo/pins）。
   ・申請するとRe三郎に「休暇」の予定を入れる（申請中→承認で確定、却下・取消で削除）。
@@ -182,8 +182,8 @@ function render() {
 }
 function loginHTML() {
   const sel = S.loginSel, hasPin = sel && S.pins[sel];
-  return '<div class="panel login"><h1 style="margin-bottom:6px">時間有休</h1>' +
-    '<p class="hint" style="margin-bottom:14px">時間単位の有給休暇の申請と残りの確認です。<b>日誌郎と同じ暗証番号</b>で入ります。</p>' +
+  return '<div class="panel login"><h1 style="margin-bottom:6px">申一郎</h1>' +
+    '<p class="hint" style="margin-bottom:14px">申請アプリです（今は時間有休＝時間単位の有給休暇の申請と残りの確認）。<b>日誌郎と同じ暗証番号</b>で入ります。</p>' +
     '<div class="fld"><label for="lgName">名前</label><select id="lgName" class="input" data-act="lgname"><option value="">選んでください</option>' +
     staffList().map((r) => '<option value="' + esc(r.id) + '"' + (sel === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
     (sel ? (hasPin
