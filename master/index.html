@@ -181,11 +181,13 @@ function clientsHTML() {
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
     '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人のみ']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
+    '<button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
     '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<div>' + clientFormHTML() + '</div></div>';
 }
 function clientFormHTML() {
+  if (S.imp) return importHTML();
   if (!S.sel) return '<div class="panel pad"><p class="hint">左の一覧から会社を選ぶと、ここで編集できます。</p></div>';
   const isNew = S.sel === '__new', c = isNew ? { name: '', fiscalMonth: 3 } : (S.clients[S.sel] || {});
   const indiv = !isNew && kindOf(c) === 'indiv';
@@ -280,6 +282,122 @@ async function shimeSync(id, rec, on, was) {
   return msg;
 }
 
+
+/* ----- CSVで書き出す・読み込む（Excelで入力してまとめて登録） ----- */
+const CSV_BASE = ['ID', '会社名・お名前', 'ふりがな', '区分', '決算月', '申告月', '業種', '状態', '顧問料（月額）', '決算料'];
+const CSV_APP = APPS.map(([, l]) => l);
+const csvCell = (v) => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function csvOut() {
+  const fs = fieldsOf('clients');
+  const head = CSV_BASE.concat(CSV_APP, fs.map((f) => f.label), ['メモ']);
+  const rows = clientList().map((c) => {
+    const ap = appsOf(c), ext = c.ext || {}, ind = kindOf(c) === 'indiv';
+    return [c.id, c.name, c.kana || '', ind ? '個人' : '法人', ind ? '' : c.fiscalMonth, filingOf(c), c.industry || '', c.active === false ? '休止・解約' : '契約中', c.feeMonthly || '', c.feeKessan || '']
+      .concat(APPS.map(([k]) => (ap[k] ? '○' : '')), fs.map((f) => ext[f.key] || ''), [c.memo || '']);
+  });
+  const txt = '﻿' + [head].concat(rows).map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = '元締太郎_お客さん_' + ymd + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast(rows.length + '件を書き出しました');
+}
+function csvParse(t) {
+  const out = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (q) { if (ch === '"') { if (t[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
+    if (ch === '"') q = true; else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && t[i + 1] === '\n') i++; row.push(cur); out.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur !== '' || row.length) { row.push(cur); out.push(row); }
+  return out.filter((r) => r.some((x) => String(x).trim() !== ''));
+}
+async function csvRead(file) {
+  const buf = await file.arrayBuffer();
+  let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { t = new TextDecoder('shift_jis').decode(buf); }
+  return csvParse(t.replace(/^﻿/, ''));
+}
+const yes = (v) => /^(○|〇|◯|1|✓|✔|はい|yes|true|on|出す)$/i.test(String(v || '').normalize('NFKC').trim()) || String(v || '').trim() === '○';
+const monthOf = (v) => { const m = String(v || '').normalize('NFKC').match(/\d+/); const n = m ? Number(m[0]) : 0; return n >= 1 && n <= 12 ? n : 0; };
+async function csvIn(file) {
+  let rows; try { rows = await csvRead(file); } catch (e) { toast('CSVを読めませんでした：' + e.message); return; }
+  if (rows.length < 2) { toast('データの行がありません'); return; }
+  const head = rows[0].map((h) => norm(String(h).normalize('NFKC')).replace(/[()（）]/g, ''));
+  const col = (label) => head.indexOf(norm(String(label).normalize('NFKC')).replace(/[()（）]/g, ''));
+  const iName = col('会社名・お名前') >= 0 ? col('会社名・お名前') : col('会社名');
+  if (iName < 0) { toast('1行目に「会社名・お名前」の列が見つかりません。書き出したCSVを使ってください'); return; }
+  const fs = fieldsOf('clients');
+  const byName = {}; clientList().forEach((c) => { byName[norm(c.name)] = c.id; });
+  const plan = [], errs = [], seen = {};
+  rows.slice(1).forEach((r, ri) => {
+    const line = ri + 2, g = (label) => { const i = col(label); return i >= 0 ? String(r[i] ?? '').trim() : undefined; };
+    const name = String(r[iName] ?? '').trim();
+    if (!name) { if (r.some((x) => String(x).trim())) errs.push(line + '行目：会社名が空なので飛ばしました'); return; }
+    let id = g('ID') || ''; if (id && !S.clients[id]) id = ''; if (!id) id = byName[norm(name)] || '';
+    if (id && seen[id]) { errs.push(line + '行目：「' + name + '」が2回出てくるので2回目は飛ばしました'); return; }
+    const prev = id ? S.clients[id] : null, isNew = !prev;
+    const kindV = g('区分'), indiv = kindV !== undefined ? /個人/.test(kindV) : (prev ? kindOf(prev) === 'indiv' : false);
+    let fiscal = indiv ? 'individual' : (g('決算月') !== undefined ? monthOf(g('決算月')) : (prev && prev.fiscalMonth !== 'individual' ? prev.fiscalMonth : 0));
+    if (!indiv && !fiscal) { if (prev && prev.fiscalMonth !== 'individual') fiscal = prev.fiscalMonth; else { errs.push(line + '行目：「' + name + '」の決算月がないので3月にしました'); fiscal = 3; } }
+    const rec = Object.assign({}, prev || {}, { name, fiscalMonth: fiscal });
+    const fm = g('申告月'); rec.filingMonth = fm !== undefined && monthOf(fm) ? monthOf(fm) : filingOf({ fiscalMonth: fiscal });
+    if (g('ふりがな') !== undefined) rec.kana = g('ふりがな');
+    if (g('業種') !== undefined) rec.industry = g('業種');
+    if (g('状態') !== undefined) rec.active = !/休止|解約|停止|終了/.test(g('状態'));
+    else if (isNew) rec.active = true;
+    if (g('顧問料（月額）') !== undefined) rec.feeMonthly = num(g('顧問料（月額）'));
+    if (g('決算料') !== undefined) rec.feeKessan = num(g('決算料'));
+    if (g('メモ') !== undefined) rec.memo = g('メモ');
+    const ext = Object.assign({}, (prev && prev.ext) || {});
+    fs.forEach((f) => { const v = g(f.label); if (v === undefined) return; if (v) ext[f.key] = v; else delete ext[f.key]; });
+    rec.ext = ext;
+    const before = appsOf(prev || {}, isNew), apps = {}, note = [];
+    APPS.forEach(([k, l]) => { const v = g(l); apps[k] = v === undefined ? before[k] : yes(v); });
+    if (!isNew) { if (before.kap && !apps.kap) { apps.kap = true; note.push('割振郎は外せません（画面で）'); } if (before.shime && !apps.shime) { apps.shime = true; note.push('〆三郎は外せません（画面で）'); } }
+    rec.apps = apps;
+    const diff = [];
+    if (isNew) diff.push('新規');
+    else {
+      const cmp = [['name', '会社名'], ['kana', 'ふりがな'], ['fiscalMonth', '決算月'], ['filingMonth', '申告月'], ['industry', '業種'], ['active', '状態'], ['feeMonthly', '顧問料'], ['feeKessan', '決算料'], ['memo', 'メモ']];
+      cmp.forEach(([k, l]) => {
+        if (k === 'active') { if ((prev.active !== false) !== (rec.active !== false)) diff.push(l); return; }
+        if (k === 'filingMonth') { if (filingOf(prev) !== Number(rec.filingMonth)) diff.push(l); return; }
+        if (String(prev[k] ?? '') !== String(rec[k] ?? '') && !(prev[k] == null && (rec[k] === '' || rec[k] === 0))) diff.push(l);
+      });
+      fs.forEach((f) => { if (String((prev.ext || {})[f.key] || '') !== String(ext[f.key] || '')) diff.push(f.label); });
+      APPS.forEach(([k, l]) => { if (before[k] !== apps[k]) diff.push(l + (apps[k] ? 'に出す' : 'から外す')); });
+    }
+    if (id) seen[id] = 1;
+    if (diff.length) plan.push({ id: id || '', isNew, name, rec, before: isNew ? { re: false, shime: false, kap: false, nippo: false } : before, diff, note });
+  });
+  S.imp = { file: file.name, plan, errs, total: rows.length - 1 }; S.sel = null; render();
+}
+function importHTML() {
+  const I = S.imp, nNew = I.plan.filter((p) => p.isNew).length, nUpd = I.plan.length - nNew;
+  if (I.done) return '<div class="panel pad"><h2 style="margin:0 0 8px">読み込みが終わりました</h2><p>' + esc(I.done) + '</p>' + (I.fails && I.fails.length ? '<p style="color:#b42318">' + I.fails.map(esc).join('<br>') + '</p>' : '') + '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="impclose">閉じる</button></div></div>';
+  return '<div class="panel pad"><h2 style="margin:0 0 6px">CSVの読み込み（確認）</h2><p class="hint">' + esc(I.file) + '：' + I.total + '行。<b>新規 ' + nNew + '件・変更 ' + nUpd + '件</b>（変わっていない行はそのまま）。CSVに無い会社は消えません。</p>' +
+    (I.errs.length ? '<p style="color:#b42318;font-size:13px">' + I.errs.map(esc).join('<br>') + '</p>' : '') +
+    '<div class="scroll" style="max-height:calc(100vh - 330px);margin:8px 0"><table class="t"><thead><tr><th></th><th>会社名</th><th>変わるところ</th></tr></thead><tbody>' +
+    (I.plan.length ? I.plan.map((p) => '<tr><td>' + (p.isNew ? '<span class="chip">新規</span>' : '変更') + '</td><td><b>' + esc(p.name) + '</b></td><td style="font-size:12.5px">' + esc(p.diff.join('・')) + (p.note.length ? '<br><span style="color:#b42318">' + esc(p.note.join('／')) + '</span>' : '') + '</td></tr>').join('') : '<tr><td colspan="3" class="muted">変わるところはありません</td></tr>') +
+    '</tbody></table></div><div class="row" style="justify-content:flex-end"><button class="btn" data-act="impclose">やめる</button>' + (I.plan.length ? '<button class="btn primary" data-act="impgo"' + (I.busy ? ' disabled' : '') + '>' + (I.busy ? '登録中… ' + I.busy : 'この内容で登録する（' + I.plan.length + '件）') + '</button>' : '') + '</div></div>';
+}
+async function importGo() {
+  const I = S.imp; if (!I || I.busy) return;
+  const fails = []; let ok = 0;
+  for (let n = 0; n < I.plan.length; n++) {
+    const p = I.plan[n]; I.busy = (n + 1) + '/' + I.plan.length; render();
+    const id = p.id || ('m' + uid()), rec = Object.assign({}, p.rec, { updatedAt: Date.now() });
+    try {
+      if (rec.apps.kap) await kapUpsert(id, rec);
+      if (rec.apps.shime) await shimeSync(id, rec, true, p.before.shime);
+      await set(ref(db, ROOT + '/clients/' + id), JSON.parse(JSON.stringify(rec)));
+      ok++;
+    } catch (e) { fails.push(p.name + '：' + e.message); }
+  }
+  I.busy = ''; I.done = ok + '件を登録しました（新規・変更）。割振郎・〆三郎にも反映済みです。'; I.fails = fails; render();
+}
+
 /* ----- 担当者 ----- */
 function staffHTML() {
   const list = staffList();
@@ -338,10 +456,14 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { LS.del('motojime.ok'); S.ok = false; render(); return; }
   if (a === 'view') { S.view = t.dataset.v; render(); return; }
-  if (a === 'csel') { S.sel = t.dataset.id; render(); return; }
-  if (a === 'cnew') { S.sel = '__new'; render(); return; }
+  if (a === 'csel') { if (S.imp && !S.imp.done) return; S.imp = null; S.sel = t.dataset.id; render(); return; }
+  if (a === 'cnew') { S.imp = null; S.sel = '__new'; render(); return; }
   if (a === 'cclose') { S.sel = null; render(); return; }
   if (a === 'csave') { clientSave(); return; }
+  if (a === 'csvout') { csvOut(); return; }
+  if (a === 'csvin') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,text/csv'; f.onchange = () => { if (f.files[0]) csvIn(f.files[0]); }; f.click(); return; }
+  if (a === 'impclose') { S.imp = null; render(); return; }
+  if (a === 'impgo') { importGo(); return; }
   if (a === 'cdel') {
     const c = S.clients[S.sel]; if (!c) return;
     if (!confirm('本当に「' + c.name + '」を削除していいですか？\n\n解約したお客さんは、削除ではなく「状態」を「休止・解約」にしてください（過去の損益や連絡先が残り、一覧からは見えなくなります）。\n\n削除は、間違えて登録したときだけ使ってください。元に戻せません。')) return;
