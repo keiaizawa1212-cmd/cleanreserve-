@@ -56,6 +56,13 @@ table.t .num{text-align:right;white-space:nowrap}
 .tl-hours{flex:1;display:grid}
 .tl-hours div{padding:8px 4px;border-right:1px solid var(--line2)}
 .tl-row{display:flex;min-height:120px}
+.tl-row.multi{min-height:0;border-top:1px solid var(--line2)}
+.tl-row.multi .tl-lab{padding:2px 12px;font-size:12.5px}
+.tl-row.multi .blk{top:3px;bottom:3px;padding:2px 6px}
+.tl-row.compact .blk span{display:none}
+.tl-row.tiny .blk b{font-size:11px;line-height:1.2}
+.tl-row.sat .tl-lab b{color:#1a46d8}.tl-row.sun .tl-lab b{color:#d0342c}
+.tl-row.today{background:#f4f7ff}
 .track{position:relative;flex:1;user-select:none;cursor:crosshair}
 .slot{position:absolute;top:0;bottom:0;border-right:1px solid var(--line2)}
 .slot.h{border-right-color:var(--line)}
@@ -142,7 +149,7 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSO
 const S = {
   ready: { res: false, nippo: false, clients: false },
   resources: [], clients: [], cats: {}, entries: {}, pins: {}, sales: {}, settings: { rate: 5000 },
-  me: LS.get('nippo.me', null), view: 'day', date: today(), who: null,
+  me: LS.get('nippo.me', null), view: 'day', date: today(), dateTo: '', who: null,
   aggMonth: ymOf(today()), aggMode: 'client', aggStaff: '',
   plStaff: '', plScope: 'all', plOffset: 0, plClient: null, plMode: 'cum', plYm: '',
   dlg: null, drag: null
@@ -327,34 +334,54 @@ async function hrsSave() {
   S.hrsDraft = null;
   try { await set(ref(db, path), rec); toast(sent ? '保存して相澤さんに送りました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
+const MAX_RANGE = 62;   // 範囲表示は最大2か月分
+const rangeDays = () => { if (!S.dateTo || S.dateTo <= S.date) return [S.date]; const out = []; let d = S.date; while (d <= S.dateTo && out.length < MAX_RANGE) { out.push(d); d = addDays(d, 1); } return out; };
+const shortDate = (s) => { const d = new Date(s + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）'; };
+function blocksHTML(rid, list) {
+  return list.map((e) => {
+    const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
+    const c = clientById(e.clientId), col = colorOf(rid), fix = !e.clientId || !e.catCode;
+    return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
+      '<b>' + esc(c ? (c.id === OFFICE.id ? '事務所内' : c.name) : '要入力：会社') + '</b>' +
+      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span>' + e.start + '〜' + e.end + '</span></div>';
+  }).join('');
+}
+const hm = (min) => Math.floor(min / 60) + '時間' + (min % 60 ? (min % 60) + '分' : '');
 function dayHTML() {
-  const rid = S.who, r = resById(rid) || {}, list = dayEntries(rid, S.date);
+  const rid = S.who, r = resById(rid) || {}, days = rangeDays(), multi = days.length > 1;
+  const byDay = days.map((d) => ({ d, list: dayEntries(rid, d) }));
+  const list = [].concat(...byDay.map((x) => x.list));
   const total = list.reduce((s, e) => s + dur(e), 0);
   const nSlots = (H1 - H0) * 60 / SLOT;
   let hours = ''; for (let h = H0; h < H1; h++) hours += '<div>' + pad(h) + ':00</div>';
   let slots = ''; for (let i = 0; i < nSlots; i++) slots += '<div class="slot' + (i % 2 ? ' h' : '') + '" style="left:' + (i / nSlots * 100) + '%;width:' + (100 / nSlots) + '%"></div>';
-  const blocks = list.map((e) => {
-    const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
-    const c = clientById(e.clientId), col = colorOf(rid), fix = !e.clientId || !e.catCode;
-    return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc((c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
-      '<b>' + esc(c ? (c.id === OFFICE.id ? '事務所内' : c.name) : '要入力：会社') + '</b>' +
-      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span>' + e.start + '〜' + e.end + '</span></div>';
-  }).join('');
-  const sel = S.drag ? (() => { const a = Math.min(S.drag.a, S.drag.b), b = Math.max(S.drag.a, S.drag.b) + 1; return '<div class="sel" id="selBox" style="left:' + (a / nSlots * 100) + '%;width:' + ((b - a) / nSlots * 100) + '%"></div>'; })() : '<div class="sel" id="selBox" style="display:none"></div>';
   const whoSel = isAdmin() ? '<select class="input" data-act="who">' + staffList().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === rid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' : '';
-  const rows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" style="cursor:pointer"><td>' + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
-  return '<div class="row"><h1>' + dateLabel(S.date) + '</h1>' +
-    '<button class="pill" data-act="day" data-n="-1" aria-label="前日">◀</button><button class="pill" data-act="today">本日</button><button class="pill" data-act="day" data-n="1" aria-label="翌日">▶</button>' +
-    '<input type="date" class="input" data-act="date" value="' + S.date + '">' + whoSel +
-    '<button class="btn" data-act="import">Re三郎の予定を取り込む</button><span class="grow"></span>' +
-    '<span style="font-weight:700;color:#5c6270">この日の合計</span><span style="font-size:21px;font-weight:800">' + Math.floor(total / 60) + '時間' + (total % 60 ? (total % 60) + '分' : '') + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
+  /* 行の高さ：日数が多いほど細く（1日=120px → 1週間≈50px → 1か月≈30px） */
+  const rowH = multi ? Math.max(26, Math.min(80, Math.round(360 / days.length))) : 120;
+  const rowCls = multi ? ' multi' + (rowH < 56 ? ' compact' : '') + (rowH < 34 ? ' tiny' : '') : '';
+  const rowsHTML = byDay.map(({ d, list: l }) => {
+    const wd = new Date(d + 'T00:00:00').getDay(), dt = l.reduce((s, e) => s + dur(e), 0);
+    const lab = multi
+      ? '<b style="font-size:' + (rowH < 34 ? 12 : 13.5) + 'px">' + shortDate(d) + '</b><span style="margin-left:auto;color:#5c6270;font-size:12px">' + (dt ? hm(dt) : '') + '</span>'
+      : '<i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b>';
+    return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
+      '<div class="tl-lab">' + lab + '</div><div class="track" data-date="' + d + '">' + slots + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
+  }).join('');
+  const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
+  const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
+  return '<div class="row"><h1 style="font-size:' + (multi ? 18 : 21) + 'px">' + title + '</h1>' +
+    '<button class="pill" data-act="day" data-n="-1" aria-label="前へ">◀</button><button class="pill" data-act="today">本日</button><button class="pill" data-act="day" data-n="1" aria-label="次へ">▶</button>' +
+    '<input type="date" class="input" data-act="date" value="' + S.date + '" title="表示する最初の日">' +
+    '<span style="color:#5c6270">〜</span><input type="date" class="input" data-act="dateTo" value="' + (multi ? days[days.length - 1] : '') + '" min="' + S.date + '" title="範囲で表示するときの最後の日（空なら1日だけ）">' +
+    '<button class="btn sm" data-act="rng" data-n="7">1週間</button><button class="btn sm" data-act="rng" data-n="month">1か月</button>' + (multi ? '<button class="btn sm" data-act="rng" data-n="1">1日に戻す</button>' : '') +
+    whoSel + (multi ? '' : '<button class="btn" data-act="import">Re三郎の予定を取り込む</button>') + '<span class="grow"></span>' +
+    '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
-    '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">担当 / 時間</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
-    '<div class="tl-row"><div class="tl-lab"><i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b></div>' +
-    '<div class="track" id="track">' + slots + blocks + sel + '</div></div></div></div>' +
-    '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。</p>' +
-    '<div class="panel pad"><h2>この日の内訳</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr><th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>' +
-    hrsHTML(rid);
+    '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
+    rowsHTML + '</div></div>' +
+    '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
+    '<div class="panel pad"><h2>' + (multi ? 'この期間の内訳' : 'この日の内訳') + '</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr>' + (multi ? '<th>日付</th>' : '') + '<th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>' +
+    (multi ? '' : hrsHTML(rid));
 }
 
 /* ----- 記録ダイアログ ----- */
@@ -378,8 +405,8 @@ function dlgHTML() {
     '<p class="err" id="dErr"></p></div>' +
     '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button><span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
 }
-function openNew(startMin, endMin) {
-  const e = { start: fromMin(startMin), end: fromMin(Math.min(endMin, H1 * 60)), clientId: '', catCode: '', memo: '', date: S.date };
+function openNew(startMin, endMin, date) {
+  const e = { start: fromMin(startMin), end: fromMin(Math.min(endMin, H1 * 60)), clientId: '', catCode: '', memo: '', date: date || S.date };
   S.dlg = { isNew: true, e }; render(); setTimeout(() => { const x = $('#dClient'); if (x) x.focus(); }, 30);
 }
 async function saveDlg() {
@@ -393,7 +420,7 @@ async function saveDlg() {
   const rec = { start, end, clientId: client.id, clientName: client.id === OFFICE.id ? '事務所内' : client.name, catCode: cat, memo, by: S.me, updatedAt: Date.now() };
   if (d.e.srcResv) rec.srcResv = d.e.srcResv;
   const id = d.isNew ? uid() : d.e.id;
-  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + S.date + '/' + id), rec); S.dlg = null; toast('保存しました'); render(); }
+  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast('保存しました'); render(); }
   catch (e) { err('保存できませんでした：' + e.message); }
 }
 
@@ -613,15 +640,16 @@ document.addEventListener('click', async (ev) => {
       else if (S.pins[id] !== h) return err('暗証番号が違います。');
       S.me = id; S.who = id; LS.set('nippo.me', id); S.view = 'day'; render(); break;
     }
-    case 'day': S.date = addDays(S.date, +t.dataset.n); render(); break;
-    case 'today': S.date = today(); render(); break;
+    case 'day': { const n = rangeDays().length; S.date = addDays(S.date, +t.dataset.n * n); if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); break; }
+    case 'today': { const n = rangeDays().length; S.date = today(); if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); break; }
+    case 'rng': { const n = t.dataset.n; if (n === '1') S.dateTo = ''; else if (n === 'month') { const ym = ymOf(S.date); S.date = ym + '-01'; const nx = ymAdd(ym, 1) + '-01'; S.dateTo = addDays(nx, -1); } else S.dateTo = addDays(S.date, +n - 1); render(); break; }
     case 'new': { const n = new Date(), m = Math.max(H0 * 60, Math.min((H1 - 1) * 60, n.getHours() * 60 - (n.getHours() * 60) % SLOT)); openNew(m, m + 60); break; }
-    case 'edit': { const e = dayEntries(S.who, S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
+    case 'edit': { const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
     case 'save': saveDlg(); break;
     case 'hrssave': hrsSave(); break;
     case 'hrstpl': hrsInsert(+t.dataset.i); break;
-    case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + S.date + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
+    case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + (S.dlg.e.date || S.date) + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
     case 'import': importResv(); break;
     case 'aggmode': S.aggMode = t.dataset.v; render(); break;
     case 'csv': exportCsv(); break;
@@ -642,7 +670,8 @@ document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === '
 document.addEventListener('change', async (ev) => {
   const t = ev.target;
   if (t.dataset.act === 'lgname') { S.loginSel = t.value; render(); setTimeout(() => { const p = $('#lgPin'); if (p) p.focus(); }, 30); return; }
-  if (t.dataset.act === 'date' && t.value) { S.date = t.value; render(); return; }
+  if (t.dataset.act === 'date' && t.value) { const n = rangeDays().length; S.date = t.value; if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); return; }
+  if (t.dataset.act === 'dateTo') { S.dateTo = t.value && t.value > S.date ? t.value : ''; if (S.dateTo && rangeDays().length >= MAX_RANGE) { S.dateTo = addDays(S.date, MAX_RANGE - 1); toast('範囲表示は最大' + MAX_RANGE + '日までです'); } render(); return; }
   if (t.dataset.act === 'who') { S.who = t.value; render(); return; }
   if (t.dataset.act === 'aggm') { S.aggMonth = t.value; render(); return; }
   if (t.dataset.act === 'aggs') { S.aggStaff = t.value; render(); return; }
@@ -665,22 +694,23 @@ document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.targ
 
 /* タイムラインのクリック・ドラッグ */
 function afterRender() {
-  const tr = $('#track'); if (!tr) return;
   const nSlots = (H1 - H0) * 60 / SLOT;
-  const slotAt = (x) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(nSlots - 1, Math.floor((x - r.left) / r.width * nSlots))); };
-  const box = $('#selBox');
-  const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
-  tr.addEventListener('pointerdown', (ev) => {
-    if (ev.target.closest('.blk')) return;
-    const a = slotAt(ev.clientX); let b = a, moved = false; show(a, b);
-    const mv = (e) => { const nb = slotAt(e.clientX); if (nb !== b) { b = nb; moved = true; show(a, b); } };
-    const up = () => {
-      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
-      const lo = Math.min(a, b), hi = Math.max(a, b) + 1;
-      const s = H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : s + 60;
-      openNew(s, e);
-    };
-    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  document.querySelectorAll('.track[data-date]').forEach((tr) => {
+    const date = tr.dataset.date, box = tr.querySelector('.sel');
+    const slotAt = (x) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(nSlots - 1, Math.floor((x - r.left) / r.width * nSlots))); };
+    const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
+    tr.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('.blk')) return;
+      const a = slotAt(ev.clientX); let b = a, moved = false; show(a, b);
+      const mv = (e) => { const nb = slotAt(e.clientX); if (nb !== b) { b = nb; moved = true; show(a, b); } };
+      const up = () => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+        const lo = Math.min(a, b), hi = Math.max(a, b) + 1;
+        const s = H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : s + 60;
+        openNew(s, e, date);
+      };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
   });
 }
 
