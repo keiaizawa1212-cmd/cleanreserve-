@@ -675,8 +675,12 @@ function tacctHTML() {
   const mine = cl.filter((c) => isInvolved(c, S.me)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
   const rest = cl.filter((c) => !isInvolved(c, S.me)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
   const opt = (c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-  const sel = '<select class="input" data-act="tcli" style="min-width:260px"><option value="">お客さんを選んでください</option>' +
-    (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '') + '</select>';
+  /* 「自分の担当だけ」：担当メンバーで自分にチェックが入っている会社だけを出す（最初はオン） */
+  const onlyMine = S.tMine !== false;
+  if (onlyMine && S.tClient && !mine.some((c) => c.id === S.tClient)) S.tClient = mine.length === 1 ? mine[0].id : '';
+  const sel = '<select class="input" data-act="tcli" style="min-width:260px"><option value="">' + (onlyMine && !mine.length ? '担当にチェックが入っている会社がありません' : 'お客さんを選んでください') + '</option>' +
+    (onlyMine ? mine.map(opt).join('') : (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '')) + '</select>' +
+    '<label style="display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer"><input type="checkbox" data-act="tmine"' + (onlyMine ? ' checked' : '') + '>自分の担当だけ（' + mine.length + '社）</label>';
   const head = '<div class="row"><h1>じぶん損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient)) + '</div>';
   const c = S.clients.find((x) => x.id === S.tClient);
   if (!c) return head + '<div class="panel pad"><p class="hint">お客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
@@ -903,6 +907,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'plper') { S.plPer = +t.value; S.plN = 0; render(); return; }
   if (t.dataset.act === 'pln') { S.plN = +t.value; render(); return; }
   if (t.dataset.act === 'tcli') { S.tClient = t.value; render(); return; }
+  if (t.dataset.act === 'tmine') { S.tMine = t.checked; render(); return; }
   if (t.dataset.act === 'hrsclient') { S.hrsClient = t.value; return; }
   if (t.dataset.act === 'plrole' && isAdmin() && S.plClient) {
     const c = clientById(S.plClient), rid = t.dataset.rid, set1 = new Set(rolesOf(c, rid));
