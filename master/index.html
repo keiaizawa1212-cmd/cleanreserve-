@@ -99,6 +99,7 @@ const DEFAULT_FIELDS = {
   ],
   staff: [
     { key: 'kana', label: 'ふりがな', type: 'text' },
+    { key: 'birth', label: '生年月日', type: 'date' },
     { key: 'email', label: 'メール', type: 'email' },
     { key: 'tel', label: '電話番号', type: 'tel' },
     { key: 'qual', label: '資格', type: 'text' },
@@ -113,6 +114,16 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':
 const norm = (s) => String(s || '').replace(/[\s　]+/g, '');
 const yen = (n) => Math.round(n || 0).toLocaleString('ja-JP');
 const num = (v) => { const n = Number(String(v ?? '').normalize('NFKC').replace(/[,，円\s]/g, '')); return isFinite(n) ? n : 0; };
+/* 日付からの年数（満）：'13年1か月' など。年齢は '45歳' */
+function spanYM(from, to) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '')) return null;
+  const a = new Date(from + 'T00:00:00'), b = to ? new Date(to + 'T00:00:00') : new Date();
+  let m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()); if (b.getDate() < a.getDate()) m--;
+  return m < 0 ? null : { y: Math.floor(m / 12), m: m % 12 };
+}
+const tenure = (d) => { const x = spanYM(d); return x ? x.y + '年' + (x.m ? x.m + 'か月' : '') : ''; };
+const ageOf = (d) => { const x = spanYM(d); return x ? x.y + '歳' : ''; };
+const CALC_FIELD = { joined: ['在籍', tenure], birth: ['年齢', ageOf] };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
@@ -219,6 +230,8 @@ function fieldInput(id, f, v) {
   const cls = 'fld' + (f.wide || f.type === 'textarea' ? ' full' : '');
   if (f.type === 'textarea') return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><textarea class="input" id="' + id + '" rows="2">' + esc(v || '') + '</textarea></label>';
   const t = ['tel', 'email', 'date', 'number'].includes(f.type) ? f.type : 'text';
+  const cf = id.startsWith('sx_') && CALC_FIELD[f.key];
+  if (cf) return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><span class="row" style="gap:8px;flex-wrap:nowrap"><input class="input" id="' + id + '" type="' + t + '" value="' + esc(v || '') + '" data-calc="' + f.key + '" style="flex:1;min-width:0"><b id="' + id + '_calc" style="white-space:nowrap;color:var(--blue);font-size:13.5px">' + (cf[1](v) ? cf[0] + ' ' + cf[1](v) : '') + '</b></span></label>';
   return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><input class="input" id="' + id + '" type="' + t + '" value="' + esc(v || '') + '"></label>';
 }
 async function clientSave() {
@@ -402,9 +415,13 @@ async function importGo() {
 function staffHTML() {
   const list = staffList();
   const extra = fieldsOf('staff');
-  const rows = list.map((r) => { const m = S.staff[r.id] || {}; return '<tr class="click' + (S.staffSel === r.id ? ' sel' : '') + '" data-act="ssel" data-id="' + esc(r.id) + '"><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b>' + (m.active === false ? ' <span class="chip">退職・休職</span>' : '') + '</td><td>' + esc(colorName(r.color) || r.color) + '</td>' + extra.slice(0, 3).map((f) => '<td>' + esc((m.ext || {})[f.key] || '') + '</td>').join('') + '</tr>'; }).join('');
+  const cols = extra.filter((f) => !CALC_FIELD[f.key]).slice(0, 2);
+  const ymd = (d) => (d ? esc(String(d).replace(/-/g, '/')) : '');
+  const rows = list.map((r) => { const m = S.staff[r.id] || {}, e = m.ext || {}; return '<tr class="click' + (S.staffSel === r.id ? ' sel' : '') + '" data-act="ssel" data-id="' + esc(r.id) + '"><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b>' + (m.active === false ? ' <span class="chip">退職・休職</span>' : '') + '</td><td>' + esc(colorName(r.color) || r.color) + '</td>' +
+    '<td style="white-space:nowrap">' + ymd(e.joined) + (e.joined ? '<div class="muted" style="font-size:12px">在籍 <b>' + tenure(e.joined) + '</b></div>' : '') + '</td><td style="white-space:nowrap">' + ymd(e.birth) + (e.birth ? '<div class="muted" style="font-size:12px"><b>' + ageOf(e.birth) + '</b></div>' : '') + '</td>' +
+    cols.map((f) => '<td>' + esc(e[f.key] || '') + '</td>').join('') + '</tr>'; }).join('');
   return '<div class="row"><h1>担当者</h1><span class="chip">' + list.length + '名</span><span class="grow"></span><p class="hint">名前と色はRe三郎・日誌郎と共通です。〆太郎・割二郎の色は次の段階でここに合わせます。</p></div>' +
-    '<div class="split"><div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th>色</th>' + extra.slice(0, 3).map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div><div>' + staffFormHTML() + '</div></div>';
+    '<div class="split"><div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th>色</th><th>入所日・在籍年数</th><th>生年月日・年齢</th>' + cols.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div><div>' + staffFormHTML() + '</div></div>';
 }
 function staffFormHTML() {
   const r = staffList().find((x) => x.id === S.staffSel);
@@ -444,6 +461,7 @@ function fieldsHTML() {
 async function saveFields(k, arr) { try { await set(ref(db, ROOT + '/fields/' + k), arr.map((f) => ({ key: f.key, label: f.label, type: f.type || 'text', wide: !!f.wide }))); toast('項目を保存しました'); } catch (e) { toast('保存できませんでした：' + e.message); } }
 
 /* ---------- 操作 ---------- */
+document.addEventListener('input', (ev) => { const t = ev.target, k = t.dataset && t.dataset.calc; if (!k) return; const cf = CALC_FIELD[k], o = document.getElementById(t.id + '_calc'); if (o) o.textContent = cf[1](t.value) ? cf[0] + ' ' + cf[1](t.value) : ''; });
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
