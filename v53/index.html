@@ -572,7 +572,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
       </div>
       <div class="f"><span>種類（色分け）</span><div class="typesel" id="fType"></div></div>
       <div class="srow" id="fCoRow" style="gap:10px;align-items:flex-start;flex-wrap:nowrap">
-      <div class="f" id="fCoBox" style="flex:1 1 50%;min-width:0;position:relative"><span>会社名（空欄可）</span>
+      <div class="f" id="fCoBox" style="flex:1 1 50%;min-width:0;position:relative"><span>会社名</span>
         <style>
           #fCoBox .cochip{border:1px solid #c9ccd8;background:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer;margin:0 4px 4px 0;color:#1f232e}
           #fCoBox .cochip:hover{background:#f4f5fa}
@@ -583,9 +583,10 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           #fCoList:not(:empty){border:1px solid #c9ccd8;border-radius:6px;margin-top:4px;max-height:260px;overflow:auto;position:absolute;left:0;right:0;z-index:60;background:#fff;box-shadow:0 8px 20px rgba(0,0,0,.15)}
           #fCoBox .cohead{font-size:11px;color:#6b7280;padding:5px 10px;background:#f4f5fa;border-bottom:1px solid #e3e5ee}
           #fCoRow > .f{margin-bottom:0}
+          #fCo::placeholder{font-size:12px}
         </style>
         <div id="fCoChips" style="display:flex;flex-wrap:wrap;margin:2px 0 4px"></div>
-        <div class="srow" style="gap:6px"><input id="fCo" placeholder="クリックで一覧" autocomplete="off" style="flex:1;min-width:0"><button class="btn sm ghost" id="fCoClear" type="button" title="会社名を消す" style="padding:4px 8px">×</button></div>
+        <div class="srow" style="gap:6px"><input id="fCo" placeholder="クリック→一覧、入力→検索" autocomplete="off" style="flex:1;min-width:0"><button class="btn sm ghost" id="fCoClear" type="button" title="会社名を消す" style="padding:4px 8px">×</button></div>
         <div id="fCoList"></div>
         <input type="hidden" id="fCoId">
       </div>
@@ -821,7 +822,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 54;
+var APP_VERSION = 55;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
