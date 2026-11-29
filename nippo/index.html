@@ -674,7 +674,32 @@ function tacctHTML() {
   const noCat = p.ents.filter((e) => !e.catCode).length;
   if (noCat) tips.push(['🟠', '作業区分が未入力の記録が' + noCat + '件あります。入れておくと、どの作業に時間がかかっているか分かります。']);
   if (!p.single && !p.filed && p.booked.length >= 3 && p.salesAll) { const projCost = p.cost / p.booked.length * 12, pr = (p.salesAll - projCost) / p.salesAll; tips.push(['📈', '1年間の見込み：売上' + yen(p.salesAll) + '円（決算料を含む）、今のペースの工数なら粗利率は約' + Math.round(pr * 100) + '%です。']); }
-  const tipsHTML = tips.slice(0, 5).map(([ic, t]) => '<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed #e3e5ee"><span style="flex:none;font-size:16px">' + ic + '</span><span style="font-size:13.5px;line-height:1.6">' + t + '</span></div>').join('');
+  /* わかること（事実）：分かる情報はすべて出す */
+  const facts = [];
+  if (p.ents.length) {
+    const days = new Set(p.ents.map((e) => e.date)).size, last = p.ents.map((e) => e.date).sort().pop();
+    facts.push(['🗓️', '記録は' + p.ents.length + '件・' + days + '日分。1回あたり平均' + hrs(p.min / p.ents.length) + '。最後の記録は' + shortDate(last) + '。']);
+    const byCat = {}; p.ents.forEach((e) => { const k = e.catCode || ''; byCat[k] = (byCat[k] || 0) + dur(e); });
+    const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    facts.push(['🧩', '作業の内訳：' + cats.map(([k, m]) => esc(k ? catName(k) || k : '区分未入力') + ' ' + hrs(m) + '（' + Math.round(m / p.min * 100) + '%）').join('、') + '。']);
+    if (L.length) facts.push(['👤', '人ごとの工数：' + L.map((x) => esc(((resById(x.rid) || {}).name || '').split(/[\s　]+/)[0]) + ' ' + hrs(x.m) + '（' + Math.round(x.m / p.min * 100) + '%・' + roleText(c, x.rid) + '）').join('、') + '。']);
+    const outside = L.filter((x) => !rolesOf(c, x.rid).length);
+    if (outside.length) facts.push(['🙋', '担当外の人の工数も入っています：' + outside.map((x) => esc(((resById(x.rid) || {}).name || '').split(/[\s　]+/)[0]) + ' ' + hrs(x.m)).join('、') + '（応援・引継ぎなど）。']);
+  } else facts.push(['🕊️', 'この期間の作業記録はありません。']);
+  if (p.min && p.sales) facts.push(['⚡', '1時間あたり売上は' + yen(p.perH) + '円で、工数単価' + yen(rate) + '円の' + (p.perH / rate).toFixed(1) + '倍です。']);
+  if (!p.single && p.booked.length >= 2 && p.min) facts.push(['📆', '月平均の工数は' + hrs(p.min / p.booked.length) + '（' + yen(p.cost / p.booked.length) + '円）、月平均の顧問料は' + yen(p.monthly / p.booked.length) + '円です。']);
+  const noFee = p.booked.filter((m) => !num((sv.m || {})[m]));
+  if (p.salesAll && noFee.length) facts.push(['📝', '顧問料が未入力の月：' + noFee.map((m) => +m.slice(5, 7) + '月').join('・') + '（顧問料なしの契約なら問題ありません）。']);
+  if (!p.filed) { const left = (+p.cy.end.slice(0, 4) - +p.sel.slice(0, 4)) * 12 + (+p.cy.end.slice(5, 7) - +p.sel.slice(5, 7)); facts.push(['⏳', '申告月（' + (+p.cy.end.slice(5, 7)) + '月）まであと' + left + 'か月。' + (num(sv.kessan) ? '決算料' + yen(sv.kessan) + '円はそこで計上します。' : '決算料はまだ入っていません。')]); }
+  /* 前の年の同じ時期と比べる */
+  { const keep = S.plYm; S.plYm = ymAdd(p.sel, -12); const q = plCalc(c); S.plYm = keep;
+    if (q.min || q.sales) facts.push(['🔁', '前の年の同じ時期（' + plRangeLabel(q) + '）：売上' + yen(q.sales) + '円・工数' + hrs(q.min) + '・粗利' + yen(q.gross) + '円。' + (q.min ? '工数は' + (p.min >= q.min ? '+' : '−') + hrs(Math.abs(p.min - q.min)) + '。' : '') + (q.sales ? '売上は' + (p.sales >= q.sales ? '+' : '−') + yen(Math.abs(p.sales - q.sales)) + '円。' : '')]); }
+  /* 全体の中での位置 */
+  { const all = plClients().filter((x) => x.active !== false).map((x) => ({ id: x.id, q: plCalc(x) })).filter((x) => x.q.sales > 0).sort((a, b) => (b.q.gross / b.q.sales) - (a.q.gross / a.q.sales));
+    const rk = all.findIndex((x) => x.id === c.id);
+    if (rk >= 0 && all.length > 1) facts.push(['🏅', '粗利率は、売上がある' + all.length + '社の中で' + (rk + 1) + '番目です（1番が一番もうかっている会社）。']); }
+  const factsHTML = facts.map(([ic, t]) => '<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed #e3e5ee"><span style="flex:none;font-size:16px">' + ic + '</span><span style="font-size:13.5px;line-height:1.6">' + t + '</span></div>').join('');
+  const tipsHTML = tips.map(([ic, t]) => '<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed #e3e5ee"><span style="flex:none;font-size:16px">' + ic + '</span><span style="font-size:13.5px;line-height:1.6">' + t + '</span></div>').join('');
   const kpi = (ic, l, v, col) => '<div style="flex:1;min-width:150px;background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 1px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4"><div style="font-size:12px;color:#6b7280">' + ic + ' ' + l + '</div><div style="font-size:21px;font-weight:800;color:' + (col || '#1f232e') + '">' + v + '</div></div>';
   return head +
     '<div class="panel" style="border-radius:24px;padding:18px;background:#fbfbfe">' +
@@ -684,6 +709,7 @@ function tacctHTML() {
     colL + '<div style="width:3px;border-radius:3px;background:#d9dce6"></div>' + colR + '</div>' +
     '<div style="display:flex;justify-content:center;margin-top:10px"><span style="background:#fff;border-radius:999px;padding:6px 18px;font-weight:800;box-shadow:0 0 0 1px #eceef4">左右の合計　' + yen(total) + '円</span></div>' +
     '<div style="background:#fff;border-radius:16px;padding:10px 14px;margin-top:14px;box-shadow:0 0 0 1px #eceef4"><div style="display:flex;align-items:center;gap:10px' + (tipsHTML ? ';margin-bottom:6px' : '') + '"><span style="font-size:26px">' + mood[0] + '</span><span style="font-weight:700">' + mood[1] + '</span>' + (tipsHTML ? '<span class="grow"></span><span style="font-size:12px;color:#6b7280;background:#f4f5fa;border-radius:999px;padding:2px 10px">💡 改善のヒント</span>' : '') + '</div>' + tipsHTML + '</div>' +
+    '<div style="background:#fff;border-radius:16px;padding:10px 14px;margin-top:10px;box-shadow:0 0 0 1px #eceef4"><div style="font-weight:700;margin-bottom:4px">📊 この会社についてわかること</div>' + factsHTML + '</div>' +
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">' +
     kpi('💰', '売上', yen(p.sales) + '円') + kpi('⏱️', '工数（' + hrs(p.min) + '）', yen(p.cost) + '円') + kpi(gross < 0 ? '🥲' : '🌱', '粗利', yen(gross) + '円', gross < 0 ? '#c2410c' : '#15803d') + kpi('⚡', '1時間あたり売上', p.perH ? yen(p.perH) + '円' : '–') + '</div>' +
     '<p class="hint" style="margin-top:10px">工数金額＝時間 × ' + yen(rate) + '円（作業区分・設定の単価）。売上は顧問料を月ごと、決算料・その他を申告月に計上。売上の入力は「担当先の損益」でできます。</p></div>';
