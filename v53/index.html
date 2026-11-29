@@ -514,6 +514,23 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
   </main>
 </div>
 
+<!-- ===== 経費精算（新規予約の隣のボタンから） ===== -->
+<div class="overlay" id="expQuickOverlay">
+  <div class="modal" style="max-width:520px">
+    <div class="mhead"><h3>経費精算（交通費CSV）</h3><button class="iconbtn" id="expQClose" aria-label="閉じる">×</button></div>
+    <div class="mbody">
+      <div class="srow" style="flex-wrap:wrap">
+        <label class="f" style="flex:0 0 32%"><span>期間（開始）</span><input type="date" id="expQFrom"></label>
+        <label class="f" style="flex:0 0 32%"><span>期間（終了）</span><input type="date" id="expQTo"></label>
+        <label class="f" style="flex:1"><span>対象</span><select id="expQWho"></select></label>
+      </div>
+      <div class="srow" style="gap:6px;margin-top:4px"><button class="btn sm" type="button" id="expQThis">今月</button><button class="btn sm" type="button" id="expQPrev">先月</button></div>
+      <div class="statline" style="margin-top:6px">明細・小計・合計に加えて、交通費が未入力の外出も一覧で出ます（Excel対応）。</div>
+    </div>
+    <div class="mfoot"><span class="spacer"></span><button class="btn" id="expQCancel">閉じる</button><button class="btn primary" id="expQRun">CSVを出力</button></div>
+  </div>
+</div>
+
 <!-- ===== 予約フォーム ===== -->
 <div class="overlay" id="formOverlay">
   <div class="modal">
@@ -560,10 +577,11 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           #fCoBox .cochip.on{background:#1a46d8;color:#fff;border-color:#1a46d8}
           #fCoBox .cohit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e3e5ee;background:#fff;padding:7px 10px;font-size:13px;cursor:pointer;color:#1f232e}
           #fCoBox .cohit:hover{background:#e8eefc}
+          #fCoChips{display:none !important}
           #fCoList:not(:empty){border:1px solid #c9ccd8;border-radius:6px;margin-top:4px;max-height:220px;overflow:auto}
         </style>
         <div id="fCoChips" style="display:flex;flex-wrap:wrap;margin:2px 0 4px"></div>
-        <div class="srow" style="gap:6px"><input id="fCo" placeholder="ほかの会社は2〜3文字で検索（例：アサヒ）" autocomplete="off" style="flex:1"><button class="btn sm ghost" id="fCoClear" type="button">クリア</button></div>
+        <div class="srow" style="gap:6px"><input id="fCo" placeholder="会社名を2〜3文字で検索（例：アサヒ）" autocomplete="off" style="flex:1"><button class="btn sm ghost" id="fCoClear" type="button">クリア</button></div>
         <div id="fCoList"></div>
         <input type="hidden" id="fCoId">
       </div>
@@ -2998,6 +3016,37 @@ function bindStaticEvents(){
     var mul = g('fMulti'); if (mul) mul.addEventListener('change', function () { var id = g('fCoId').value; if (id) fillFare(id, nameOf(id)); render(); });
     ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.addEventListener('input', function () { x.dataset.auto = ''; }); });
   }
+})();
+</script>
+<script>
+/* 経費精算：新規予約の隣のボタンから、期間と対象を選んで交通費CSVを出す（中身は設定画面の「交通費CSVを出力」と同じ） */
+(function () {
+  function g(id) { return document.getElementById(id); }
+  var nb = g('newBtn'), ov = g('expQuickOverlay'); if (!nb || !ov) return;
+  var b = document.createElement('button'); b.className = 'btn'; b.id = 'expQuickBtn'; b.type = 'button'; b.textContent = '経費精算'; b.style.marginRight = '6px';
+  nb.parentNode.insertBefore(b, nb);
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function setMonth(off) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + off); var y = d.getFullYear(), m = d.getMonth() + 1, last = new Date(y, m, 0).getDate(); g('expQFrom').value = y + '-' + pad(m) + '-01'; g('expQTo').value = y + '-' + pad(m) + '-' + pad(last); }
+  function open() {
+    var u = ''; try { u = String(username || '').replace(/[\s　]+/g, ''); } catch (e) {}
+    var rs = (state.resources || []).filter(function (r) { return ['会議室', 'プラウド貸出'].indexOf(String(r.name).replace(/[\s　]+/g, '')) < 0; });
+    var mine = rs.filter(function (r) { return u && String(r.name).replace(/[\s　]+/g, '').indexOf(u) === 0; })[0];
+    var w = g('expQWho'); w.innerHTML = '<option value="">全員</option>' + rs.map(function (r) { return '<option value="' + r.id + '">' + String(r.name).replace(/</g, '&lt;') + '</option>'; }).join('');
+    if (mine) w.value = mine.id;
+    if (!g('expQFrom').value) setMonth(0);
+    ov.classList.add('show');
+  }
+  function close() { ov.classList.remove('show'); }
+  b.addEventListener('click', open);
+  g('expQClose').addEventListener('click', close); g('expQCancel').addEventListener('click', close);
+  g('expQThis').addEventListener('click', function () { setMonth(0); }); g('expQPrev').addEventListener('click', function () { setMonth(-1); });
+  g('expQRun').addEventListener('click', function () {
+    var f = g('expFrom'), t = g('expTo'), w = g('expWho'); if (!f || !t || !w) return;
+    var who = g('expQWho').value;
+    if (who && ![].some.call(w.options, function (o) { return o.value === who; })) { var o = document.createElement('option'); o.value = who; o.textContent = who; w.appendChild(o); }
+    f.value = g('expQFrom').value; t.value = g('expQTo').value; w.value = who;
+    exportExpCsv(); close();
+  });
 })();
 </script>
 </body>
