@@ -178,7 +178,7 @@ const S = {
   resources: [], clients: [], cats: {}, entries: {}, pins: {}, sales: {}, settings: { rate: 5000 },
   me: LS.get('nippo.me', null), view: 'day', date: today(), dateTo: '', who: null,
   aggMonth: ymOf(today()), aggMode: 'client', aggStaff: '',
-  plStaff: '', plScope: 'all', plOffset: 0, plClient: null, plMode: 'cum', plYm: '',
+  plStaff: '', plScope: 'all', plOffset: 0, plClient: null, plMode: 'cum', plYmX: '', plPer: 0, plN: 0,
   dlg: null, drag: null
 };
 const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.name)));
@@ -561,7 +561,7 @@ function salesOf(c, key) {
   return { m, kessan: num(src.kessan), carried: pk };
 }
 function plCalc(c) {
-  const sel = S.plYm || ymOf(today()), single = S.plMode === 'month';
+  const sel = S.plYmX || selFor(c), single = S.plMode === 'month';
   const cy = cycleAt(c, sel), key = cy.end;
   const sv = salesOf(c, key);
   const months = []; for (let i = 0; i < 12; i++) months.push(ymAdd(cy.start, i));
@@ -590,11 +590,29 @@ function plClients() {
   const sid = isAdmin() ? (staffList().find((r) => r.name === S.plStaff) || {}).id : S.me;
   return S.clients.filter((c) => isAdmin() && !S.plStaff ? true : !!sid && isInvolved(c, sid));
 }
-function plCtl() {
-  const cur = ymOf(today()), sel = S.plYm || cur, opts = [];
-  for (let i = 0; i < 24; i++) opts.push(ymAdd(cur, -i));
+/* 期間の選び方：期（当期・前期…）× 何か月目まで（当期は今月まで、過去の期は1年分＝決算料の計上まで）
+   S.plPer：0＝当期、-1＝前期… ／ S.plN：1〜12か月目（0＝自動） */
+const PER_NAMES = ['当期', '前期', '前々期', '3期前', '4期前'];
+function elapsedOf(c) { const cy = cycleOf(c, 0), cur = ymOf(today()); let n = 1; for (let i = 0; i < 12; i++) if (ymAdd(cy.start, i) <= cur) n = i + 1; return n; }
+function selFor(c) {
+  const cy = cycleOf(c, S.plPer || 0), max = (S.plPer || 0) === 0 ? elapsedOf(c) : 12;
+  return ymAdd(cy.start, Math.min(S.plN || max, max) - 1);
+}
+function plCtl(c) {
+  const per = S.plPer || 0, cur = per === 0, single = S.plMode === 'month';
+  const pers = PER_NAMES.map((nm, i) => { const cy = c ? cycleOf(c, -i) : null; return '<option value="' + (-i) + '"' + (-i === per ? ' selected' : '') + '>' + nm + (cy ? '（' + cy.start.replace('-', '/') + '〜' + cy.end.replace('-', '/') + '）' : '') + '</option>'; }).join('');
+  const cy = c ? cycleOf(c, per) : null, lim = c && cur ? elapsedOf(c) : 12;
+  const auto = single ? (cur ? '今月' : '申告月（決算料計上）') : (cur ? '今月まで' : '1年分（決算料計上まで）');
+  let ns = '<option value="0"' + (!S.plN ? ' selected' : '') + '>' + auto + '</option>';
+  for (let n = 1; n <= 12; n++) {
+    const ym = cy ? ymAdd(cy.start, n - 1) : '', mo = ym ? (+ym.slice(5, 7)) + '月' : '';
+    const lab = single ? (mo ? mo + '（' + n + 'か月目' + (n === 12 ? '・決算料計上' : '') + '）' : n + 'か月目' + (n === 12 ? '（申告月）' : ''))
+      : (n === 12 ? '12か月目まで（' + (mo ? mo + '・' : '申告月・') + '決算料計上）' : n + 'か月目まで' + (mo ? '（' + mo + '）' : ''));
+    ns += '<option value="' + n + '"' + (S.plN === n ? ' selected' : '') + (n > lim ? ' disabled' : '') + '>' + lab + '</option>';
+  }
   return '<span style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden">' + [['month', '単月'], ['cum', '累計']].map(([k, l], i) => '<button class="btn" style="border:0;border-radius:0;' + (i ? 'border-left:1px solid var(--line);' : '') + (S.plMode === k ? 'background:#1a46d8;color:#fff' : '') + '" data-act="plmode" data-v="' + k + '">' + l + '</button>').join('') + '</span>' +
-    '<select class="input" data-act="plym">' + opts.map((m) => '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + ymLabel(m) + (S.plMode === 'month' ? '' : 'まで') + '</option>').join('') + '</select>';
+    '<select class="input" data-act="plper" title="どの期を見るか">' + pers + '</select>' +
+    '<select class="input" data-act="pln" title="その期の何か月目まで">' + ns + '</select>';
 }
 const plRangeLabel = (p) => p.single ? ymLabel(p.sel) : p.range.start.replace('-', '/') + '〜' + p.range.end.replace('-', '/');
 function plListHTML() {
@@ -627,7 +645,7 @@ function plDetailHTML() {
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const line = (l, v, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:5px 0">' + l + '</td><td style="padding:5px 0;text-align:right">' + v + '</td></tr>';
   return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">◀ 一覧へ</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span>' +
-    plCtl() +
+    plCtl(c) +
     '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
     (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（割二郎の担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。売上を変えられるのは決算申告担当と相澤さんです。</p></div>' : '') +
     '<div class="panel pad"' + (canEditSales(c) ? '' : ' style="opacity:.75;pointer-events:none"') + '><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
@@ -659,7 +677,7 @@ function tacctHTML() {
   const opt = (c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '</option>';
   const sel = '<select class="input" data-act="tcli" style="min-width:260px"><option value="">お客さんを選んでください</option>' +
     (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '') + '</select>';
-  const head = '<div class="row"><h1>じぶん損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl() + '</div>';
+  const head = '<div class="row"><h1>じぶん損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient)) + '</div>';
   const c = S.clients.find((x) => x.id === S.tClient);
   if (!c) return head + '<div class="panel pad"><p class="hint">お客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
   const p = plCalc(c), sv = p.sv, rate = num(S.settings.rate);
@@ -735,7 +753,7 @@ function tacctHTML() {
   if (p.salesAll && noFee.length) facts.push(['📝', '顧問料が未入力の月：' + noFee.map((m) => +m.slice(5, 7) + '月').join('・') + '（顧問料なしの契約なら問題ありません）。']);
   if (!p.filed) { const left = (+p.cy.end.slice(0, 4) - +p.sel.slice(0, 4)) * 12 + (+p.cy.end.slice(5, 7) - +p.sel.slice(5, 7)); facts.push(['⏳', '申告月（' + (+p.cy.end.slice(5, 7)) + '月）まであと' + left + 'か月。' + (num(sv.kessan) ? '決算料' + yen(sv.kessan) + '円はそこで計上します。' : '決算料はまだ入っていません。')]); }
   /* 前の年の同じ時期と比べる */
-  { const keep = S.plYm; S.plYm = ymAdd(p.sel, -12); const q = plCalc(c); S.plYm = keep;
+  { const keep = S.plYmX; S.plYmX = ymAdd(p.sel, -12); const q = plCalc(c); S.plYmX = keep;
     if (q.min || q.sales) facts.push(['🔁', '前の年の同じ時期（' + plRangeLabel(q) + '）：売上' + yen(q.sales) + '円・工数' + hrs(q.min) + '・粗利' + yen(q.gross) + '円。' + (q.min ? '工数は' + (p.min >= q.min ? '+' : '−') + hrs(Math.abs(p.min - q.min)) + '。' : '') + (q.sales ? '売上は' + (p.sales >= q.sales ? '+' : '−') + yen(Math.abs(p.sales - q.sales)) + '円。' : '')]); }
   /* 全体の中での位置 */
   { const all = plClients().filter((x) => x.active !== false).map((x) => ({ id: x.id, q: plCalc(x) })).filter((x) => x.q.sales > 0).sort((a, b) => (b.q.gross / b.q.sales) - (a.q.gross / a.q.sales));
@@ -881,7 +899,8 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'aggm') { S.aggMonth = t.value; render(); return; }
   if (t.dataset.act === 'aggs') { S.aggStaff = t.value; render(); return; }
   if (t.dataset.act === 'ploff') { S.plOffset = +t.value; render(); return; }
-  if (t.dataset.act === 'plym') { S.plYm = t.value; render(); return; }
+  if (t.dataset.act === 'plper') { S.plPer = +t.value; S.plN = 0; render(); return; }
+  if (t.dataset.act === 'pln') { S.plN = +t.value; render(); return; }
   if (t.dataset.act === 'tcli') { S.tClient = t.value; render(); return; }
   if (t.dataset.act === 'hrsclient') { S.hrsClient = t.value; return; }
   if (t.dataset.act === 'plrole' && isAdmin() && S.plClient) {
