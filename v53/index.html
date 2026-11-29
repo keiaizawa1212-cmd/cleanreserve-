@@ -548,7 +548,8 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
         </div>
       </div>
       <label class="f"><span>利用日</span><input type="date" id="fDate"></label>
-      <div class="f" id="fMultiDateBox" hidden><span>追加の日付（仮押さえ等・複数選択可）</span>
+      <div id="fAddDateToggleRow" style="margin:-8px 0 8px"><a href="#" id="fAddDateToggle" style="font-size:12px;color:var(--muted,#6b7280);text-decoration:none" onclick="event.preventDefault();document.getElementById('fAddDateToggleRow').style.display='none';document.getElementById('fMultiDateBox').hidden=false;">＋ 追加</a></div>
+      <div class="f" id="fMultiDateBox" hidden><span>追加の日付（仮押さえ等）</span>
         <div class="srow" style="align-items:flex-end">
           <label class="f" style="flex:0 0 40%;margin:0"><span style="visibility:hidden">.</span><input type="date" id="fAddDate"></label>
           <button class="btn sm" id="fAddDateBtn" type="button">＋ 追加</button>
@@ -861,7 +862,7 @@ var state = {
   calEvents: [],
   sync: { mode:'local', firebaseConfig:null, sheetsUrl:'', calendar:{ enabled:false, url:'', calendarId:'', rows:['相澤'], pull:false } }
 };
-var editing = null, pickedType = '所内打合せ', currentView = 'list', demo = false, itemStartDate = null, username = '';
+var editing = null, pickedType = '外出', currentView = 'list', demo = false, itemStartDate = null, username = '';
 
 /* ---------- ユーティリティ ---------- */
 function pad(n){ return String(n).padStart(2,'0'); }
@@ -1610,7 +1611,7 @@ function timeOpts(fromMin, toMin, sel){
 }
 function openForm(opt){
   editing = (opt.mode==='edit') ? byId(opt.id) : null;
-  pickedType = editing ? (editing.type||'その他') : '所内打合せ';
+  pickedType = editing ? (editing.type||'その他') : '外出';
 
   document.getElementById('formErr').hidden = true;
   document.getElementById('formTitle').textContent = editing ? '予約の変更' : '新規予約';
@@ -1639,7 +1640,7 @@ function openForm(opt){
   document.getElementById('fPrevFare').hidden = true;
   window.__multiDates = [];
   renderMultiDates();
-  document.getElementById('fMultiDateBox').hidden = !!editing;
+  document.getElementById('fMultiDateBox').hidden = true; document.getElementById('fAddDateToggleRow').style.display = editing ? 'none' : '';
   buildExpDatalists();
   buildExtraRows(editing ? (editing.extra||[]) : []);
   updExpTotal();
