@@ -832,7 +832,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 62;
+var APP_VERSION = 63;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2839,14 +2839,14 @@ function bindStaticEvents(){
   link.style.whiteSpace = 'nowrap';
   phoneTab.after(link);
 
-  /* 割振郎（〆太郎の右） */
+  /* 割二郎（〆太郎の右） */
   var cap = document.createElement('a');
   cap.id = 'capacityLink';
   cap.className = 'tab';
   cap.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/capacity/';
   cap.target = '_blank';
   cap.rel = 'noopener noreferrer';
-  cap.textContent = '割振郎';
+  cap.textContent = '割二郎';
   cap.style.textDecoration = 'none';
   cap.style.whiteSpace = 'nowrap';
   link.after(cap);
