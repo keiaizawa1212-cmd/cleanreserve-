@@ -172,7 +172,7 @@ function render() {
   const nPend = reqList().filter((r) => r.status === 'pending').length;
   const tabs = [['me', '自分の時間有休']];
   if (isApprover()) tabs.push(['approve', '承認' + (nPend ? '<span class="badge">' + nPend + '</span>' : '')]);
-  if (isAdmin()) tabs.push(['admin', '管理（全員）']);
+  if (isAdmin()) tabs.push(['admin', '管理']);
   if (!tabs.some((t) => t[0] === S.view)) S.view = 'me';
   el.innerHTML = '<nav class="tabbar"><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
     '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span>' +
@@ -255,12 +255,14 @@ function adjTable(rows, withWho) {
       (withWho ? '<td><button class="btn sm danger" data-act="adjdel" data-id="' + a.id + '">取り消す</button></td>' : '') + '</tr>').join('') + '</tbody></table></div>';
 }
 function adminHTML() {
-  const rows = staffList().map((r) => { const b = balance(r.id, S.fy); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dayHours(r.id) + '</td><td class="num">' + b.limit + '</td><td class="num">' + b.approved + '</td><td class="num">' + (b.pending || '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + b.left + '</b></td><td class="num">' + (b.carry ? b.carryLeft + ' / ' + b.carry : '') + '</td></tr>'; }).join('');
+  const touched = (rid) => reqList().some((r) => r.rid === rid && Number(r.fy) === S.fy && ['pending', 'approved'].includes(r.status)) || adjList().some((a) => a.rid === rid && Number(a.fy) === S.fy);
+  const people = S.showAll ? staffList() : staffList().filter((r) => touched(r.id));
+  const rows = people.map((r) => { const b = balance(r.id, S.fy); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dayHours(r.id) + '</td><td class="num">' + b.limit + '</td><td class="num">' + b.approved + '</td><td class="num">' + (b.pending || '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + b.left + '</b></td><td class="num">' + (b.carry ? b.carryLeft + ' / ' + b.carry : '') + '</td></tr>'; }).join('');
   const all = reqList().filter((r) => Number(r.fy) === S.fy).sort((a, b) => (a.date + pad(a.start)) < (b.date + pad(b.start)) ? 1 : -1);
   const adjs = adjList().filter((a) => Number(a.fy) === S.fy);
   const af = S.adjForm || { rid: '', kind: 'adjust', hours: '', reason: '', expires: fyEnd(S.fy) };
-  return '<div class="row"><h1>管理（全員）</h1><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
-    '<div class="panel pad"><h2>全員の残り（時間）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th class="num">1日の時間</th><th class="num">上限</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">残り</th><th class="num">繰越 残/元</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+  return '<div class="row"><h1>管理</h1><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
+    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">' + (S.showAll ? '全員の残り（時間）' : '使った人・調整がある人の残り（時間）') + '</h2><span class="grow"></span><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showall"' + (S.showAll ? ' checked' : '') + '> 全員を表示</label></div>' + (people.length ? '' : '<p class="hint">この年度はまだだれも使っていません。</p>') + '<div class="scroll"' + (people.length ? '' : ' hidden') + '><table class="t"><thead><tr><th>名前</th><th class="num">1日の時間</th><th class="num">上限</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">残り</th><th class="num">繰越 残/元</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
     '<div class="panel pad"><h2>残りの調整・前期繰越の入力</h2>' +
     '<div class="grid2">' +
     '<div class="fld"><label>だれの分</label><select class="input" id="aWho"><option value="">選んでください</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (af.rid === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
@@ -382,6 +384,7 @@ document.addEventListener('change', async (ev) => {
   const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
   if (a === 'lgname') { S.loginSel = t.value; render(); const p = $('#lgPin'); if (p) p.focus(); return; }
   if (a === 'fy') { S.fy = +t.value; render(); return; }
+  if (a === 'showall') { S.showAll = t.checked; render(); return; }
   if (a === 'fchg') { readForm(); S.err = ''; render(); return; }
   if (a === 'fwho') { S.who = t.value; return; }
   if (a === 'akind') { S.adjForm = { rid: $('#aWho').value, kind: t.value, hours: $('#aHours').value, reason: $('#aReason').value, expires: fyEnd(S.fy) }; render(); return; }
