@@ -201,7 +201,8 @@ function dayBal(rid) {
   const rs = dayReqList().filter((r) => r.rid === rid);
   const approved = rs.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.days || 0), 0);
   const pending = rs.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.days || 0), 0);
-  return { granted, approved, pending, left: granted - approved - pending };
+  const broken = breakList().filter((b) => b.rid === rid).length;
+  return { granted, approved, pending, broken, left: granted - approved - pending - broken };
 }
 /* 有給申請の日付一覧（1日なら平日すべて、半休はその日だけ） */
 const dayDates = (r) => r.kind === 'full' ? weekdays(r.from, r.to || r.from) : [r.from];
@@ -229,17 +230,32 @@ const reqList = () => Object.entries(S.reqs).map(([id, r]) => ({ ...r, id }));
 const adjList = () => Object.entries(S.adj).map(([id, a]) => ({ ...a, id }));
 /* 残りの計算（その年度）
    上限 = 1日の時間数×5日 ＋ 調整。使った時間 = 申請中＋承認済み。繰越分は先に使ったものとして表示する */
+/* 時間有休のしくみ：有給（日）から1日＝1日の時間数（7時間）ずつ「取り崩し」て時間有休にする。
+   取り崩した時間は取り崩した日から2年間有効。使うときは期限の近い分から使う。取り崩しは年度ごとに5日まで。
+   取り崩しは yukyu/breaks/{id} = {rid, date, hours, fy, expires, byReq}。足りないときは申請時に自動で取り崩す */
+const breakList = () => Object.entries(S.breaks || {}).map(([id, r]) => ({ ...r, id }));
+const addYearsD = (d, n) => { const x = new Date(d + 'T00:00:00'); x.setFullYear(x.getFullYear() + n); x.setDate(x.getDate() - 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1) + '-' + pad(x.getDate()); };
+function hourPool(rid) {
+  const credits = breakList().filter((b) => b.rid === rid).map((b) => ({ src: 'break', id: b.id, date: b.date, hours: Number(b.hours || 0), expires: b.expires || addYearsD(b.date, 2) }))
+    .concat(adjList().filter((a) => a.rid === rid && ['adjust', 'carry'].includes(a.kind)).map((a) => ({ src: a.kind, id: a.id, date: a.at ? new Date(a.at).toISOString().slice(0, 10) : '2000-01-01', hours: Number(a.hours || 0), expires: a.expires || '9999-12-31' })))
+    .sort((x, y) => (x.expires < y.expires ? -1 : x.expires > y.expires ? 1 : x.date < y.date ? -1 : 1)).map((c) => ({ ...c, rem: c.hours }));
+  const uses = reqList().filter((r) => r.rid === rid && ['pending', 'approved'].includes(r.status)).sort((x, y) => (x.date < y.date ? -1 : 1));
+  let short = 0;
+  uses.forEach((u) => { let need = Number(u.hours || 0); credits.forEach((c) => { if (need > 0 && c.rem > 0 && c.date <= u.date && c.expires >= u.date) { const t = Math.min(need, c.rem); c.rem -= t; need -= t; } }); if (need > 0) { credits.forEach((c) => { if (need > 0 && c.rem > 0 && c.expires >= u.date) { const t = Math.min(need, c.rem); c.rem -= t; need -= t; } }); } short += need; });
+  const td = today();
+  const left = credits.filter((c) => c.expires >= td).reduce((a, c) => a + c.rem, 0) - short;
+  return { credits, left, short };
+}
 function balance(rid, fy) {
   const cap = dayHours(rid) * DAYS_CAP;
-  const adjs = adjList().filter((a) => a.rid === rid && Number(a.fy) === fy);
-  const adjust = adjs.filter((a) => a.kind === 'adjust').reduce((s, a) => s + Number(a.hours || 0), 0);
-  const carry = adjs.filter((a) => a.kind === 'carry').reduce((s, a) => s + Number(a.hours || 0), 0);
   const rs = reqList().filter((r) => r.rid === rid && Number(r.fy) === fy);
   const approved = rs.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.hours || 0), 0);
   const pending = rs.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.hours || 0), 0);
   const used = approved + pending;
-  const limit = cap + adjust;
-  return { cap, adjust, carry, limit, approved, pending, used, left: limit - used, carryLeft: Math.max(0, carry - used) };
+  const breaksFy = breakList().filter((b) => b.rid === rid && Number(b.fy) === fy).length;
+  const pool = hourPool(rid);
+  const adjust = adjList().filter((a) => a.rid === rid && Number(a.fy) === fy && a.kind === 'adjust').reduce((s, a) => s + Number(a.hours || 0), 0);
+  return { cap, adjust, carry: 0, carryLeft: 0, limit: cap, approved, pending, used, left: pool.left, pool, breaksFy, breaksLeft: Math.max(0, DAYS_CAP - breaksFy) };
 }
 
 /* ---------- Firebase ---------- */
@@ -250,7 +266,7 @@ async function boot() {
   db = getDatabase(app);
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name || ''), color: r.color || '#888' })); S.ready.res = true; tryAuto(); dataRender(); });
   onValue(ref(db, 'nippo/pins'), (s) => { S.pins = s.val() || {}; S.ready.pins = true; tryAuto(); dataRender(); });
-  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.reqs = v.reqs || {}; S.adj = v.adj || {}; S.apps = v.apps || {}; S.dayreqs = v.dayreqs || {}; S.dayadj = v.dayadj || {}; S.tickets = v.tickets || {}; S.settings = v.settings || {}; S.seen = v.seen || {}; S.ready.data = true; dataRender(); });
+  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.reqs = v.reqs || {}; S.adj = v.adj || {}; S.apps = v.apps || {}; S.dayreqs = v.dayreqs || {}; S.dayadj = v.dayadj || {}; S.tickets = v.tickets || {}; S.settings = v.settings || {}; S.seen = v.seen || {}; S.breaks = v.breaks || {}; S.ready.data = true; dataRender(); });
   onValue(ref(db, 'master/clients'), (s) => { S.mclients = s.val() || {}; dataRender(); }, () => {});
   onValue(ref(db, 'master/staff'), (s) => { S.mstaff = s.val() || {}; dataRender(); }, () => {});
 }
@@ -325,14 +341,17 @@ function loginHTML() {
 const stLabel = { pending: '申請中', approved: '承認済み', rejected: '却下', cancelled: '取り消し' };
 const st = (s) => '<span class="st ' + s + '">' + stLabel[s] + '</span>';
 function balanceHTML(rid, fy) {
-  const b = balance(rid, fy), dh = dayHours(rid);
-  const exp = adjList().filter((a) => a.rid === rid && Number(a.fy) === fy && a.kind === 'carry').map((a) => a.expires || fyEnd(fy)).sort()[0];
-  return '<div class="kpi">' +
-    '<div class="panel"><div class="l">残り</div><div class="v" style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + b.left + '時間</div><div class="hint">約' + (Math.floor(b.left / dh * 10) / 10) + '日分（1日' + dh + '時間）</div></div>' +
+  const b = balance(rid, fy), dh = dayHours(rid), db = dayBal(rid), td = today();
+  const live = b.pool.credits.filter((c) => c.hours > 0 && (c.expires >= td || c.rem < c.hours));
+  return '<div class="panel pad" style="background:#f8fafc;margin-bottom:10px;font-size:13.5px;line-height:1.7">🕐 時間有休は、有給から<b>1日（' + dh + '時間）ずつ取り崩して</b>使います。残りが足りないときは、申請したときに自動で1日取り崩します。取り崩した時間は<b>取り崩した日から2年間</b>使えます（期限の近い分から使います）。取り崩しは1年度に' + DAYS_CAP + '日までです。</div>' +
+    '<div class="kpi">' +
+    '<div class="panel"><div class="l">時間有休の残り</div><div class="v" style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + b.left + '時間</div><div class="hint">取り崩した時間のうち、まだ使っていない分</div></div>' +
+    '<div class="panel"><div class="l">有給（日）の残り</div><div class="v">' + dd(db.left) + '日</div><div class="hint">足りなくなったら、ここから1日ずつ取り崩します</div></div>' +
+    '<div class="panel"><div class="l">今年度の取り崩し</div><div class="v">' + b.breaksFy + ' / ' + DAYS_CAP + '日</div><div class="hint">あと ' + b.breaksLeft + '日（' + b.breaksLeft * dh + '時間）まで</div></div>' +
     '<div class="panel"><div class="l">今年度に使った時間</div><div class="v">' + b.used + '時間</div><div class="hint">承認済み ' + b.approved + '時間' + (b.pending ? '・申請中 ' + b.pending + '時間' : '') + '</div></div>' +
-    '<div class="panel"><div class="l">今年度の上限</div><div class="v">' + b.limit + '時間</div><div class="hint">' + dh + '時間×' + DAYS_CAP + '日分' + (b.adjust ? '（調整 ' + (b.adjust > 0 ? '+' : '') + b.adjust + '時間）' : '') + '</div></div>' +
-    (b.carry ? '<div class="panel"><div class="l">うち前期からの繰越分</div><div class="v">' + b.carryLeft + '時間</div><div class="hint">繰越 ' + b.carry + '時間・期限 ' + esc(exp || '') + '<br>繰越分から先に使います</div></div>' : '') +
-    '</div>';
+    '</div>' +
+    (live.length ? '<div class="panel pad"><h2>取り崩した時間の内訳</h2><div class="scroll"><table class="t"><thead><tr><th>取り崩した日</th><th class="num">時間</th><th class="num">残り</th><th>有効期限</th></tr></thead><tbody>' +
+      live.map((c) => '<tr><td>' + (c.src === 'break' ? dlabelY(c.date) : (c.src === 'carry' ? '繰越' : '調整')) + '</td><td class="num">' + c.hours + '時間</td><td class="num"><b>' + (c.expires < td ? '<span style="color:#9ca3af">期限切れ</span>' : c.rem + '時間') + '</b></td><td>' + (c.expires === '9999-12-31' ? '―' : esc(c.expires.replace(/-/g, '/'))) + '</td></tr>').join('') + '</tbody></table></div></div>' : '');
 }
 function formHTML(proxy) {
   const hs = (from, to, v) => { let o = ''; for (let h = from; h <= to; h++) o += '<option value="' + h + '"' + (h === v ? ' selected' : '') + '>' + h + ':00</option>'; return o; };
@@ -401,13 +420,13 @@ function adjTable(rows, withWho) {
 function adminHTML() {
   const touched = (rid) => reqList().some((r) => r.rid === rid && Number(r.fy) === S.fy && ['pending', 'approved'].includes(r.status)) || adjList().some((a) => a.rid === rid && Number(a.fy) === S.fy);
   const people = S.showAll ? staffList() : staffList().filter((r) => touched(r.id));
-  const rows = people.map((r) => { const b = balance(r.id, S.fy); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dayHours(r.id) + '</td><td class="num">' + b.limit + '</td><td class="num">' + b.approved + '</td><td class="num">' + (b.pending || '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + b.left + '</b></td><td class="num">' + (b.carry ? b.carryLeft + ' / ' + b.carry : '') + '</td></tr>'; }).join('');
+  const rows = people.map((r) => { const b = balance(r.id, S.fy); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dayHours(r.id) + '</td><td class="num">' + b.breaksFy + ' / ' + DAYS_CAP + '日</td><td class="num">' + b.approved + '</td><td class="num">' + (b.pending || '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + b.left + '</b></td><td class="num">' + dd(dayBal(r.id).left) + '</td></tr>'; }).join('');
   const all = reqList().filter((r) => Number(r.fy) === S.fy).sort((a, b) => (a.date + pad(a.start)) < (b.date + pad(b.start)) ? 1 : -1);
   const adjs = adjList().filter((a) => Number(a.fy) === S.fy);
   const af = S.adjForm || { rid: '', kind: 'adjust', hours: '', reason: '', expires: fyEnd(S.fy) };
   return '<div class="row"><h1>管理</h1></div>' + dayAdminHTML() +
     '<div class="row" style="margin-top:6px"><h2 style="margin:0;font-size:17px">時間有休</h2><span class="chip">' + fyLabel(S.fy) + '</span></div>' +
-    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">' + (S.showAll ? '全員の残り（時間）' : '使った人・調整がある人の残り（時間）') + '</h2><span class="grow"></span><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showall"' + (S.showAll ? ' checked' : '') + '> 全員を表示</label></div>' + (people.length ? '' : '<p class="hint">この年度はまだだれも使っていません。</p>') + '<div class="scroll"' + (people.length ? '' : ' hidden') + '><table class="t"><thead><tr><th>名前</th><th class="num">1日の時間</th><th class="num">上限</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">残り</th><th class="num">繰越 残/元</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+    '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">' + (S.showAll ? '全員の残り（時間）' : '使った人・調整がある人の残り（時間）') + '</h2><span class="grow"></span><label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showall"' + (S.showAll ? ' checked' : '') + '> 全員を表示</label></div>' + (people.length ? '' : '<p class="hint">この年度はまだだれも使っていません。</p>') + '<div class="scroll"' + (people.length ? '' : ' hidden') + '><table class="t"><thead><tr><th>名前</th><th class="num">1日の時間</th><th class="num">今年度の取り崩し</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">時間の残り</th><th class="num">有給（日）の残り</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
     '<div class="panel pad"><h2>残りの調整・前期繰越の入力</h2>' +
     '<div class="grid2">' +
     '<div class="fld"><label>だれの分</label><select class="input" id="aWho"><option value="">選んでください</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (af.rid === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
@@ -434,7 +453,7 @@ function leaveHTML() {
 function dayKpi(rid) {
   const b = dayBal(rid);
   return '<div class="kpi">' +
-    '<div class="panel"><div class="l">残り</div><div class="v" style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '日</div><div class="hint">申請中の分を引いた日数</div></div>' +
+    '<div class="panel"><div class="l">残り</div><div class="v" style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '日</div><div class="hint">申請中の分' + (b.broken ? '・時間有休に取り崩した ' + dd(b.broken) + '日' : '') + 'を引いた日数' + (hourPool(rid).left > 0 ? '<br>このほか時間有休の残り <b>' + hourPool(rid).left + '時間</b>' : '') + '</div></div>' +
     '<div class="panel"><div class="l">使った日数</div><div class="v">' + dd(b.approved + b.pending) + '日</div><div class="hint">承認済み ' + dd(b.approved) + '日' + (b.pending ? '・申請中 ' + dd(b.pending) + '日' : '') + '</div></div>' +
     '<div class="panel"><div class="l">付与・修正の合計</div><div class="v">' + dd(b.granted) + '日</div><div class="hint">管理（相澤・木村）が入力</div></div></div>';
 }
@@ -474,11 +493,11 @@ function dayMeHTML() {
 }
 function dayAdminHTML() {
   const people = staffList();
-  const rows = people.map((r) => { const b = dayBal(r.id); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dd(b.granted) + '</td><td class="num">' + dd(b.approved) + '</td><td class="num">' + (b.pending ? dd(b.pending) : '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '</b></td></tr>'; }).join('');
+  const rows = people.map((r) => { const b = dayBal(r.id); return '<tr><td><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td><td class="num">' + dd(b.granted) + '</td><td class="num">' + dd(b.approved) + '</td><td class="num">' + (b.pending ? dd(b.pending) : '') + '</td><td class="num">' + (b.broken ? dd(b.broken) : '') + '</td><td class="num"><b style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '</b></td></tr>'; }).join('');
   const f = S.dAdjForm || { rid: '', kind: 'grant', days: '', reason: '' };
   const all = dayReqList().sort((a, b) => a.from < b.from ? 1 : -1).slice(0, 100);
   return '<div class="row"><h2 style="margin:0;font-size:17px">有給（1日・半休）</h2></div>' +
-    '<div class="panel pad"><h2>全員の残り（日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th class="num">付与・修正の合計</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">残り</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
+    '<div class="panel pad"><h2>全員の残り（日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th class="num">付与・修正の合計</th><th class="num">承認済み</th><th class="num">申請中</th><th class="num">時間有休へ取り崩し</th><th class="num">残り</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' +
     '<div class="panel pad"><h2>有給の付与・修正</h2><div class="grid2">' +
     '<div class="fld"><label>だれの分</label><select class="input" id="daWho"><option value="">選んでください</option>' + people.map((r) => '<option value="' + esc(r.id) + '"' + (f.rid === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></div>' +
     '<div class="fld"><label>種類</label><select class="input" id="daKind"><option value="grant"' + (f.kind === 'grant' ? ' selected' : '') + '>付与（増やす）</option><option value="adjust"' + (f.kind === 'adjust' ? ' selected' : '') + '>修正（増やす・減らす）</option></select></div>' +
@@ -911,12 +930,20 @@ document.addEventListener('click', async (ev) => {
     const h = hoursOf(f.start, f.end); if (!h) return fail('終了は開始より後にしてください。');
     if (h >= dayHours(rid)) return fail('1日分（' + dayHours(rid) + '時間）以上になります。1日休むときは通常の有給で取ってください。');
     const fy = fyOf(f.date), b = balance(rid, fy);
-    if (h > b.left) return fail('残りが足りません（残り ' + b.left + '時間・申請 ' + h + '時間）。時間有休は年' + DAYS_CAP + '日分までです。');
+    /* 時間の残りが足りなければ、有給から1日ずつ自動で取り崩す */
+    let brk = 0;
+    if (h > b.left) {
+      const dh = dayHours(rid); brk = Math.ceil((h - b.left) / dh); const db = dayBal(rid);
+      if (b.breaksFy + brk > DAYS_CAP) return fail('時間有休の残りが足りません（残り ' + b.left + '時間）。今年度の取り崩しはすでに ' + b.breaksFy + '日で、年' + DAYS_CAP + '日までです。');
+      if (db.left < brk) return fail('時間有休の残り（' + b.left + '時間）も、取り崩す有給（残り ' + dd(db.left) + '日）も足りません。');
+      if (!confirm('時間有休の残りが ' + b.left + '時間なので、有給から ' + brk + '日（' + brk * dh + '時間）を取り崩します。\n\n有給の残り：' + dd(db.left) + '日 → ' + dd(db.left - brk) + '日\n時間有休の残り：' + b.left + '時間 → ' + (b.left + brk * dh - h) + '時間（この申請 ' + h + '時間を引いた後）\n取り崩した時間の期限：' + addYearsD(today(), 2).replace(/-/g, '/') + '\n\nよろしいですか？')) return;
+    }
     const dup = reqList().find((r) => r.rid === rid && r.date === f.date && ['pending', 'approved'].includes(r.status) && r.start < f.end && f.start < r.end);
     if (dup) return fail('同じ日の同じ時間に、すでに申請があります（' + dup.start + ':00〜' + dup.end + ':00）。');
     const id = uid();
     const rec = { rid, date: f.date, start: f.start, end: f.end, hours: h, fy, memo: f.memo, status: 'pending', by: S.me, at: Date.now() };
     try {
+      for (let i = 0; i < brk; i++) await set(ref(db, ROOT + '/breaks/' + uid()), { rid, date: today(), hours: dayHours(rid), fy, expires: addYearsD(today(), 2), byReq: id, by: S.me, at: Date.now() });
       rec.resvId = await putReservation(rec, id);
       await set(ref(db, ROOT + '/reqs/' + id), rec);
       S.form = null; S.err = '';
@@ -961,8 +988,6 @@ document.addEventListener('click', async (ev) => {
     if (!reason) return fail('理由を入れてください。');
     if (kind === 'carry' && hours < 0) return fail('繰越はプラスで入れてください。間違えた繰越は一覧の「取り消す」で消せます。');
     const b = balance(rid, S.fy);
-    if (kind === 'adjust' && b.limit + hours > dayHours(rid) * DAYS_CAP) return fail('年' + DAYS_CAP + '日分（' + dayHours(rid) * DAYS_CAP + '時間）を超えるので登録できません。時間有休は法律上、繰越分を含めて年' + DAYS_CAP + '日分までです。足りない分は通常の有給（1日・半日）で取ってください。');
-    if (kind === 'adjust' && b.limit + hours < b.used && !confirm('すでに使った時間（' + b.used + '時間）より上限が小さくなります。このまま記録しますか？')) return;
     const rec = { rid, fy: S.fy, kind, hours, reason, by: S.me, at: Date.now() };
     if (kind === 'carry') rec.expires = expires || fyEnd(S.fy);
     try { await set(ref(db, ROOT + '/adj/' + uid()), rec); S.adjForm = null; S.adjErr = ''; toast('記録しました'); render(); } catch (e) { fail('保存できませんでした：' + e.message); }
