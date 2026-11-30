@@ -264,7 +264,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.manual = v.manual || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -830,19 +830,25 @@ function coverHTML(c, p) {
   const monthMin = (m) => p.ents.filter((e) => ymOf(e.date) === m).reduce((s, e) => s + dur(e), 0) + p.man.filter((x) => x.ym === m).reduce((s, x) => s + num(x.min), 0);
   const miss = p.booked.filter((m) => num((sv.m || {})[m]) && !monthMin(m));
   const pre = first ? miss.filter((m) => m < ymOf(first)) : [], after = miss.filter((m) => !pre.includes(m));
-  if (pre.length) items.push(['🚧', '<b>' + pre.map((m) => +m.slice(5, 7) + '月').join('・') + '</b>は顧問料（計' + yen(pre.reduce((s, m) => s + num((sv.m || {})[m]), 0)) + '円）が売上に入っていますが、日誌郎を使い始める前（' + shortDate(first) + '〜）なので工数が0です。下の「工数の手入力」で補うと正しい粗利になります。']);
-  if (after.length) items.push(['❓', '<b>' + after.map((m) => +m.slice(5, 7) + '月').join('・') + '</b>は顧問料が入っているのに工数が0です。記録の入れ忘れがないか確認するか、手入力で補ってください。']);
+  if (pre.length) items.push(['pre:' + pre.join(','), '🚧', '<b>' + pre.map((m) => +m.slice(5, 7) + '月').join('・') + '</b>は顧問料（計' + yen(pre.reduce((s, m) => s + num((sv.m || {})[m]), 0)) + '円）が売上に入っていますが、日誌郎を使い始める前（' + shortDate(first) + '〜）なので工数が0です。下の「工数の手入力」で補うと正しい粗利になります。']);
+  if (after.length) items.push(['miss:' + after.join(','), '❓', '<b>' + after.map((m) => +m.slice(5, 7) + '月').join('・') + '</b>は顧問料が入っているのに工数が0です。記録の入れ忘れがないか確認するか、手入力で補ってください。']);
   if (p.filed && num(sv.kessan)) {
     const kc = ['0003', '0004', '0012'], cyR = { start: p.cy.start, end: p.cy.end };
     const kMin = allEntries().filter((e) => e.clientId === c.id && kc.includes(e.catCode) && inYm(ymOf(e.date), cyR)).reduce((s, e) => s + dur(e), 0) + Object.values((S.manual || {})[c.id] || {}).filter((x) => x.ym && inYm(x.ym, cyR) && kc.includes(x.cat)).reduce((s, x) => s + num(x.min), 0);
-    if (!kMin) items.push(['📘', '決算料<b>' + yen(sv.kessan) + '円</b>が売上に入っていますが、この1年に決算・申告の作業（' + kc.map((k) => catName(k) || k).join('／') + '）の工数がありません。決算作業の時間を手入力すると、決算料に見合う粗利が出ます。']);
+    if (!kMin) items.push(['kessan:' + p.cy.end, '📘', '決算料<b>' + yen(sv.kessan) + '円</b>が売上に入っていますが、この1年に決算・申告の作業（' + kc.map((k) => catName(k) || k).join('／') + '）の工数がありません。決算作業の時間を手入力すると、決算料に見合う粗利が出ます。']);
   }
   const extraM = [...new Set(p.ents.map((e) => ymOf(e.date)).concat(p.man.map((x) => x.ym)))].filter((m) => p.booked.includes(m) && !num((sv.m || {})[m]) && monthMin(m));
-  if (p.salesAll && extraM.length) items.push(['💡', '<b>' + extraM.map((m) => +m.slice(5, 7) + '月').join('・') + '</b>は工数があるのに顧問料が0です（顧問料なしの契約なら問題ありません）。']);
-  const ok = !items.length;
+  if (p.salesAll && extraM.length) items.push(['extra:' + extraM.join(','), '💡', '<b>' + extraM.map((m) => +m.slice(5, 7) + '月').join('・') + '</b>は工数があるのに顧問料が0です（顧問料なしの契約なら問題ありません）。']);
+  /* 対応したらチェック → nippo/cover/{会社}/{キー} に記録して消す（月が増えるなど中身が変わると、また出る） */
+  const done = (S.cover || {})[c.id] || {}, ck = (k) => k.replace(/[.#$\/\[\]]/g, '_');
+  const open = items.filter(([k]) => !done[ck(k)]), closed = items.filter(([k]) => done[ck(k)]);
+  const ok = !open.length;
+  const row = ([k, ic, t], isDone) => '<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed #efd9ae' + (isDone ? ';opacity:.55' : '') + '"><span style="flex:none;font-size:16px">' + ic + '</span><span style="flex:1;font-size:13.5px;line-height:1.6">' + t + (isDone ? '<br><small style="color:#6b7280">✔ ' + esc((resById(done[ck(k)].by) || {}).name || '') + 'が対応済みにしました（' + new Date(done[ck(k)].at).toLocaleDateString('ja-JP') + '）</small>' : '') + '</span>' +
+    (isDone ? '<button class="btn sm" data-act="covundo" data-k="' + esc(ck(k)) + '">戻す</button>' : '<label style="flex:none;display:flex;align-items:center;gap:4px;font-size:12.5px;font-weight:700;color:#1d6b3a;cursor:pointer;white-space:nowrap"><input type="checkbox" style="width:18px;height:18px" data-act="covdone" data-k="' + esc(ck(k)) + '">対応した</label>') + '</div>';
   return '<div style="background:' + (ok ? '#f0faf3' : '#fff8ec') + ';border-radius:16px;padding:10px 14px;margin-top:10px;box-shadow:0 0 0 1px ' + (ok ? '#cdebd7' : '#f6dfb4') + '"><div style="font-weight:700;margin-bottom:4px">⚖️ 売上と工数の対応チェック</div>' +
-    (ok ? '<div style="font-size:13.5px;padding:4px 0">✅ 売上のある月には、すべて工数が入っています。この粗利は実態に近い数字です。</div>'
-      : items.map(([ic, t]) => '<div style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px dashed #efd9ae"><span style="flex:none;font-size:16px">' + ic + '</span><span style="font-size:13.5px;line-height:1.6">' + t + '</span></div>').join('')) + '</div>';
+    (ok ? '<div style="font-size:13.5px;padding:4px 0">✅ ' + (closed.length ? '気になる点はすべて対応済みです。' : '売上のある月には、すべて工数が入っています。この粗利は実態に近い数字です。') + '</div>'
+      : open.map((x) => row(x, false)).join('')) +
+    (closed.length ? '<details style="margin-top:4px"><summary style="font-size:12.5px;color:#6b7280;cursor:pointer">対応済み ' + closed.length + '件を見る</summary>' + closed.map((x) => row(x, true)).join('') + '</details>' : '') + '</div>';
 }
 /* 工数の手入力（導入前の分など） */
 function manualHTML(c, p) {
@@ -932,6 +938,7 @@ document.addEventListener('click', async (ev) => {
     case 'plmode': S.plMode = t.dataset.v; render(); break;
     case 'plsave': plSave(); break;
     case 'manadd': manAdd(); break;
+    case 'covdone': case 'covundo': { if (!S.me) { toast('先に自分の名前を選んでください'); break; } const c = S.clients.find((x) => x.id === S.tClient); if (!c) break; const r = ref(db, ROOT + '/cover/' + c.id + '/' + t.dataset.k); if (t.dataset.act === 'covdone') { await set(r, { by: S.me, at: Date.now() }); toast('対応済みにしました'); } else { await remove(r); toast('元に戻しました'); } break; }
     case 'mandel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.manual || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた本人と相澤さんです'); break; } if (x && confirm((+x.ym.slice(5, 7)) + '月の手入力 ' + hrs(num(x.min)) + ' を削除しますか？')) { await remove(ref(db, ROOT + '/manual/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } break; }
     case 'plfill': { let last = ''; for (let i = 0; i < 12; i++) { const x = $('#pm' + i); if (x.value.trim()) last = x.value; else if (last) x.value = last; } toast('空いた月に入れました（保存を押すと確定）'); break; }
     case 'catadd': { const codes = catsSorted().map((x) => +x.code).filter((n) => isFinite(n)); const next = pad4((codes.length ? Math.max(...codes) : 0) + 1); await set(ref(db, ROOT + '/categories/' + uid()), { code: next, name: '新しい区分' }); toast('追加しました。名前を書き換えてください'); break; }
