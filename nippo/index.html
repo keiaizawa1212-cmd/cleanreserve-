@@ -95,6 +95,14 @@ table.t .num{text-align:right;white-space:nowrap}
 .login{max-width:440px;margin:60px auto;padding:26px}
 .mgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 @media(max-width:640px){.mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wrap{padding:12px}}
+.tsc{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:#1f232e}
+.tsc.on{background:#1a46d8;border-color:#1a46d8;color:#fff}
+.tsc .dot{margin:0}
+.tcls{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow-y:auto}
+.tcl{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 10px;font:inherit;cursor:pointer;color:#1f232e;max-width:100%}
+.tcl b{font-size:13.5px}.tcl small{font-size:11px;color:#6b7280}
+.tcl:hover{background:#f4f6fb}
+.tcl.on{border-color:#1a46d8;box-shadow:0 0 0 2px #1a46d8 inset;background:#eef2ff}
 .pbar{display:flex;align-items:stretch;margin:2px 0 12px;overflow-x:auto;border:1px solid #9aa3b5;border-radius:4px;width:max-content;max-width:100%;background:#fff}
 .pbar button{border:0;border-left:1px solid #c5cbd8;background:#fff;font:inherit;font-size:13px;min-width:34px;padding:5px 8px;cursor:pointer;color:#1f232e}
 .pbar button:hover:not(:disabled){background:#fdeee9}
@@ -695,21 +703,22 @@ function plDetailHTML() {
 }
 /* ----- 損益計算書（T勘定） ----- */
 function tacctHTML() {
-  const sid = isAdmin() ? null : S.me;
-  const cl = plClients().filter((c) => c.active !== false || c.id === S.tClient);
-  const mine = cl.filter((c) => isInvolved(c, S.me)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
-  const rest = cl.filter((c) => !isInvolved(c, S.me)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
-  const opt = (c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-  /* 「自分の担当だけ」：担当メンバーで自分にチェックが入っている会社だけを出す（最初はオン） */
-  const onlyMine = S.tMine !== false;
-  if (onlyMine && !S.tClient && mine.length === 1 && S.ready.nippo) S.tClient = mine[0].id;
-  const extra = onlyMine && S.tClient && !mine.some((c) => c.id === S.tClient) ? cl.filter((c) => c.id === S.tClient) : [];
-  const sel = '<select class="input" data-act="tcli" style="min-width:260px"><option value="">' + (onlyMine && !mine.length ? '担当にチェックが入っている会社がありません' : 'お客さんを選んでください') + '</option>' +
-    (onlyMine ? mine.concat(extra).map(opt).join('') : (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '')) + '</select>' +
-    '<label style="display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer"><input type="checkbox" data-act="tmine"' + (onlyMine ? ' checked' : '') + '>自分の担当だけ（' + mine.length + '社）</label>';
-  const head = '<div class="row"><h1>じぶん損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient), true) + '</div>' + (S.clients.find((x) => x.id === S.tClient) ? plBar(S.clients.find((x) => x.id === S.tClient)) : '');
+  /* 担当者の名前を押すと、その人にチェックが入っている会社（担当メンバー）が一覧で出る。最初は自分。何人でも選べる。「全員」で全社 */
+  const base = (isAdmin() ? S.clients : plClients()).filter((c) => c.active !== false || c.id === S.tClient);
+  if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : [];
+  const picked = S.tStaff;
+  const list = (picked.length ? base.filter((c) => picked.some((rid) => isInvolved(c, rid))) : base).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  if (!S.tClient && list.length === 1 && S.ready.nippo) S.tClient = list[0].id;
+  const chip = (on, act, id, label, col) => '<button class="tsc' + (on ? ' on' : '') + '" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + (on && col ? ' style="background:' + col + ';border-color:' + col + '"' : '') + '>' + (col ? '<i class="dot" style="background:' + (on ? '#fff' : col) + '"></i>' : '') + label + '</button>';
+  const staffChips = chip(!picked.length, 'tstaffall', '', '全員') + staffList().map((r) => chip(picked.includes(r.id), 'tstaff', r.id, esc(shortName(r)), colorOf(r.id))).join('');
+  const roleMark = (c) => picked.length ? picked.filter((rid) => isInvolved(c, rid)).map((rid) => esc(shortName(resById(rid) || { name: '' })) + '：' + roleText(c, rid)).join('／') : esc(teamLabel(c));
+  const cards = list.map((c) => '<button class="tcl' + (c.id === S.tClient ? ' on' : '') + '" data-act="tpick" data-id="' + esc(c.id) + '"><b>' + esc(c.name) + '</b><small>' + roleMark(c) + '</small></button>').join('');
+  const picker = '<div class="panel pad" style="margin-bottom:12px"><div class="row" style="gap:6px;margin-bottom:8px"><span style="font-weight:700;font-size:13px;margin-right:4px">担当者</span>' + staffChips + '</div>' +
+    '<div style="font-size:12px;color:#6b7280;margin-bottom:6px">' + (picked.length ? esc(picked.map((rid) => shortName(resById(rid) || { name: '' })).join('・')) + 'さんの担当先' : '全社') + '　' + list.length + '社（担当メンバーにチェックが入っている会社）</div>' +
+    '<div class="tcls">' + (cards || '<span class="hint">この人にチェックが入っている会社はありません（担当メンバーで設定します）。</span>') + '</div></div>';
+  const head = '<div class="row"><h1>じぶん損益計算書</h1><span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient), true) + '</div>' + picker + (S.clients.find((x) => x.id === S.tClient) ? plBar(S.clients.find((x) => x.id === S.tClient)) : '');
   const c = S.clients.find((x) => x.id === S.tClient);
-  if (!c) return head + '<div class="panel pad"><p class="hint">お客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
+  if (!c) return head + '<div class="panel pad"><p class="hint">上の一覧からお客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
   const p = plCalc(c), sv = p.sv, rate = num(S.settings.rate);
   /* 右（貸方）：売上 */
   const R = [['顧問料' + (p.single ? '（' + (+p.sel.slice(5, 7)) + '月分）' : '（' + p.booked.length + 'か月分）'), p.monthly]];
@@ -906,6 +915,9 @@ document.addEventListener('click', async (ev) => {
     case 'csv': exportCsv(); break;
     case 'plopen': S.plClient = t.dataset.id; S.plFrom = ''; render(); break;
     case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
+    case 'tstaff': { const id = t.dataset.id, a2 = Array.isArray(S.tStaff) ? S.tStaff.slice() : []; const k = a2.indexOf(id); if (k >= 0) a2.splice(k, 1); else a2.push(id); S.tStaff = a2; render(); break; }
+    case 'tstaffall': S.tStaff = []; render(); break;
+    case 'tpick': S.tClient = t.dataset.id; render(); break;
     case 'pbar': S.plN = +t.dataset.n; render(); break;
     case 'pball': S.plN = 0; S.plMode = 'cum'; render(); break;
     case 'tgoto': S.view = 'pl'; S.plClient = t.dataset.id; S.plFrom = 'tacct'; render(); window.scrollTo(0, 0); break;
