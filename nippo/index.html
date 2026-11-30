@@ -935,6 +935,14 @@ function tacctHTML() {
   } else if (p.sales && rate) {
     tips.push(['👍', 'あと' + hm2(be - hours) + 'までは黒字の範囲です（粗利率30%を保つなら、あと' + hm2(Math.max(0, Math.max(0, p.sales * 0.7 - p.exp) / rate - hours)) + '）。']);
   }
+  /* 粗利が低い（30%未満・赤字）ときのアドバイス：往査の時間と、報酬（単価）の見直し */
+  if (p.sales && gross / p.sales < 0.3) {
+    const isOusa = (k) => /往査/.test(catName(k) || '');
+    const ousaMin = p.ents.filter((e) => isOusa(e.catCode)).reduce((a2, e) => a2 + dur(e), 0) + p.man.filter((x) => isOusa(x.cat)).reduce((a2, x) => a2 + num(x.min), 0);
+    if (ousaMin > 0 && p.min) tips.push(['🚗', '往査に' + hm2(ousaMin / 60) + '（全体の' + Math.round(ousaMin / p.min * 100) + '%）かかっています。' + (ousaMin / p.min >= 0.15 ? '移動や訪問に時間がかかっているなら、ZOOMなどのオンライン打合せを活用するのも手です。' : '訪問が必要か見直し、ZOOMなどのオンライン打合せで済む回は切り替えるのも手です。')]);
+    else tips.push(['🚗', '往査（訪問）に時間がかかっていないか確認しましょう。移動が多いなら、ZOOMなどのオンライン打合せを活用するのも手です。']);
+    tips.push(['🤝', '作業を工夫しても粗利が出にくい場合は、報酬（単価）を上げる交渉について上司と相談しましょう。']);
+  }
   if (L.length >= 2 && p.min >= 300) { const top = L[0]; const sh = top.m / p.min; if (sh >= 0.7) tips.push(['👥', esc((resById(top.rid) || {}).name || '') + 'さんに工数が集中しています（' + Math.round(sh * 100) + '%）。分担の見直しや、手順の共有を考えてみてください。']); }
   const rvMin = L.filter((x) => { const rs = rolesOf(c, x.rid); return rs.length && rs.every((k) => k === 'rv'); }).reduce((a, x) => a + x.m, 0);
   if (p.min >= 120 && rvMin / p.min > 0.3) tips.push(['🔍', 'レビューに全体の' + Math.round(rvMin / p.min * 100) + '%かかっています。チェックリスト化や、入力段階での確認で減らせるかもしれません。']);
