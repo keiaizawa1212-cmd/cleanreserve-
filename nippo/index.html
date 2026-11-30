@@ -293,7 +293,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -389,7 +389,8 @@ function hrsInsert(i) {
   S.hrsDraft = { key: S.me + '/' + S.date, text: el.value };
   el.focus(); el.setSelectionRange(el.value.length, el.value.length);
 }
-function hrsHTML(rid) {
+function hrsHTML(rid) { return hrsHTML0(rid) + hcHTML(rid, S.date); }
+function hrsHTML0(rid) {
   const h = (((S.hrs || {})[rid] || {})[S.date]) || {};
   const mine = rid === S.me;
   return '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">ほうれん草（報告・連絡・相談）</h2>' +
@@ -467,7 +468,7 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
-    missHTML(rid, days) +
+    (rid === S.me ? hcBannerHTML() : '') + missHTML(rid, days) +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
@@ -545,6 +546,32 @@ function missHTML(rid, days) {
   return '<div class="panel pad" style="background:#fff5f5;border:1px solid #fca5a5;margin-bottom:10px"><div style="font-weight:800;color:#b91c1c;margin-bottom:6px">⚠️ 勤務時間（9:00〜17:00）に記録のない時間があります（計 ' + hm(tot) + '）</div>' +
     rows.map((x) => '<div class="row" style="gap:6px;margin:3px 0;align-items:center">' + (days.length > 1 ? '<b style="min-width:84px;font-size:13px">' + shortDate(x.d) + '</b>' : '') + x.m.map((iv) => '<button class="pill" style="border-color:#fca5a5;color:#b91c1c;font-weight:700" data-act="gapnew" data-s="' + iv[0] + '" data-e="' + iv[1] + '" data-date="' + x.d + '">＋ ' + gapLabel(iv) + ' を記録</button>').join('') + '</div>').join('') +
     '<p class="hint" style="margin:6px 0 0">押すとその時間ぴったりで記録画面が開きます（タイムラインの赤い斜線の部分を押しても同じです）。昼休み 12:00〜13:00、土日祝・年末年始、申一郎の有給・時間有休の時間は除いています。</p></div>';
+}
+
+/* ----- 日報へのコメント（相澤⇔本人） nippo/hcomments/{rid}/{date}/{id} = {by, text, at, readAt} ----- */
+const hcList = (rid, d) => Object.entries(((S.hc || {})[rid] || {})[d] || {}).map(([id, x]) => ({ ...x, id })).sort((a, b) => a.at - b.at);
+const canHc = (rid) => isAdmin() || rid === S.me;
+function hcUnread() {   /* 自分の日報に、ほかの人（相澤）から来たまだ読んでいないコメント */
+  const out = []; Object.entries((S.hc || {})[S.me] || {}).forEach(([d, o]) => Object.values(o || {}).forEach((x) => { if (x.by !== S.me && !x.readAt) out.push(d); }));
+  return [...new Set(out)].sort();
+}
+function hcHTML(rid, d) {
+  const list = hcList(rid, d);
+  if (!list.length && !canHc(rid)) return '';
+  const nm = (id) => esc(((resById(id) || {}).name || '').split(/[\s　]+/)[0] || '');
+  return '<div class="panel pad"><h2 style="margin:0 0 8px">💬 コメント' + (rid === S.me ? '' : '（' + esc((resById(rid) || {}).name || '') + 'さんの日報へ）') + '</h2>' +
+    (list.length ? list.map((x) => '<div style="display:flex;gap:8px;margin:6px 0;' + (x.by === rid ? '' : 'flex-direction:row-reverse') + '"><div style="max-width:80%;background:' + (x.by === rid ? '#f1f5f9' : '#eef4ff') + ';border-radius:12px;padding:8px 12px"><div style="font-size:11.5px;color:#64748b;margin-bottom:2px"><b style="color:' + colorOf(x.by) + '">' + nm(x.by) + '</b>　' + new Date(x.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + (x.by === S.me && x.readAt ? '　<span style="color:#15803d">既読</span>' : '') + '</div><div style="white-space:pre-wrap;font-size:14px;line-height:1.6">' + esc(x.text) + '</div>' +
+      (x.by === S.me ? '<div style="text-align:right"><button class="btn sm" data-act="hcdel" data-id="' + esc(x.id) + '" data-rid="' + esc(rid) + '" data-d="' + d + '" style="font-size:11px;padding:1px 8px;margin-top:4px">削除</button></div>' : '') + '</div></div>').join('') : '<p class="hint">まだコメントはありません。</p>') +
+    (canHc(rid) ? '<div class="row" style="gap:8px;margin-top:8px;align-items:flex-end"><textarea id="hcText" class="input" rows="2" style="flex:1;resize:vertical" placeholder="' + (rid === S.me ? '返信を書く' : 'この日の日報へのコメントを書く（本人の日誌郎に表示されます）') + '"></textarea><button class="btn primary" data-act="hcadd" data-rid="' + esc(rid) + '" data-d="' + d + '">送る</button></div>' : '') + '</div>';
+}
+function hcMarkRead() {
+  if (S.view !== 'day' || S.who !== S.me || (S.dateTo && S.dateTo > S.date)) return;
+  const upd = {}; hcList(S.me, S.date).forEach((x) => { if (x.by !== S.me && !x.readAt) upd[ROOT + '/hcomments/' + S.me + '/' + S.date + '/' + x.id + '/readAt'] = Date.now(); });
+  if (Object.keys(upd).length) update(ref(db), upd).catch(() => {});
+}
+function hcBannerHTML() {
+  const ds = hcUnread(); if (!ds.length) return '';
+  return '<div class="panel pad" style="background:#eef4ff;border:1px solid #bcd0f7;margin-bottom:10px"><b>💬 日報にコメントが届いています</b>　' + ds.map((d) => '<button class="pill" data-act="hcgo" data-d="' + d + '">' + shortDate(d) + '</button>').join(' ') + '<span class="hint">（押すとその日を開きます）</span></div>';
 }
 
 /* ----- 記録ダイアログ ----- */
@@ -1154,6 +1181,10 @@ document.addEventListener('click', async (ev) => {
     case 'save': saveDlg(); break;
     case 'hrssave': hrsSave(false); break;
     case 'hrssend': hrsSave(true); break;
+    case 'hcadd': { const rid = t.dataset.rid, d = t.dataset.d, el = $('#hcText'), text = el ? el.value.trim() : ''; if (!text) { toast('コメントを書いてください'); break; } if (!canHc(rid)) break;
+      try { await set(ref(db, ROOT + '/hcomments/' + rid + '/' + d + '/' + uid()), { by: S.me, text, at: Date.now() }); toast(rid === S.me ? '返信しました' : 'コメントしました（本人の日誌郎に表示されます）'); } catch (e) { toast('保存できませんでした：' + e.message); } break; }
+    case 'hcdel': { if (!confirm('このコメントを削除しますか？')) break; await remove(ref(db, ROOT + '/hcomments/' + t.dataset.rid + '/' + t.dataset.d + '/' + t.dataset.id)); toast('削除しました'); break; }
+    case 'hcgo': S.date = t.dataset.d; S.dateTo = ''; S.view = 'day'; S.who = S.me; render(); setTimeout(() => { const x = $('#hcText'); if (x) x.scrollIntoView({ block: 'center' }); }, 50); break;
     case 'hrstpl': hrsInsert(+t.dataset.i); break;
     case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + (S.dlg.e.date || S.date) + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
     case 'import': importResv(); break;
@@ -1274,6 +1305,7 @@ document.addEventListener('keydown', (ev) => {
 
 /* タイムラインのクリック・ドラッグ */
 function afterRender() {
+  hcMarkRead();
   const nSlots = (H1 - H0) * 60 / SLOT;
   document.querySelectorAll('.track[data-date]').forEach((tr) => {
     const date = tr.dataset.date, box = tr.querySelector('.sel');
