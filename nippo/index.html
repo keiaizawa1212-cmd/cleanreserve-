@@ -198,6 +198,8 @@ const PAL = ['#1a46d8','#ea580c','#0d9488','#7c3aed','#db2777','#16a34a','#92400
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = (s) => String(s || '').replace(/[\s　]+/g, '');
+/* 残業タブを見られるのは相澤さん・北村さんだけ */
+const canOt = () => { const r = meRes(); return !!r && (norm(r.name) === ADMIN || norm(r.name).startsWith('北村')); };
 const pad = (n) => String(n).padStart(2, '0');
 const toMin = (s) => { const p = String(s).split(':'); return (+p[0]) * 60 + (+p[1] || 0); };
 const fromMin = (m) => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
@@ -323,8 +325,9 @@ function render() {
   if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
+  if (S.view === 'ot' && !canOt()) S.view = 'day';
   const r = meRes();
-  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ['ot', '残業'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ...(canOt() ? [['ot', '残業']] : []), ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
   let body = '';
   if (S.view === 'day') body = dayHTML();
   else if (S.view === 'agg') body = aggHTML();
@@ -1078,7 +1081,7 @@ function otDay(rid, date) {
 const minashiOf = (rid) => num(((S.settings || {}).minashi || {})[rid]);
 function otHTML() {
   const ym = S.otYm || ymOf(today());
-  const people = isAdmin() ? staffList() : staffList().filter((r) => r.id === S.me);
+  const people = staffList();
   const wd = ['日', '月', '火', '水', '木', '金', '土'];
   const rows = people.map((r) => {
     const days = Object.keys(S.entries[r.id] || {}).filter((d) => ymOf(d) === ym).sort();
