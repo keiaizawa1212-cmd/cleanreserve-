@@ -901,7 +901,7 @@ function tacctHTML() {
   const item = (ic, l, v, sub, bg, vc) => '<div class="ti" style="display:flex;align-items:center;gap:10px;background:' + (bg || '#fff') + ';border-radius:14px;padding:9px 12px;margin-bottom:8px;box-shadow:0 1px 0 rgba(31,35,46,.06)">' + ic +
     '<div class="ti-l" style="flex:1;min-width:0"><div style="font-weight:700">' + l + '</div>' + (sub ? '<div class="ti-s" style="font-size:11.5px;color:#6b7280">' + sub + '</div>' : '') + '</div><div class="ti-v" style="font-weight:800;font-size:15.5px;white-space:nowrap;color:' + (vc || '#1f232e') + '">' + v + '<span style="font-size:11px;font-weight:700;margin-left:2px">円</span></div></div>';
   const bar = (v, col) => total ? '<div class="tbar" style="height:6px;border-radius:999px;background:rgba(0,0,0,.06);margin:-4px 12px 10px;overflow:hidden"><div style="height:100%;width:' + Math.max(2, v / total * 100) + '%;background:' + col + ';border-radius:999px"></div></div>' : '';
-  const left = (L.length ? L.map((x) => item(avatar(x.rid), esc((resById(x.rid) || {}).name || x.rid), yen(x.v), catBreak(p.whoCat[x.rid]) + '<br>計 ' + hrs(x.m) + ' × ' + yen(rate) + '円' + (p.manWho[x.rid] ? '（うち手入力 ' + hrs(p.manWho[x.rid]) + '）' : ''), '#fff') + bar(x.v, colorOf(x.rid))).join('') : '<div style="text-align:center;color:#8a8f9c;padding:18px">🕊️ この期間の工数はありません</div>') +
+  const left = (L.length ? L.map((x) => item(avatar(x.rid), esc((resById(x.rid) || {}).name || x.rid), yen(x.v), catBreak(p.whoCat[x.rid]) + '<br>計 ' + hrs(x.m) + ' × ' + yen(rate) + '円' + (p.manWho[x.rid] ? '（うち過去分調整入力 ' + hrs(p.manWho[x.rid]) + '）' : ''), '#fff') + bar(x.v, colorOf(x.rid))).join('') : '<div style="text-align:center;color:#8a8f9c;padding:18px">🕊️ この期間の工数はありません</div>') +
     E.map(([k, o]) => item(icon('💴', '#ffe9d6'), esc(k), yen(o.v), '支払った費用・' + [...new Set(o.ms)].sort().map((m) => +m.slice(5, 7) + '月').join('・'), '#fff') + bar(o.v, '#f59e0b')).join('');
   const right = R.map(([l, v, ic]) => item(icon(ic || '✨', '#e0ecff'), esc(l), yen(v), '', '#fff') + bar(v, '#5b8def')).join('') +
     (p.nencho && !p.nenchoOn && !p.single ? '<div class="ti" style="display:flex;align-items:center;gap:10px;border:2px dashed #c9d6f2;border-radius:14px;padding:8px 12px;margin-bottom:8px;color:#8a94ab">' + icon('⏳', '#eef2fa') + '<div class="ti-l" style="flex:1">年末調整関連収入<div class="ti-s" style="font-size:11.5px">' + (+p.nenchoM.slice(0, 4)) + '年1月に計上予定</div></div><div class="ti-v" style="font-weight:700;white-space:nowrap">' + yen(p.nencho) + '円</div></div>' : '') +
@@ -944,7 +944,7 @@ function tacctHTML() {
   /* わかること（事実）：分かる情報はすべて出す */
   const facts = [];
   if (sv.carried) facts.push(['🔁', 'この1年の売上はまだ入力されていないので、前の1年と同じ金額（顧問料 月' + yen(Object.values(sv.m || {})[0] || 0) + '円・決算料 ' + yen(sv.kessan || 0) + '円）で計算しています。変わる場合は「担当先の損益」で直してください。']);
-  if (p.manMin) facts.push(['✍️', 'このうち手入力の工数は' + hrs(p.manMin) + '（日誌郎の記録は' + hrs(p.actMin) + '）。']);
+  if (p.manMin) facts.push(['✍️', 'このうち過去分調整入力の工数は' + hrs(p.manMin) + '（日誌郎の記録は' + hrs(p.actMin) + '）。']);
   if (p.ents.length || p.man.length) {
     const days = new Set(p.ents.map((e) => e.date)).size, last = p.ents.map((e) => e.date).sort().pop();
     if (p.ents.length) facts.push(['🗓️', '日誌郎の記録は' + p.ents.length + '件・' + days + '日分。1回あたり平均' + hrs(p.actMin / p.ents.length) + '。最後の記録は' + shortDate(last) + '。']);
