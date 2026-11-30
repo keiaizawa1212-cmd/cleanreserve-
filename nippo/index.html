@@ -393,11 +393,11 @@ function hrsHTML(rid) {
   const h = (((S.hrs || {})[rid] || {})[S.date]) || {};
   const mine = rid === S.me;
   return '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">ほうれん草（報告・連絡・相談）</h2>' +
-    (h.sentAt ? '<span class="chip">相澤さんに送信済み ' + new Date(h.sentAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</span>' : '') + '</div>' +
+    (h.sentAt ? '<span class="chip">相澤に送信済み ' + new Date(h.sentAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</span>' : '') + '</div>' +
     (mine ? '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><select id="hrsClient" class="input" style="max-width:260px" data-act="hrsclient"><option value="">お客さん（選ぶと文に入ります）</option>' + S.clients.filter((c) => c.active !== false && isInvolved(c, S.me)).concat(S.clients.filter((c) => c.active !== false && !isInvolved(c, S.me))).map((c) => '<option value="' + esc(c.id) + '"' + (S.hrsClient === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select><span class="hint">↓押すと文章が入ります（何個でも）</span></div>' +
       '<div class="row" style="gap:6px;margin-bottom:8px">' + HRS_TPL.map((t, i) => '<button class="pill" data-act="hrstpl" data-i="' + i + '">＋ ' + esc(t[0]) + '</button>').join('') + '</div>' +
-      '<textarea id="hrsText" class="input" rows="6" style="width:100%;resize:vertical" placeholder="上のボタンを押すか、自由に書いてください。ふだんは「保存」だけ（メールは届きません）。報告・相談などがあれば「保存して相澤さんに送る」を押してください。">' + esc(S.hrsDraft && S.hrsDraft.key === S.me + '/' + S.date ? S.hrsDraft.text : (h.text || '')) + '</textarea>' +
-      '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px;align-items:center"><span class="hint">ふだんは「保存」だけでOK（相澤さんにメールは届きません）。報告・相談などがあれば「保存して相澤さんに送る」を押してください</span><button class="btn primary" data-act="hrssave">保存</button><button class="btn" data-act="hrssend">📨 保存して相澤さんに送る</button></div>'
+      '<textarea id="hrsText" class="input" rows="6" style="width:100%;resize:vertical" placeholder="上のボタンを押すか、自由に書いてください。ふだんは「保存」だけ（メールは届きません）。報告・相談などがあれば「保存して相澤に送る」を押してください。">' + esc(S.hrsDraft && S.hrsDraft.key === S.me + '/' + S.date ? S.hrsDraft.text : (h.text || '')) + '</textarea>' +
+      '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px;align-items:center"><span class="hint">ふだんは「保存」だけでOK（相澤にメールは届きません）。報告・相談などがあれば「保存して相澤に送る」を押してください</span><button class="btn primary" data-act="hrssave">保存</button><button class="btn" data-act="hrssend">📨 保存して相澤に送る</button></div>'
       : (h.text ? '<div style="white-space:pre-wrap;font-size:14px;line-height:1.7">' + esc(h.text) + '</div>' : '<p class="hint">この日のほうれん草はありません。</p>')) + '</div>';
 }
 async function hrsSave(send) {
@@ -415,7 +415,7 @@ async function hrsSave(send) {
   } else if (prev.sentText) rec.sentText = prev.sentText;
   if (send && !MAIL_URL) toast('メール送信はまだ準備中です');
   S.hrsDraft = null;
-  try { await set(ref(db, path), rec); toast(sent ? '保存して相澤さんに送りました' : !send ? '保存しました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
+  try { await set(ref(db, path), rec); toast(sent ? '保存して相澤に送りました' : !send ? '保存しました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 const MAX_RANGE = 62;   // 範囲表示は最大2か月分
 const rangeDays = () => { if (!S.dateTo || S.dateTo <= S.date) return [S.date]; const out = []; let d = S.date; while (d <= S.dateTo && out.length < MAX_RANGE) { out.push(d); d = addDays(d, 1); } return out; };
