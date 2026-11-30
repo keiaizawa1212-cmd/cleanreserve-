@@ -73,6 +73,10 @@ table.t .num{text-align:right;white-space:nowrap}
 .blk{position:absolute;top:8px;bottom:8px;border-radius:6px;padding:5px 7px;overflow:hidden;cursor:pointer;font-size:12px;line-height:1.35}
 .blk b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#4a4f5e}
+.rz{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2;touch-action:none}
+.rz-l{left:-5px}.rz-r{right:-3px}
+.rz:hover,.blk.rzing .rz{background:rgba(26,70,216,.25)}
+.blk.rzing{box-shadow:0 0 0 2px #1a46d8;z-index:3}
 .blk.fix{background:#fff7ed!important;border:1px dashed #ea580c!important;border-left:5px solid #ea580c!important}
 .sel{position:absolute;top:4px;bottom:4px;background:rgba(26,70,216,.15);border:1px dashed var(--blue);border-radius:6px;pointer-events:none}
 /* ダイアログ */
@@ -405,7 +409,8 @@ function blocksHTML(rid, list) {
     const c = clientById(e.clientId), col = colorOf(rid), fix = !e.clientId || !e.catCode;
     return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
       '<b>' + esc(c ? (c.id === OFFICE.id ? '事務所内' : c.name) : '要入力：会社') + '</b>' +
-      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span>' + e.start + '〜' + e.end + '</span></div>';
+      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + '</span>' +
+      '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
   }).join('');
 }
 const hm = (min) => Math.floor(min / 60) + '時間' + (min % 60 ? (min % 60) + '分' : '');
@@ -1023,7 +1028,7 @@ document.addEventListener('click', async (ev) => {
     case 'today': { const n = rangeDays().length; S.date = today(); if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); break; }
     case 'rng': { const n = t.dataset.n; if (n === '1') S.dateTo = ''; else if (n === 'month') { const ym = ymOf(S.date); S.date = ym + '-01'; const nx = ymAdd(ym, 1) + '-01'; S.dateTo = addDays(nx, -1); } else S.dateTo = addDays(S.date, +n - 1); render(); break; }
     case 'new': { const n = new Date(), m = Math.max(H0 * 60, Math.min((H1 - 1) * 60, n.getHours() * 60 - (n.getHours() * 60) % SLOT)); openNew(m, m + 60); break; }
-    case 'edit': { const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
+    case 'edit': { if (Date.now() - (S.rzAt || 0) < 400) break;  const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
     case 'save': saveDlg(); break;
     case 'hrssave': hrsSave(false); break;
@@ -1162,6 +1167,35 @@ function afterRender() {
         const lo = Math.min(a, b), hi = Math.max(a, b) + 1;
         const s = H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : s + 60;
         openNew(s, e, date);
+      };
+      window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    });
+  });
+  /* 記録の左右の端をドラッグして、開始・終了の時刻を変える（5分きざみ） */
+  document.querySelectorAll('.blk .rz').forEach((h) => {
+    h.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      const blk = h.closest('.blk'), tr = blk.closest('.track'); if (!tr) return;
+      const date = blk.dataset.date, id = blk.dataset.id, e = dayEntries(S.who, date).find((x) => x.id === id); if (!e) return;
+      const edge = h.dataset.edge, span = (H1 - H0) * 60, r = tr.getBoundingClientRect();
+      let s0 = toMin(e.start), e0 = toMin(e.end);
+      const others = dayEntries(S.who, date).filter((x) => x.id !== id);
+      const lo = edge === 's' ? Math.max(H0 * 60, ...others.filter((x) => toMin(x.end) <= toMin(e.start)).map((x) => toMin(x.end))) : s0 + 5;
+      const hi = edge === 'e' ? Math.min(H1 * 60, ...others.filter((x) => toMin(x.start) >= toMin(e.end)).map((x) => toMin(x.start))) : e0 - 5;
+      const tl = blk.querySelector('.blk-t'); blk.classList.add('rzing');
+      const mv = (m) => {
+        let t = Math.round((H0 * 60 + (m.clientX - r.left) / r.width * span) / 5) * 5; t = Math.max(lo, Math.min(hi, t));
+        if (edge === 's') s0 = t; else e0 = t;
+        blk.style.left = ((s0 - H0 * 60) / span * 100) + '%'; blk.style.width = ((e0 - s0) / span * 100) + '%';
+        if (tl) tl.textContent = fromMin(s0) + '〜' + fromMin(e0);
+      };
+      const up = async () => {
+        window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
+        blk.classList.remove('rzing'); S.rzAt = Date.now();
+        const ns = fromMin(s0), ne = fromMin(e0);
+        if (ns === e.start && ne === e.end) return;
+        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
+        catch (err) { toast('保存できませんでした：' + err.message); render(); }
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
     });
