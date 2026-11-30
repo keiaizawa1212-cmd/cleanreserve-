@@ -619,7 +619,7 @@ async function saveDlg() {
 const CLIENT_TYPES = ['外出', '来客', 'ウェブ打合せ', '所内打合せ'];   // 会社名が見つかれば作業区分を DEFAULT_CAT に
 const DEFAULT_CAT = '0002';                              // 月次業務
 const OFFICE_TYPES = ['所内打合せ', '事務所行事'];        // 会社名がなければ「事務所内」＋0010
-const SKIP_TYPES = ['休暇', '出勤日'];                    // 取り込まない
+const SKIP_TYPES = ['休暇'];                            // 取り込まない（出勤日は取り込む）
 // 用件「〔田中〕ピッコリーノ動物病院」→「ピッコリーノ動物病院」
 const resvText = (x) => String(x.purpose || '').replace(/^\s*[〔\[【(（][^〕\]】)）]*[〕\]】)）]\s*/, '').trim();
 // 会社名の比較用：全角半角・空白・法人格をそろえる
