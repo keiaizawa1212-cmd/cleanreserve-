@@ -62,6 +62,8 @@ table.t tr.sel td{background:#e8eefc}
 .login{max-width:440px;margin:60px auto;padding:26px}
 .muted{color:#8a8f9c}
 .sec{font-size:13px;font-weight:800;color:#4a4f5e;border-bottom:1px solid var(--line2);padding-bottom:4px;margin-top:4px}
+.tab.rehome{background:#1a46d8!important;color:#fff!important;border:0!important;border-radius:999px!important;margin:5px 6px!important;padding:6px 16px!important;font-weight:800!important;box-shadow:0 2px 6px rgba(26,70,216,.35);text-decoration:none;white-space:nowrap;align-self:center}
+.tab.rehome:hover{background:#1538a8!important}
 </style>
 </head>
 <body>
@@ -169,7 +171,7 @@ function render() {
   if (!S.ok) { app.innerHTML = loginHTML(); return; }
   const tabs = [['clients', 'お客さん'], ['staff', '担当者'], ['fields', '項目の設定']];
   app.innerHTML = '<div class="tabbar"><span class="brand">源五郎</span><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
-    '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span><span class="chip">相澤さんで入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
+    '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span><span class="chip">相澤さんで入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
     '<div class="wrap">' + (S.view === 'clients' ? clientsHTML() : S.view === 'staff' ? staffHTML() : fieldsHTML()) + '</div>';
 }
 
