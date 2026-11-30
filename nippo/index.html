@@ -701,6 +701,7 @@ function plDetailHTML() {
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const line = (l, v, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:5px 0">' + l + '</td><td style="padding:5px 0;text-align:right">' + v + '</td></tr>';
   return '<div class="row"><a href="#" data-act="plback" style="font-weight:700;text-decoration:none">' + (S.plFrom === 'tacct' ? '◀ じぶん損益計算書へ' : '◀ 一覧へ') + '</a><h1>' + esc(c.name) + '</h1><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span>' +
+    '<button class="btn sm" data-act="togo" data-id="' + esc(c.id) + '" style="font-weight:800;color:#1a46d8">🧾 じぶん損益計算書で見る</button>' +
     plCtl(c) +
     '<span class="chip">' + plRangeLabel(p) + '</span></div>' +
     (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（割二郎の担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。</p></div>' : '') +
@@ -996,6 +997,8 @@ document.addEventListener('click', async (ev) => {
     case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
     case 'tstaff': S.tStaff = [t.dataset.id]; S.tRole = ''; render(); break;
     case 'tstaffall': S.tStaff = []; S.tRole = ''; render(); break;
+    case 'togo': { const id = t.dataset.id, c = S.clients.find((x) => x.id === id); S.view = 'tacct'; S.tClient = id; S.tQ = ''; S.tRole = '';
+      if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : []; const who = S.tStaff[0]; if (who && c && !isInvolved(c, who)) S.tStaff = []; render(); window.scrollTo(0, 0); break; }
     case 'trole': S.tRole = t.dataset.k; render(); break;
     case 'tpick': S.tClient = t.dataset.id; render(); break;
     case 'pbar': S.plN = +t.dataset.n; render(); break;
