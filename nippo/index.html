@@ -78,6 +78,12 @@ table.t .num{text-align:right;white-space:nowrap}
 .rz:hover,.blk.rzing .rz{background:rgba(26,70,216,.25)}
 .blk.rzing{box-shadow:0 0 0 2px #1a46d8;z-index:3}
 .blk.fix{background:#fff7ed!important;border:1px dashed #ea580c!important;border-left:5px solid #ea580c!important}
+.gap{position:absolute;top:8px;bottom:8px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:11px;font-weight:700}
+.gap span{white-space:nowrap;padding:0 2px}
+.gap-miss{background:repeating-linear-gradient(135deg,#fee2e2 0 6px,#fff5f5 6px 12px);border:1.5px dashed #dc2626;color:#b91c1c}
+.gap-free{background:#f6f7fb;border:1px dashed #b8bfcf;color:#6b7280}
+.gap:hover{filter:brightness(.95);box-shadow:0 0 0 2px #1a46d8}
+.tl-row.multi .gap{top:3px;bottom:3px}.tl-row.compact .gap span{display:none}
 .sel{position:absolute;top:4px;bottom:4px;background:rgba(26,70,216,.15);border:1px dashed var(--blue);border-radius:6px;pointer-events:none}
 /* ダイアログ */
 .ov{position:fixed;inset:0;background:rgba(31,35,46,.45);z-index:90;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto}
@@ -290,6 +296,8 @@ async function boot() {
     S.clients = Object.entries(S.mclients || {}).map(([id, c]) => ({ ...c, id, staff: (S.kapStaff || {})[id] || '' }))
       .filter((c) => c.name && !(c.apps && c.apps.nippo === false)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
   };
+  onValue(ref(db, 'yukyu/dayreqs'), (s) => { S.ydays = s.val() || {}; dataRender(); }, () => {});
+  onValue(ref(db, 'yukyu/reqs'), (s) => { S.yhours = s.val() || {}; dataRender(); }, () => {});
   onValue(ref(db, 'master/clients'), (s) => { S.mclients = s.val() || {}; rebuild(); S.ready.clients = true; dataRender(); }, () => { S.ready.clients = true; toast('会社一覧を読み込めませんでした'); dataRender(); });
   onSnapshot(collection(getFirestore(capApp), 'clients'), (snap) => {
     const m = {}; snap.docs.forEach((d) => { m[d.id] = (d.data() || {}).staff || ''; }); S.kapStaff = m; rebuild(); dataRender();
@@ -403,6 +411,12 @@ async function hrsSave(send) {
 const MAX_RANGE = 62;   // 範囲表示は最大2か月分
 const rangeDays = () => { if (!S.dateTo || S.dateTo <= S.date) return [S.date]; const out = []; let d = S.date; while (d <= S.dateTo && out.length < MAX_RANGE) { out.push(d); d = addDays(d, 1); } return out; };
 const shortDate = (s) => { const d = new Date(s + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）'; };
+/* 空き時間をタイムラインに出す（押すとその時間ぴったりで記録できる） */
+function gapsHTML(rid, d) {
+  const g = dayGaps(rid, d), span = (H1 - H0) * 60, clip = ([a, b]) => [Math.max(a, H0 * 60), Math.min(b, H1 * 60)];
+  const one = (iv, cls, tip) => { const [a, b] = clip(iv); if (b <= a) return ''; return '<div class="gap ' + cls + '" data-act="gapnew" data-s="' + iv[0] + '" data-e="' + iv[1] + '" data-date="' + d + '" style="left:' + ((a - H0 * 60) / span * 100) + '%;width:' + ((b - a) / span * 100) + '%" title="' + tip + gapLabel(iv) + '（押すとこの時間で記録）"><span>' + gapLabel(iv) + '</span></div>'; };
+  return g.miss.map((iv) => one(iv, 'gap-miss', '未入力 ')).join('') + g.extra.map((iv) => one(iv, 'gap-free', '空き ')).join('');
+}
 function blocksHTML(rid, list) {
   return list.map((e) => {
     const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
@@ -432,7 +446,7 @@ function dayHTML() {
       ? '<b style="font-size:' + (rowH < 34 ? 12 : 13.5) + 'px">' + shortDate(d) + '</b><span style="margin-left:auto;color:#5c6270;font-size:12px">' + (dt ? hm(dt) : '') + '</span>'
       : '<i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b>';
     return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
-      '<div class="tl-lab">' + lab + '</div><div class="track" data-date="' + d + '">' + slots + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
+      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
   }).join('');
   const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
   const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
@@ -444,6 +458,7 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
+    missHTML(rid, days) +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
@@ -451,11 +466,62 @@ function dayHTML() {
     (multi ? '' : hrsHTML(rid));
 }
 
+/* ----- 勤務時間の埋まりチェック -----
+   平日（土日・祝日・12/29〜1/3を除く）の 9:00〜12:00 と 13:00〜17:00 に記録がない時間を「未入力」とする（日誌郎を使い始めた日から）。
+   申一郎の有給（1日・半休）と時間有休（申請中・承認済み）の時間は除く。今日は今の時刻まで、明日以降は見ない */
+const WORK_IV = [[9 * 60, 12 * 60], [13 * 60, 17 * 60]];
+const HOL_CACHE = {};
+function jpHolidays(y) {
+  if (HOL_CACHE[y]) return HOL_CACHE[y];
+  const set2 = new Set(), d2 = (m, d) => y + '-' + pad(m) + '-' + pad(d);
+  const nthMon = (m, n) => { const f = new Date(y, m - 1, 1).getDay(); return 1 + ((8 - f) % 7) + (n - 1) * 7; };
+  ['01-01', '02-11', '02-23', '04-29', '05-03', '05-04', '05-05', '08-11', '11-03', '11-23'].forEach((md) => set2.add(y + '-' + md));
+  set2.add(d2(1, nthMon(1, 2))); set2.add(d2(7, nthMon(7, 3))); set2.add(d2(9, nthMon(9, 3))); set2.add(d2(10, nthMon(10, 2)));
+  const k = y - 1980; set2.add(d2(3, Math.floor(20.8431 + 0.242194 * k - Math.floor(k / 4)))); set2.add(d2(9, Math.floor(23.2488 + 0.242194 * k - Math.floor(k / 4))));
+  [...set2].sort().forEach((h) => { if (new Date(h + 'T00:00:00').getDay() === 0) { let x = addDays(h, 1); while (set2.has(x)) x = addDays(x, 1); set2.add(x); } });
+  for (let d = d2(9, 1); d < d2(10, 1); d = addDays(d, 1)) if (!set2.has(d) && set2.has(addDays(d, -1)) && set2.has(addDays(d, 1)) && new Date(d + 'T00:00:00').getDay() !== 0) set2.add(d);
+  return (HOL_CACHE[y] = set2);
+}
+const isOffDay = (d) => { const w = new Date(d + 'T00:00:00').getDay(), md = d.slice(5); return w === 0 || w === 6 || jpHolidays(+d.slice(0, 4)).has(d) || md >= '12-29' || md <= '01-03'; };
+/* 区間の引き算 */
+const ivSub = (base, cut) => { let out = base.slice(); cut.forEach(([a, b]) => { const n = []; out.forEach(([x, y]) => { if (b <= x || a >= y) n.push([x, y]); else { if (a > x) n.push([x, a]); if (b < y) n.push([b, y]); } }); out = n; }); return out; };
+function leaveIv(rid, d) {
+  const out = [];
+  Object.values(S.ydays || {}).forEach((r) => { if (r.rid !== rid || !['pending', 'approved'].includes(r.status)) return; const to = r.kind === 'full' ? (r.to || r.from) : r.from; if (d < r.from || d > to) return; out.push(r.kind === 'am' ? [9 * 60, 12 * 60] : r.kind === 'pm' ? [13 * 60, 17 * 60] : [0, 24 * 60]); });
+  Object.values(S.yhours || {}).forEach((r) => { if (r.rid === rid && r.date === d && ['pending', 'approved'].includes(r.status)) out.push([(+r.start) * 60, (+r.end) * 60]); });
+  return out;
+}
+/* その日の未入力（勤務時間内）と、記録と記録の間の空き（勤務時間外） */
+function dayGaps(rid, d) {
+  const ents = dayEntries(rid, d).map((e) => [toMin(e.start), toMin(e.end)]);
+  let miss = [];
+  const first = Object.keys(S.entries[rid] || {}).sort()[0];   /* 日誌郎を使い始めた日より前は見ない */
+  if (!isOffDay(d) && d <= today() && first && d >= first) {
+    let need = WORK_IV.slice();
+    if (d === today()) { const n = new Date(), nm = n.getHours() * 60 + n.getMinutes(); need = ivSub(need, [[nm, 24 * 60]]); }
+    miss = ivSub(ivSub(need, leaveIv(rid, d)), ents).filter(([a, b]) => b - a >= 5);
+  }
+  const srt = ents.slice().sort((x, y) => x[0] - y[0]), between = [];
+  let end = -1; srt.forEach(([a, b]) => { if (end >= 0 && a - end >= 5) between.push([end, a]); end = Math.max(end, b); });
+  const extra = ivSub(between, miss.concat(!isOffDay(d) && d <= today() ? [[9 * 60, 17 * 60]] : [])).filter(([a, b]) => b - a >= 5);
+  return { miss, extra };
+}
+const gapLabel = ([a, b]) => fromMin(a) + '〜' + fromMin(b);
+
+function missHTML(rid, days) {
+  const rows = days.map((d) => ({ d, m: dayGaps(rid, d).miss })).filter((x) => x.m.length);
+  if (!rows.length) return '';
+  const tot = rows.reduce((s2, x) => s2 + x.m.reduce((a, [p, q]) => a + q - p, 0), 0);
+  return '<div class="panel pad" style="background:#fff5f5;border:1px solid #fca5a5;margin-bottom:10px"><div style="font-weight:800;color:#b91c1c;margin-bottom:6px">⚠️ 勤務時間（9:00〜17:00）に記録のない時間があります（計 ' + hm(tot) + '）</div>' +
+    rows.map((x) => '<div class="row" style="gap:6px;margin:3px 0;align-items:center">' + (days.length > 1 ? '<b style="min-width:84px;font-size:13px">' + shortDate(x.d) + '</b>' : '') + x.m.map((iv) => '<button class="pill" style="border-color:#fca5a5;color:#b91c1c;font-weight:700" data-act="gapnew" data-s="' + iv[0] + '" data-e="' + iv[1] + '" data-date="' + x.d + '">＋ ' + gapLabel(iv) + ' を記録</button>').join('') + '</div>').join('') +
+    '<p class="hint" style="margin:6px 0 0">押すとその時間ぴったりで記録画面が開きます（タイムラインの赤い斜線の部分を押しても同じです）。昼休み 12:00〜13:00、土日祝・年末年始、申一郎の有給・時間有休の時間は除いています。</p></div>';
+}
+
 /* ----- 記録ダイアログ ----- */
 function dlgHTML() {
   const d = S.dlg, e = d.e;
   const times = []; for (let m = H0 * 60; m <= H1 * 60; m += SLOT) times.push(fromMin(m));
-  const tsel = (id, v) => '<select id="' + id + '" class="input">' + times.map((t) => '<option' + (t === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+  const tsel = (id, v) => '<input type="time" id="' + id + '" class="input" step="300" min="' + fromMin(H0 * 60) + '" max="' + fromMin(H1 * 60) + '" value="' + esc(v) + '" style="min-width:120px">';
   const myName = norm((resById(S.who) || {}).name);
   const act = S.clients.filter((c) => c.active !== false); /* 休止・解約の会社は新規入力の候補に出さない */
   const mine = act.filter((c) => isInvolved(c, S.who)), others = act.filter((c) => !isInvolved(c, S.who));
@@ -478,6 +544,7 @@ function openNew(startMin, endMin, date) {
 async function saveDlg() {
   const d = S.dlg, err = (m) => { $('#dErr').textContent = m; };
   const start = $('#dStart').value, end = $('#dEnd').value, cname = $('#dClient').value.trim(), cat = $('#dCat').value, memo = $('#dMemo').value.trim();
+  if (!/^\d\d:\d\d$/.test(start) || !/^\d\d:\d\d$/.test(end)) return err('開始と終了の時刻を入れてください。');
   if (toMin(end) <= toMin(start)) return err('終了は開始より後にしてください。');
   let client = null;
   if (cname === OFFICE.name || cname === '事務所内') client = OFFICE; else client = S.clients.find((c) => c.name === cname);
@@ -1027,6 +1094,7 @@ document.addEventListener('click', async (ev) => {
     case 'day': { const n = rangeDays().length; S.date = addDays(S.date, +t.dataset.n * n); if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); break; }
     case 'today': { const n = rangeDays().length; S.date = today(); if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); break; }
     case 'rng': { const n = t.dataset.n; if (n === '1') S.dateTo = ''; else if (n === 'month') { const ym = ymOf(S.date); S.date = ym + '-01'; const nx = ymAdd(ym, 1) + '-01'; S.dateTo = addDays(nx, -1); } else S.dateTo = addDays(S.date, +n - 1); render(); break; }
+    case 'gapnew': openNew(+t.dataset.s, +t.dataset.e, t.dataset.date); break;
     case 'new': { const n = new Date(), m = Math.max(H0 * 60, Math.min((H1 - 1) * 60, n.getHours() * 60 - (n.getHours() * 60) % SLOT)); openNew(m, m + 60); break; }
     case 'edit': { if (Date.now() - (S.rzAt || 0) < 400) break;  const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
@@ -1159,7 +1227,7 @@ function afterRender() {
     const slotAt = (x) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(nSlots - 1, Math.floor((x - r.left) / r.width * nSlots))); };
     const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
     tr.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('.blk')) return;
+      if (ev.target.closest('.blk') || ev.target.closest('.gap')) return;
       const a = slotAt(ev.clientX); let b = a, moved = false; show(a, b);
       const mv = (e) => { const nb = slotAt(e.clientX); if (nb !== b) { b = nb; moved = true; show(a, b); } };
       const up = () => {
