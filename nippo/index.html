@@ -598,8 +598,8 @@ function plCalc(c) {
   const monthlyAll = months.reduce((s, m) => s + mOf(m), 0);
   const monthly = booked.reduce((s, m) => s + mOf(m), 0);
   const extraAll = num(sv.kessan) + num(sv.o1v) + num(sv.o2v);
-  // 年末調整関連収入：その1年の12月に計上
-  const nencho = num(sv.nencho), nenchoM = months.find((m) => m.slice(5, 7) === '12'), nenchoOn = !!nencho && booked.includes(nenchoM);
+  // 年末調整関連収入：その1年の1月に計上
+  const nencho = num(sv.nencho), nenchoM = months.find((m) => m.slice(5, 7) === '01'), nenchoOn = !!nencho && booked.includes(nenchoM);
   const sales = monthly + (nenchoOn ? nencho : 0) + (filed ? extraAll : 0), salesAll = monthlyAll + nencho + extraAll;
   // 原価は関わった全員の工数（一律の時間単価）
   const ents = allEntries().filter((e) => e.clientId === c.id && inYm(ymOf(e.date), range));
@@ -695,13 +695,13 @@ function plDetailHTML() {
     '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
     '<div class="mgrid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px">' +
     '<label class="fld">決算料<input class="input" style="text-align:right" inputmode="numeric" id="pKessan" value="' + (sv.kessan ? yen(sv.kessan) : '') + '"></label>' +
-    '<label class="fld"><span>年末調整関連収入<small style="font-weight:400;color:#8a8f9c">（12月に計上）</small></span><input class="input" style="text-align:right" inputmode="numeric" id="pNencho" value="' + (sv.nencho ? yen(sv.nencho) : '') + '"></label>' +
+    '<label class="fld"><span>年末調整関連収入<small style="font-weight:400;color:#8a8f9c">（1月に計上）</small></span><input class="input" style="text-align:right" inputmode="numeric" id="pNencho" value="' + (sv.nencho ? yen(sv.nencho) : '') + '"></label>' +
     '<div class="fld"><label for="pO1n">その他1</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO1n" placeholder="項目名" value="' + esc(sv.o1n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO1v" aria-label="その他1の金額" value="' + (sv.o1v ? yen(sv.o1v) : '') + '"></div></div>' +
     '<div class="fld"><label for="pO2n">その他2</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO2n" placeholder="項目名" value="' + esc(sv.o2n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO2v" aria-label="その他2の金額" value="' + (sv.o2v ? yen(sv.o2v) : '') + '"></div></div></div>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px">' + (canEditSales(c) ? '<button class="btn primary" data-act="plsave">売上を保存</button>' : '<span class="hint">入室すると売上を変えられます</span>') + '</div></div>' +
     '<div class="panel pad"><div class="row" style="margin-bottom:6px"><h2 style="margin:0;flex:1">損益</h2><span class="hint">原価＝関わった全員の工数 × ' + yen(S.settings.rate) + '円</span></div><table style="width:100%;border-collapse:collapse;font-size:14px"><tbody>' +
     line(p.single ? '顧問料（' + (+p.sel.slice(5, 7)) + '月分）' : '顧問料（' + p.booked.length + 'か月分）', yen(p.monthly)) +
-    (p.nencho ? (p.nenchoOn ? line('年末調整関連収入', yen(p.nencho)) : (p.single ? '' : line('<span style="color:#8a8f9c">年末調整関連収入（12月に計上）</span>', '<span style="color:#8a8f9c">' + yen(p.nencho) + '（未計上）</span>'))) : '') +
+    (p.nencho ? (p.nenchoOn ? line('年末調整関連収入', yen(p.nencho)) : (p.single ? '' : line('<span style="color:#8a8f9c">年末調整関連収入（1月に計上）</span>', '<span style="color:#8a8f9c">' + yen(p.nencho) + '（未計上）</span>'))) : '') +
     (p.filed ? line('決算料', yen(sv.kessan)) + (sv.o1n || sv.o1v ? line(esc(sv.o1n || 'その他1'), yen(sv.o1v)) : '') + (sv.o2n || sv.o2v ? line(esc(sv.o2n || 'その他2'), yen(sv.o2v)) : '')
       : line('<span style="color:#8a8f9c">決算料・その他（' + (+p.cy.end.slice(5, 7)) + '月の申告で計上）</span>', '<span style="color:#8a8f9c">' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '（未計上）</span>')) +
     line('<b>売上（計上済み）</b>', '<b>' + yen(p.sales) + '</b>', 'border-top:1px solid #c9ccd8') +
@@ -747,7 +747,7 @@ function tacctHTML() {
   const bar = (v, col) => total ? '<div class="tbar" style="height:6px;border-radius:999px;background:rgba(0,0,0,.06);margin:-4px 12px 10px;overflow:hidden"><div style="height:100%;width:' + Math.max(2, v / total * 100) + '%;background:' + col + ';border-radius:999px"></div></div>' : '';
   const left = L.length ? L.map((x) => item(avatar(x.rid), esc((resById(x.rid) || {}).name || x.rid), yen(x.v), catBreak(p.whoCat[x.rid]) + '<br>計 ' + hrs(x.m) + ' × ' + yen(rate) + '円' + (p.manWho[x.rid] ? '（うち手入力 ' + hrs(p.manWho[x.rid]) + '）' : ''), '#fff') + bar(x.v, colorOf(x.rid))).join('') : '<div style="text-align:center;color:#8a8f9c;padding:18px">🕊️ この期間の工数はありません</div>';
   const right = R.map(([l, v, ic]) => item(icon(ic || '✨', '#e0ecff'), esc(l), yen(v), '', '#fff') + bar(v, '#5b8def')).join('') +
-    (p.nencho && !p.nenchoOn && !p.single ? '<div class="ti" style="display:flex;align-items:center;gap:10px;border:2px dashed #c9d6f2;border-radius:14px;padding:8px 12px;margin-bottom:8px;color:#8a94ab">' + icon('⏳', '#eef2fa') + '<div class="ti-l" style="flex:1">年末調整関連収入<div class="ti-s" style="font-size:11.5px">' + (+p.nenchoM.slice(0, 4)) + '年12月に計上予定</div></div><div class="ti-v" style="font-weight:700;white-space:nowrap">' + yen(p.nencho) + '円</div></div>' : '') +
+    (p.nencho && !p.nenchoOn && !p.single ? '<div class="ti" style="display:flex;align-items:center;gap:10px;border:2px dashed #c9d6f2;border-radius:14px;padding:8px 12px;margin-bottom:8px;color:#8a94ab">' + icon('⏳', '#eef2fa') + '<div class="ti-l" style="flex:1">年末調整関連収入<div class="ti-s" style="font-size:11.5px">' + (+p.nenchoM.slice(0, 4)) + '年1月に計上予定</div></div><div class="ti-v" style="font-weight:700;white-space:nowrap">' + yen(p.nencho) + '円</div></div>' : '') +
     (!p.filed && (num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) ? '<div class="ti" style="display:flex;align-items:center;gap:10px;border:2px dashed #c9d6f2;border-radius:14px;padding:8px 12px;margin-bottom:8px;color:#8a94ab">' + icon('⏳', '#eef2fa') + '<div class="ti-l" style="flex:1">決算料・その他<div class="ti-s" style="font-size:11.5px">' + (+p.cy.end.slice(5, 7)) + '月の申告で計上予定</div></div><div class="ti-v" style="font-weight:700;white-space:nowrap">' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '円</div></div>' : '') +
     '';
   /* ブロック：費用・売上・粗利（または粗損）を別々の箱にして、高さを金額に合わせる（左右の高さは同じ＝合計が一致） */
