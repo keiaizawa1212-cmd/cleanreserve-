@@ -309,12 +309,13 @@ function render() {
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   const r = meRes();
-  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ['ot', '残業'], ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
   let body = '';
   if (S.view === 'day') body = dayHTML();
   else if (S.view === 'agg') body = aggHTML();
   else if (S.view === 'pl') body = S.plClient ? plDetailHTML() : plListHTML();
   else if (S.view === 'tacct') body = tacctHTML();
+  else if (S.view === 'ot') body = otHTML();
   else if (S.view === 'admin') body = adminHTML();
   $('#app').innerHTML =
     '<nav class="tabbar"><div class="tabs">' +
@@ -374,25 +375,26 @@ function hrsHTML(rid) {
     (h.sentAt ? '<span class="chip">相澤さんに送信済み ' + new Date(h.sentAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</span>' : '') + '</div>' +
     (mine ? '<div class="row" style="gap:6px;margin-bottom:8px;align-items:center"><select id="hrsClient" class="input" style="max-width:260px" data-act="hrsclient"><option value="">お客さん（選ぶと文に入ります）</option>' + S.clients.filter((c) => c.active !== false && isInvolved(c, S.me)).concat(S.clients.filter((c) => c.active !== false && !isInvolved(c, S.me))).map((c) => '<option value="' + esc(c.id) + '"' + (S.hrsClient === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select><span class="hint">↓押すと文章が入ります（何個でも）</span></div>' +
       '<div class="row" style="gap:6px;margin-bottom:8px">' + HRS_TPL.map((t, i) => '<button class="pill" data-act="hrstpl" data-i="' + i + '">＋ ' + esc(t[0]) + '</button>').join('') + '</div>' +
-      '<textarea id="hrsText" class="input" rows="6" style="width:100%;resize:vertical" placeholder="上のボタンを押すか、自由に書いてください。保存すると相澤さんにメールで届きます。">' + esc(S.hrsDraft && S.hrsDraft.key === S.me + '/' + S.date ? S.hrsDraft.text : (h.text || '')) + '</textarea>' +
-      '<div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn primary" data-act="hrssave">保存して相澤さんに送る</button></div>'
+      '<textarea id="hrsText" class="input" rows="6" style="width:100%;resize:vertical" placeholder="上のボタンを押すか、自由に書いてください。「保存」で記録、相談があるときは「保存して相澤さんに送る」でメールが届きます。">' + esc(S.hrsDraft && S.hrsDraft.key === S.me + '/' + S.date ? S.hrsDraft.text : (h.text || '')) + '</textarea>' +
+      '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:8px;align-items:center"><span class="hint">ふだんは「保存」だけでOK。相談など相澤さんにすぐ見てほしいときは「送る」</span><button class="btn primary" data-act="hrssave">保存</button><button class="btn" data-act="hrssend">📨 保存して相澤さんに送る</button></div>'
       : (h.text ? '<div style="white-space:pre-wrap;font-size:14px;line-height:1.7">' + esc(h.text) + '</div>' : '<p class="hint">この日のほうれん草はありません。</p>')) + '</div>';
 }
-async function hrsSave() {
+async function hrsSave(send) {
   const el = $('#hrsText'); if (!el) return;
   const text = el.value.trim(), path = ROOT + '/hrs/' + S.me + '/' + S.date;
   const prev = (((S.hrs || {})[S.me] || {})[S.date]) || {};
   if (!text) { S.hrsDraft = null; await set(ref(db, path), null); toast('ほうれん草を消しました'); return; }
   const rec = { text, by: S.me, updatedAt: Date.now(), sentAt: prev.sentAt || null };
   let sent = false;
-  if (MAIL_URL && text !== prev.sentText) {
+  if (send && MAIL_URL && text !== prev.sentText) {
     try {
       await fetch(MAIL_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: MAIL_TOKEN, from: (meRes() || {}).name || '', date: S.date, text, url: location.origin + location.pathname }) });
       rec.sentAt = Date.now(); rec.sentText = text; sent = true;
     } catch (e) { toast('メールを送れませんでした：' + e.message); }
   } else if (prev.sentText) rec.sentText = prev.sentText;
+  if (send && !MAIL_URL) toast('メール送信はまだ準備中です');
   S.hrsDraft = null;
-  try { await set(ref(db, path), rec); toast(sent ? '保存して相澤さんに送りました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
+  try { await set(ref(db, path), rec); toast(sent ? '保存して相澤さんに送りました' : !send ? '保存しました' : (MAIL_URL ? '保存しました（内容が同じなので再送はしていません）' : '保存しました（メール送信はまだ準備中です）')); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 const MAX_RANGE = 62;   // 範囲表示は最大2か月分
 const rangeDays = () => { if (!S.dateTo || S.dateTo <= S.date) return [S.date]; const out = []; let d = S.date; while (d <= S.dateTo && out.length < MAX_RANGE) { out.push(d); d = addDays(d, 1); } return out; };
@@ -965,6 +967,40 @@ function adminHTML() {
     '<div class="panel pad"><h2>暗証番号</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>状態</th><th></th></tr></thead><tbody>' + pins + '</tbody></table></div><p class="hint" style="margin-top:6px">初期化すると、その人は次に入室するときに新しい暗証番号を決めます。</p></div>';
 }
 
+/* ----- 残業 -----
+   17:05より後の時間を残業として数える（その日の記録を重なりなしでまとめてから計算）。
+   みなし残業（1か月の時間）は人ごとに nippo/settings/minashi/{rid} に保存。超えた分＝残業 − みなし */
+const OT_FROM = 17 * 60 + 5;
+function otDay(rid, date) {
+  const iv = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => [Math.max(toMin(e.start), OT_FROM), toMin(e.end)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  let tot = 0, cs = -1, ce = -1, last = '';
+  iv.forEach(([a, b]) => { if (a > ce) { if (ce > cs) tot += ce - cs; cs = a; ce = b; } else ce = Math.max(ce, b); });
+  if (ce > cs) tot += ce - cs;
+  const ends = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort(); last = ends.pop() || '';
+  return { min: tot, last };
+}
+const minashiOf = (rid) => num(((S.settings || {}).minashi || {})[rid]);
+function otHTML() {
+  const ym = S.otYm || ymOf(today());
+  const people = isAdmin() ? staffList() : staffList().filter((r) => r.id === S.me);
+  const wd = ['日', '月', '火', '水', '木', '金', '土'];
+  const rows = people.map((r) => {
+    const days = Object.keys(S.entries[r.id] || {}).filter((d) => ymOf(d) === ym).sort();
+    const ds = days.map((d) => ({ d, ...otDay(r.id, d) })).filter((x) => x.min > 0);
+    const ot = ds.reduce((a, x) => a + x.min, 0), mh = minashiOf(r.id), over = Math.max(0, ot - mh * 60);
+    const detail = ds.length ? '<details><summary style="cursor:pointer;font-size:12.5px;color:#1a46d8">' + ds.length + '日分を見る</summary><div style="font-size:12.5px;line-height:1.8;margin-top:4px">' + ds.map((x) => { const dt = new Date(x.d + 'T00:00:00'); return (+x.d.slice(5, 7)) + '/' + (+x.d.slice(8, 10)) + '（' + wd[dt.getDay()] + '）終了 ' + esc(x.last) + '　<b>' + hrs(x.min) + '</b>'; }).join('<br>') + '</div></details>' : '<span class="hint">なし</span>';
+    return '<tr><td style="white-space:nowrap"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td>' +
+      '<td class="num"><b style="font-size:15px">' + hrs(ot) + '</b></td>' +
+      '<td class="num">' + (isAdmin() ? '<input class="input" data-minashi="' + esc(r.id) + '" inputmode="decimal" value="' + (mh || '') + '" placeholder="なし" style="width:70px;text-align:right;padding:4px 6px"> h' : (mh ? mh + 'h' : '<span class="hint">なし</span>')) + '</td>' +
+      '<td class="num">' + (mh ? (over > 0 ? '<b style="color:#b42318;font-size:15px">' + hrs(over) + '</b>' : '<span style="color:#15803d">0（みなし内・残り ' + hrs(mh * 60 - ot) + '）</span>') : '<span class="hint">―（みなしなし：残業 ' + hrs(ot) + '）</span>') + '</td>' +
+      '<td>' + detail + '</td></tr>';
+  }).join('');
+  const sel = Array.from({ length: 13 }, (_, i) => ymAdd(ymOf(today()), -i)).map((m) => '<option value="' + m + '"' + (m === ym ? ' selected' : '') + '>' + (+m.slice(0, 4)) + '年' + (+m.slice(5, 7)) + '月</option>').join('');
+  return '<div class="row"><h1>残業</h1><span class="hint">日誌郎の記録のうち、17:05より後の時間を残業として集計</span><span class="grow"></span><select class="input" data-act="otym">' + sel + '</select></div>' +
+    '<div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th class="num">残業時間</th><th class="num">みなし残業（月）</th><th class="num">みなしを超えた時間</th><th>日ごと</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="hint">・17:05より後に記録がある時間を数えます（例：16:00〜18:30の記録 → 残業 1.4h＝1時間25分）。同じ時間帯の記録が重なっても二重には数えません。<br>・みなしを超えた時間＝その月の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
+}
+
 /* ---------- 操作 ---------- */
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
@@ -990,7 +1026,8 @@ document.addEventListener('click', async (ev) => {
     case 'edit': { const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
     case 'save': saveDlg(); break;
-    case 'hrssave': hrsSave(); break;
+    case 'hrssave': hrsSave(false); break;
+    case 'hrssend': hrsSave(true); break;
     case 'hrstpl': hrsInsert(+t.dataset.i); break;
     case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + (S.dlg.e.date || S.date) + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
     case 'import': importResv(); break;
@@ -1031,6 +1068,8 @@ document.addEventListener('toggle', (ev) => { if (ev.target && ev.target.dataset
 document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'hrsText') S.hrsDraft = { key: S.me + '/' + S.date, text: ev.target.value }; });
 document.addEventListener('change', async (ev) => {
   const t = ev.target;
+  if (t.dataset.act === 'otym') { S.otYm = t.value; render(); return; }
+  if (t.dataset.minashi !== undefined && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')) || 0; await set(ref(db, ROOT + '/settings/minashi/' + t.dataset.minashi), v || null); toast('みなし残業を' + (v ? v + '時間に' : 'なしに') + 'しました'); return; }
   if (t.dataset.act === 'tsel') { if (t.value) { S.tClient = t.value; render(); } return; }
   if (t.dataset.act === 'lgname') { S.loginSel = t.value; render(); setTimeout(() => { const p = $('#lgPin'); if (p) p.focus(); }, 30); return; }
   if (t.dataset.act === 'date' && t.value) { const n = rangeDays().length; S.date = t.value; if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); return; }
