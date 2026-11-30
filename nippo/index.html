@@ -79,6 +79,8 @@ table.t .num{text-align:right;white-space:nowrap}
 .rz:hover,.blk.rzing .rz{background:rgba(26,70,216,.25)}
 .blk.rzing{box-shadow:0 0 0 2px #1a46d8;z-index:3}
 .blk.fix{background:#fff7ed!important;border:1px dashed #ea580c!important;border-left:5px solid #ea580c!important}
+.lunch{position:absolute;top:8px;bottom:8px;border-radius:6px;background:#fefce8;border:1px dashed #d6c98a;color:#8a7a2e;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:default}
+.lunch span{white-space:nowrap}.tl-row.multi .lunch{top:3px;bottom:3px}.tl-row.compact .lunch span{display:none}
 .gap{position:absolute;top:8px;bottom:8px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:11px;font-weight:700}
 .gap span{white-space:nowrap;padding:0 2px}
 .gap-miss{background:repeating-linear-gradient(135deg,#fee2e2 0 6px,#fff5f5 6px 12px);border:1.5px dashed #dc2626;color:#b91c1c}
@@ -447,7 +449,7 @@ function dayHTML() {
       ? '<b style="font-size:' + (rowH < 34 ? 12 : 13.5) + 'px">' + shortDate(d) + '</b><span style="margin-left:auto;color:#5c6270;font-size:12px">' + (dt ? hm(dt) : '') + '</span>'
       : '<i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b>';
     return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
-      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
+      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
   }).join('');
   const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
   const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
@@ -457,7 +459,7 @@ function dayHTML() {
     '<span style="color:#5c6270">〜</span><input type="date" class="input" data-act="dateTo" value="' + (multi ? days[days.length - 1] : '') + '" min="' + S.date + '" title="範囲で表示するときの最後の日（空なら1日だけ）">' +
     '<button class="btn sm" data-act="rng" data-n="7">1週間</button><button class="btn sm" data-act="rng" data-n="month">1か月</button>' + (multi ? '<button class="btn sm" data-act="rng" data-n="1">1日に戻す</button>' : '') +
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
-    '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' +
+    '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button></div>' +
     missHTML(rid, days) +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
@@ -509,6 +511,27 @@ function dayGaps(rid, d) {
 }
 const gapLabel = ([a, b]) => fromMin(a) + '〜' + fromMin(b);
 
+/* 合計の横：9:00〜17:00の入力チェックと残業時間 */
+const hm0 = (m) => m ? hm(m) : '0分';
+function dayStatusHTML(rid, days) {
+  const first = Object.keys(S.entries[rid] || {}).sort()[0];
+  const work = days.filter((d) => !isOffDay(d) && d <= today() && first && d >= first);
+  const miss = days.reduce((a, d) => a + dayGaps(rid, d).miss.reduce((x, [p, q]) => x + q - p, 0), 0);
+  const ot = days.reduce((a, d) => a + otDay(rid, d).min, 0);
+  const chip = (bg, col, t) => '<span style="display:inline-flex;align-items:center;gap:4px;background:' + bg + ';color:' + col + ';border-radius:999px;padding:4px 12px;font-weight:800;font-size:13.5px">' + t + '</span>';
+  let out = '';
+  if (work.length) out += miss ? chip('#fee2e2', '#b91c1c', '⚠️ 9:00〜17:00 未入力 ' + hm0(miss)) : chip('#dcfce7', '#15803d', '✅ 9:00〜17:00 入力OK');
+  if (work.length || ot) out += chip(ot ? '#ede9fe' : '#f1f5f9', ot ? '#6d28d9' : '#64748b', '🌙 残業 ' + hm0(ot) + (days.length > 1 ? '（期間計）' : ''));
+  return out;
+}
+/* 昼休み（12:00〜13:00）は平日に自動で表示（記録ではないので工数には入らない）。その時間に記録があれば出さない */
+function lunchHTML(rid, d) {
+  if (isOffDay(d)) return '';
+  const L0 = 12 * 60, L1 = 13 * 60;
+  if (dayEntries(rid, d).some((e) => toMin(e.start) < L1 && toMin(e.end) > L0)) return '';
+  const span = (H1 - H0) * 60;
+  return '<div class="lunch" style="left:' + ((L0 - H0 * 60) / span * 100) + '%;width:' + ((L1 - L0) / span * 100) + '%" title="昼休み（自動表示・工数には入りません）"><span>🍙 昼休み</span></div>';
+}
 function missHTML(rid, days) {
   const rows = days.map((d) => ({ d, m: dayGaps(rid, d).miss })).filter((x) => x.m.length);
   if (!rows.length) return '';
@@ -1228,7 +1251,7 @@ function afterRender() {
     const slotAt = (x) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(nSlots - 1, Math.floor((x - r.left) / r.width * nSlots))); };
     const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
     tr.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('.blk') || ev.target.closest('.gap')) return;
+      if (ev.target.closest('.blk') || ev.target.closest('.gap') || ev.target.closest('.lunch')) return;
       /* 携帯（指）：スクロールと区別するため、動かさずに軽く1回タップしたときだけ記録画面を開く */
       if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
         const x0 = ev.clientX, y0 = ev.clientY, t0 = Date.now(); let ok = true;
