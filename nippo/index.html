@@ -428,7 +428,7 @@ function gapsHTML(rid, d) {
 function blocksHTML(rid, list) {
   return list.map((e) => {
     const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
-    const c = clientById(e.clientId), col = colorOf(rid), fix = !e.clientId || !e.catCode;
+    const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
     return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
       '<b>' + esc(c ? (c.id === OFFICE.id ? '事務所内' : c.name) : '要入力：会社') + '</b>' +
       '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + '</span>' +
@@ -560,7 +560,7 @@ function dlgHTML() {
     '<div class="dlg-b"><div class="row"><i class="dot" style="background:' + colorOf(S.who) + '"></i><b>' + esc((resById(S.who) || {}).name || '') + '</b><span style="color:#5c6270">' + dateLabel(e.date || S.date) + '</span></div>' +
     '<div class="row"><div class="fld"><label for="dStart">開始</label>' + tsel('dStart', e.start) + '</div><div class="fld"><label for="dEnd">終了</label>' + tsel('dEnd', e.end) + '</div></div>' +
     '<div class="fld" style="position:relative"><label for="dClient">クライアント</label><input id="dClient" class="input" autocomplete="off" placeholder="クリック→一覧、入力→検索" value="' + esc(c ? c.name : (e.clientName || '')) + '" data-act="client"><div id="dCoList" class="colist"></div>' +
-    '<p class="hint">クリックで一覧（自分の担当先が先）、文字を入れると検索、Enterで決定。会社に紐づかない作業は「事務所内」を選ぶと、作業区分が0010 打合せになります。</p></div>' +
+    '<p class="hint">じぶん損益計算書に入る記録（会社を選んだもの）は各人の色、それ以外（事務所内など）はグレーで表示されます。</p></div>' +
     '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input"><option value="">選んでください</option>' + catsSorted().map((x) => '<option value="' + esc(x.code) + '"' + (x.code === e.catCode ? ' selected' : '') + '>' + esc(x.code + '　' + x.name) + '</option>').join('') + '</select></div>' +
     '<div class="fld"><label for="dMemo">メモ（任意）</label><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
     '<p class="err" id="dErr"></p></div>' +
