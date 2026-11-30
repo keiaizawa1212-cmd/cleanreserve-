@@ -581,6 +581,10 @@ function salesOf(c, key) {
   const m = {}; if (last) for (let i = 0; i < 12; i++) m[ymAdd(key, i - 11)] = last;
   return { m, kessan: num(src.kessan), carried: pk };
 }
+/* 作業区分ごとの内訳を「記帳 30.0h・決算 18.0h」の形に（時間の多い順） */
+function catBreak(o) {
+  return Object.entries(o || {}).filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1]).map(([k, m]) => esc(k ? (catName(k) || k) : '区分なし') + ' ' + hrs(m)).join('・');
+}
 function plCalc(c) {
   const sel = S.plYmX || selFor(c), single = S.plMode === 'month';
   const cy = cycleAt(c, sel), key = cy.end;
@@ -603,9 +607,12 @@ function plCalc(c) {
   const min = actMin + manMin, cost = min / 60 * num(S.settings.rate);
   const byWho = {}; ents.forEach((e) => { byWho[e.rid] = (byWho[e.rid] || 0) + dur(e); }); man.forEach((x) => { byWho[x.rid] = (byWho[x.rid] || 0) + num(x.min); });
   const manWho = {}; man.forEach((x) => { manWho[x.rid] = (manWho[x.rid] || 0) + num(x.min); });
+  /* 人ごと・作業区分ごとの時間（表示用） */
+  const whoCat = {}; const addWC = (rid, cat, m) => { const o = whoCat[rid] || (whoCat[rid] = {}); o[cat || ''] = (o[cat || ''] || 0) + m; };
+  ents.forEach((e) => addWC(e.rid, e.catCode, dur(e))); man.forEach((x) => addWC(x.rid, x.cat, num(x.min)));
   const myMin = byWho[S.me] || 0;
   const gross = sales - cost;
-  return { cy, range, single, sel, key, sv, months, booked, filed, monthly, monthlyAll, salesAll, sales, ents, man, actMin, manMin, manWho, min, byWho, myMin, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
+  return { cy, range, single, sel, key, sv, months, booked, filed, monthly, monthlyAll, salesAll, sales, ents, man, actMin, manMin, manWho, whoCat, min, byWho, myMin, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
 }
 function plClients() {
   const sid = isAdmin() ? (staffList().find((r) => r.name === S.plStaff) || {}).id : S.me;
@@ -733,7 +740,7 @@ function tacctHTML() {
   const item = (ic, l, v, sub, bg, vc) => '<div class="ti" style="display:flex;align-items:center;gap:10px;background:' + (bg || '#fff') + ';border-radius:14px;padding:9px 12px;margin-bottom:8px;box-shadow:0 1px 0 rgba(31,35,46,.06)">' + ic +
     '<div class="ti-l" style="flex:1;min-width:0"><div style="font-weight:700">' + l + '</div>' + (sub ? '<div class="ti-s" style="font-size:11.5px;color:#6b7280">' + sub + '</div>' : '') + '</div><div class="ti-v" style="font-weight:800;font-size:15.5px;white-space:nowrap;color:' + (vc || '#1f232e') + '">' + v + '<span style="font-size:11px;font-weight:700;margin-left:2px">円</span></div></div>';
   const bar = (v, col) => total ? '<div class="tbar" style="height:6px;border-radius:999px;background:rgba(0,0,0,.06);margin:-4px 12px 10px;overflow:hidden"><div style="height:100%;width:' + Math.max(2, v / total * 100) + '%;background:' + col + ';border-radius:999px"></div></div>' : '';
-  const left = L.length ? L.map((x) => item(avatar(x.rid), esc((resById(x.rid) || {}).name || x.rid), yen(x.v), roleText(c, x.rid) + '・' + hrs(x.m) + ' × ' + yen(rate) + '円' + (p.manWho[x.rid] ? '（うち手入力 ' + hrs(p.manWho[x.rid]) + '）' : ''), '#fff') + bar(x.v, colorOf(x.rid))).join('') : '<div style="text-align:center;color:#8a8f9c;padding:18px">🕊️ この期間の工数はありません</div>';
+  const left = L.length ? L.map((x) => item(avatar(x.rid), esc((resById(x.rid) || {}).name || x.rid), yen(x.v), catBreak(p.whoCat[x.rid]) + '<br>計 ' + hrs(x.m) + ' × ' + yen(rate) + '円' + (p.manWho[x.rid] ? '（うち手入力 ' + hrs(p.manWho[x.rid]) + '）' : ''), '#fff') + bar(x.v, colorOf(x.rid))).join('') : '<div style="text-align:center;color:#8a8f9c;padding:18px">🕊️ この期間の工数はありません</div>';
   const salesIcons = ['📅', '📘', '✨', '✨'];
   const right = R.map(([l, v], i) => item(icon(salesIcons[i] || '✨', '#e0ecff'), esc(l), yen(v), '', '#fff') + bar(v, '#5b8def')).join('') +
     (!p.filed && (num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) ? '<div class="ti" style="display:flex;align-items:center;gap:10px;border:2px dashed #c9d6f2;border-radius:14px;padding:8px 12px;margin-bottom:8px;color:#8a94ab">' + icon('⏳', '#eef2fa') + '<div class="ti-l" style="flex:1">決算料・その他<div class="ti-s" style="font-size:11.5px">' + (+p.cy.end.slice(5, 7)) + '月の申告で計上予定</div></div><div class="ti-v" style="font-weight:700;white-space:nowrap">' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '円</div></div>' : '') +
