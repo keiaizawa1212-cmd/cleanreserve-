@@ -86,6 +86,8 @@ textarea.input{min-height:90px;resize:vertical}
 .kv{font-size:12.5px;color:var(--sub)}
 .kv b{color:var(--ink);font-weight:700}
 @media(max-width:640px){.wrap{padding:12px}}
+.tab.rehome{background:#1a46d8!important;color:#fff!important;border:0!important;border-radius:999px!important;margin:5px 6px!important;padding:6px 16px!important;font-weight:800!important;box-shadow:0 2px 6px rgba(26,70,216,.35);text-decoration:none;white-space:nowrap;align-self:center}
+.tab.rehome:hover{background:#1538a8!important}
 </style>
 </head>
 <body>
@@ -318,7 +320,7 @@ function render() {
   if (isAdmin()) tabs.push(['admin', '管理']);
   if (!tabs.some((t) => t[0] === S.view)) S.view = 'me';
   el.innerHTML = '<nav class="tabbar"><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
-    '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span>' +
+    '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span>' +
     '<select class="input" data-act="fy" style="padding:3px 6px;font-size:12.5px' + (S.view === 'apps' || S.view === 'perk' || (S.view === 'me' && S.leave === 'day') ? ';display:none' : '') + '">' + [S.fy - 1, S.fy, S.fy + 1].filter((v, i, a) => a.indexOf(v) === i).sort().map((f) => '<option value="' + f + '"' + (f === S.fy ? ' selected' : '') + '>' + fyLabel(f) + '</option>').join('') + '</select>' +
     '<span class="chip"><i class="dot" style="background:' + esc((resById(S.me) || {}).color) + '"></i>' + esc(nameOf(S.me)) + ' で入室中</span><button class="btn sm" data-act="logout">退室</button></nav>' +
     '<div class="wrap">' + noticeHTML() + (S.view === 'approve' ? approveHTML() : S.view === 'admin' ? adminHTML() : S.view === 'apps' ? appsHTML() : S.view === 'perk' ? perkHTML() : leaveHTML()) + '</div>';
