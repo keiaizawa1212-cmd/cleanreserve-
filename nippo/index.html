@@ -98,7 +98,18 @@ table.t .num{text-align:right;white-space:nowrap}
 .tsc{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;color:#1f232e}
 .tsc.on{background:#1a46d8;border-color:#1a46d8;color:#fff}
 .tsc .dot{margin:0}
-.tcls{display:flex;flex-wrap:wrap;gap:6px;max-height:190px;overflow-y:auto}
+.tcls{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;max-height:228px;overflow-y:auto;padding:2px}
+.tcl{min-width:0}.tcl b{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stabs{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);margin:0 -14px 8px;padding:0 10px}
+.stab{display:inline-flex;align-items:center;gap:5px;flex:none;border:0;border-bottom:3px solid transparent;background:none;padding:10px 12px 8px;font:inherit;font-size:14px;font-weight:700;color:#5c6270;cursor:pointer}
+.stab:hover{color:#1f232e;background:#f6f7fb}
+.stab.on{color:#1a46d8;border-bottom-color:#1a46d8}
+.stab .dot{margin:0}.stab-n{font-size:11px;font-weight:700;background:#eef0f5;color:#5c6270;border-radius:999px;padding:1px 7px}
+.stab.on .stab-n{background:#e6ecff;color:#1a46d8}
+.rtabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.rtab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:#1f232e}
+.rtab b{font-size:12px;color:#6b7280;margin-left:2px}
+.rtab.on{background:#1f232e;border-color:#1f232e;color:#fff}.rtab.on b{color:#cfd3dc}
 .tcl{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 10px;font:inherit;cursor:pointer;color:#1f232e;max-width:100%}
 .tcl b{font-size:13.5px}.tcl small{font-size:11px;color:#6b7280}
 .tcl:hover{background:#f4f6fb}
@@ -721,16 +732,20 @@ function tacctHTML() {
   /* 担当者の名前を押すと、その人にチェックが入っている会社（担当メンバー）が一覧で出る。最初は自分。何人でも選べる。「全員」で全社 */
   const base = (isAdmin() ? S.clients : plClients()).filter((c) => c.active !== false || c.id === S.tClient);
   if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : [];
-  const picked = S.tStaff;
-  const list = (picked.length ? base.filter((c) => picked.some((rid) => isInvolved(c, rid))) : base).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  /* 担当者はタブで1人選ぶ（「全員」タブで全社）。その下の役割タブで入力／決算／レビューに絞れる */
+  const picked = S.tStaff.slice(0, 1), who = picked[0] || '';
+  const role = who ? (S.tRole || '') : '';
+  const mine = (who ? base.filter((c) => isInvolved(c, who)) : base);
+  const list = mine.filter((c) => !role || rolesOf(c, who).includes(role)).filter((c) => !S.tQ || String(c.name).normalize('NFKC').toLowerCase().includes(String(S.tQ).normalize('NFKC').toLowerCase())).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
   if (!S.tClient && list.length === 1 && S.ready.nippo) S.tClient = list[0].id;
-  const chip = (on, act, id, label, col) => '<button class="tsc' + (on ? ' on' : '') + '" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + (on && col ? ' style="background:' + col + ';border-color:' + col + '"' : '') + '>' + (col ? '<i class="dot" style="background:' + (on ? '#fff' : col) + '"></i>' : '') + label + '</button>';
-  const staffChips = chip(!picked.length, 'tstaffall', '', '全員') + staffList().map((r) => chip(picked.includes(r.id), 'tstaff', r.id, esc(shortName(r)), colorOf(r.id))).join('');
-  const roleMark = (c) => picked.length ? picked.filter((rid) => isInvolved(c, rid)).map((rid) => esc(shortName(resById(rid) || { name: '' })) + '：' + roleText(c, rid)).join('／') : esc(teamLabel(c));
-  const cards = list.map((c) => '<button class="tcl' + (c.id === S.tClient ? ' on' : '') + '" data-act="tpick" data-id="' + esc(c.id) + '"><b>' + esc(c.name) + '</b><small>' + roleMark(c) + '</small></button>').join('');
-  const picker = '<div class="panel pad" style="margin-bottom:12px"><div class="row" style="gap:6px;margin-bottom:8px"><span style="font-weight:700;font-size:13px;margin-right:4px">担当者</span>' + staffChips + '</div>' +
-    '<div style="font-size:12px;color:#6b7280;margin-bottom:6px">' + (picked.length ? esc(picked.map((rid) => shortName(resById(rid) || { name: '' })).join('・')) + 'さんの担当先' : '全社') + '　' + list.length + '社（担当メンバーにチェックが入っている会社）</div>' +
-    '<div class="tcls">' + (cards || '<span class="hint">この人にチェックが入っている会社はありません（担当メンバーで設定します）。</span>') + '</div></div>';
+  const tab = (on, act, id, label, col, cnt) => '<button class="stab' + (on ? ' on' : '') + '" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + (on && col ? ' style="color:' + col + ';border-bottom-color:' + col + '"' : '') + '>' + (col ? '<i class="dot" style="background:' + col + '"></i>' : '') + label + (cnt !== undefined ? '<span class="stab-n">' + cnt + '</span>' : '') + '</button>';
+  const staffTabs = tab(!who, 'tstaffall', '', '全員', '', base.length) + staffList().map((r) => tab(who === r.id, 'tstaff', r.id, esc(shortName(r)), colorOf(r.id), base.filter((c) => isInvolved(c, r.id)).length)).join('');
+  const roleTabs = who ? '<div class="rtabs">' + [['', 'すべて', mine.length]].concat(ROLES.map(([k, , sh]) => [k, sh, mine.filter((c) => rolesOf(c, who).includes(k)).length])).map(([k, l, n]) => '<button class="rtab' + (role === k ? ' on' : '') + '" data-act="trole" data-k="' + k + '">' + l + ' <b>' + n + '</b></button>').join('') +
+    '<span class="grow"></span><input class="input" id="tQ" placeholder="🔍 会社名でしぼる" value="' + esc(S.tQ || '') + '" style="width:200px;padding:5px 10px;font-size:13px"></div>' : '<div class="rtabs"><span class="grow"></span><input class="input" id="tQ" placeholder="🔍 会社名でしぼる" value="' + esc(S.tQ || '') + '" style="width:200px;padding:5px 10px;font-size:13px"></div>';
+  const roleMark = (c) => who ? esc(roleText(c, who)) : esc(teamLabel(c));
+  const cards = list.map((c) => '<button class="tcl' + (c.id === S.tClient ? ' on' : '') + '" data-act="tpick" data-id="' + esc(c.id) + '" title="' + esc(c.name) + '"><b>' + esc(c.name) + '</b><small>' + roleMark(c) + '</small></button>').join('');
+  const picker = '<div class="panel" style="margin-bottom:12px;padding:0 14px 12px"><div class="stabs">' + staffTabs + '</div>' + roleTabs +
+    '<div class="tcls">' + (cards || '<span class="hint">該当する会社はありません（担当メンバーで設定します）。</span>') + '</div></div>';
   const head = '<div class="row"><h1>じぶん損益計算書</h1><span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient), true) + '</div>' + picker + (S.clients.find((x) => x.id === S.tClient) ? plBar(S.clients.find((x) => x.id === S.tClient)) : '');
   const c = S.clients.find((x) => x.id === S.tClient);
   if (!c) return head + '<div class="panel pad"><p class="hint">上の一覧からお客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
@@ -868,7 +883,8 @@ function manualHTML(c, p) {
   const people = staffList().slice().sort((a, b) => (isInvolved(c, b.id) ? 1 : 0) - (isInvolved(c, a.id) ? 1 : 0));
   const rows = list.map((x) => '<tr><td>' + (+x.ym.slice(0, 4)) + '年' + (+x.ym.slice(5, 7)) + '月</td><td><i class="dot" style="background:' + colorOf(x.rid) + ';margin-right:5px"></i>' + esc((resById(x.rid) || {}).name || x.rid) + '</td><td>' + esc(x.cat ? x.cat + ' ' + catName(x.cat) : '') + '</td><td class="num"><b>' + hrs(num(x.min)) + '</b></td><td style="color:#5c6270">' + esc(x.memo || '') + '</td><td>' + (isAdmin() || x.by === S.me ? '<button class="btn sm danger" data-act="mandel" data-id="' + esc(x.id) + '">削除</button>' : '') + '</td></tr>').join('');
   const monthOpts = p.months.map((m) => '<option value="' + m + '">' + (+m.slice(0, 4)) + '年' + (+m.slice(5, 7)) + '月</option>').join('');
-  return '<div style="background:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;box-shadow:0 0 0 1px #eceef4"><div style="font-weight:700;margin-bottom:6px">✍️ 工数の手入力（日誌郎を使う前の分など）<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></div>' +
+  const tot = list.reduce((s2, x) => s2 + num(x.min), 0);
+  return '<details' + (S.manOpen ? ' open' : '') + ' data-man="1" style="background:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;box-shadow:0 0 0 1px #eceef4"><summary style="font-weight:700;cursor:pointer">✍️ 工数の手入力（日誌郎を使う前の分など）<span class="hint" style="font-weight:400;margin-left:8px">' + (list.length ? list.length + '件・計 ' + hrs(tot) : 'なし') + '　開くと入力・一覧</span></summary><div style="margin-top:8px">' +
     (can ? '<div class="row" style="gap:8px;align-items:flex-end">' +
       '<label class="fld" style="font-size:12px">月（から）<select class="input" id="mYm">' + monthOpts + '</select></label>' +
       '<label class="fld" style="font-size:12px">〜まで<select class="input" id="mYm2"><option value="">この月だけ</option>' + monthOpts + '</select></label>' +
@@ -878,7 +894,7 @@ function manualHTML(c, p) {
       '<label class="fld" style="font-size:12px;flex:1;min-width:160px">メモ<input class="input" id="mMemo" placeholder="例：導入前の月次・概算"></label>' +
       '<button class="btn primary" data-act="manadd">追加</button></div>' : '<p class="hint">入室すると手入力できます。</p>') +
     (rows ? '<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>月</th><th>だれ</th><th>作業区分</th><th class="num">時間</th><th>メモ</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint" style="margin-top:8px">まだ手入力はありません。</p>') +
-    '<p class="hint" style="margin-top:6px">手入力した時間は、じぶん損益計算書・担当先の損益の工数に足して計算します（日誌郎の日々の記録には出ません）。概算でかまいません。</p></div>';
+    '<p class="hint" style="margin-top:6px">手入力した時間は、じぶん損益計算書・担当先の損益の工数に足して計算します（日誌郎の日々の記録には出ません）。概算でかまいません。</p></div></details>';
 }
 /* 支払った費用の入力（外注費・紹介料など、お金を払ってかかった費用） */
 function costHTML(c, p) {
@@ -978,8 +994,9 @@ document.addEventListener('click', async (ev) => {
     case 'csv': exportCsv(); break;
     case 'plopen': S.plClient = t.dataset.id; S.plFrom = ''; render(); break;
     case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
-    case 'tstaff': { const id = t.dataset.id, a2 = Array.isArray(S.tStaff) ? S.tStaff.slice() : []; const k = a2.indexOf(id); if (k >= 0) a2.splice(k, 1); else a2.push(id); S.tStaff = a2; render(); break; }
-    case 'tstaffall': S.tStaff = []; render(); break;
+    case 'tstaff': S.tStaff = [t.dataset.id]; S.tRole = ''; render(); break;
+    case 'tstaffall': S.tStaff = []; S.tRole = ''; render(); break;
+    case 'trole': S.tRole = t.dataset.k; render(); break;
     case 'tpick': S.tClient = t.dataset.id; render(); break;
     case 'pbar': S.plN = +t.dataset.n; render(); break;
     case 'pball': S.plN = 0; S.plMode = 'cum'; render(); break;
@@ -1000,6 +1017,11 @@ document.addEventListener('click', async (ev) => {
   }
 });
 const pad4 = (n) => String(n).padStart(4, '0');
+/* じぶん損益計算書：会社名でしぼる（日本語入力の変換中は待つ） */
+const tqApply = (el) => { S.tQ = el.value; render(); const q = $('#tQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
+document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'tQ' && !ev.isComposing) tqApply(ev.target); });
+document.addEventListener('compositionend', (ev) => { if (ev.target && ev.target.id === 'tQ') tqApply(ev.target); });
+document.addEventListener('toggle', (ev) => { if (ev.target && ev.target.dataset && ev.target.dataset.man) S.manOpen = ev.target.open; }, true);
 document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'hrsText') S.hrsDraft = { key: S.me + '/' + S.date, text: ev.target.value }; });
 document.addEventListener('change', async (ev) => {
   const t = ev.target;
