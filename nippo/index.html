@@ -737,16 +737,19 @@ function tacctHTML() {
   const picked = S.tStaff.slice(0, 1), who = picked[0] || '';
   const role = who ? (S.tRole || '') : '';
   const mine = (who ? base.filter((c) => isInvolved(c, who)) : base);
-  const list = mine.filter((c) => !role || rolesOf(c, who).includes(role)).filter((c) => !S.tQ || String(c.name).normalize('NFKC').toLowerCase().includes(String(S.tQ).normalize('NFKC').toLowerCase())).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
+  const list = mine.filter((c) => !role || rolesOf(c, who).includes(role)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
   if (!S.tClient && list.length === 1 && S.ready.nippo) S.tClient = list[0].id;
   const tab = (on, act, id, label, col, cnt) => '<button class="stab' + (on ? ' on' : '') + '" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + (on && col ? ' style="color:' + col + ';border-bottom-color:' + col + '"' : '') + '>' + (col ? '<i class="dot" style="background:' + col + '"></i>' : '') + label + (cnt !== undefined ? '<span class="stab-n">' + cnt + '</span>' : '') + '</button>';
   const staffTabs = tab(!who, 'tstaffall', '', '全員', '', base.length) + staffList().map((r) => tab(who === r.id, 'tstaff', r.id, esc(shortName(r)), colorOf(r.id), base.filter((c) => isInvolved(c, r.id)).length)).join('');
   const roleTabs = who ? '<div class="rtabs">' + [['', 'すべて', mine.length]].concat(ROLES.map(([k, , sh]) => [k, sh, mine.filter((c) => rolesOf(c, who).includes(k)).length])).map(([k, l, n]) => '<button class="rtab' + (role === k ? ' on' : '') + '" data-act="trole" data-k="' + k + '">' + l + ' <b>' + n + '</b></button>').join('') +
-    '<span class="grow"></span><input class="input" id="tQ" placeholder="🔍 会社名でしぼる" value="' + esc(S.tQ || '') + '" style="width:200px;padding:5px 10px;font-size:13px"></div>' : '<div class="rtabs"><span class="grow"></span><input class="input" id="tQ" placeholder="🔍 会社名でしぼる" value="' + esc(S.tQ || '') + '" style="width:200px;padding:5px 10px;font-size:13px"></div>';
+    '</div>' : '';
   const roleMark = (c) => who ? esc(roleText(c, who)) : esc(teamLabel(c));
-  const cards = list.map((c) => '<button class="tcl' + (c.id === S.tClient ? ' on' : '') + '" data-act="tpick" data-id="' + esc(c.id) + '" title="' + esc(c.name) + '"><b>' + esc(c.name) + '</b><small>' + roleMark(c) + '</small></button>').join('');
+  /* 会社はプルダウンで選ぶ（役割タブで絞った担当先だけ出る） */
+  const opts = list.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '　（' + roleMark(c) + '）</option>').join('');
+  const inList = list.some((c) => c.id === S.tClient);
   const picker = '<div class="panel" style="margin-bottom:12px;padding:0 14px 12px"><div class="stabs">' + staffTabs + '</div>' + roleTabs +
-    '<div class="tcls">' + (cards || '<span class="hint">該当する会社はありません（担当メンバーで設定します）。</span>') + '</div></div>';
+    (list.length ? '<div class="row" style="gap:8px;align-items:center"><span style="font-weight:700;font-size:13px">会社</span><select class="input" data-act="tsel" style="flex:1;max-width:560px;font-size:14.5px;padding:8px 10px">' + (inList ? '' : '<option value="" selected>― 会社を選んでください（' + list.length + '社）―</option>') + opts + '</select><span class="hint">' + list.length + '社</span></div>'
+      : '<span class="hint">該当する会社はありません（担当メンバーで設定します）。</span>') + '</div>';
   const head = '<div class="row"><h1>じぶん損益計算書</h1><span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient), true) + '</div>' + picker + (S.clients.find((x) => x.id === S.tClient) ? plBar(S.clients.find((x) => x.id === S.tClient)) : '');
   const c = S.clients.find((x) => x.id === S.tClient);
   if (!c) return head + '<div class="panel pad"><p class="hint">上の一覧からお客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
@@ -1028,6 +1031,7 @@ document.addEventListener('toggle', (ev) => { if (ev.target && ev.target.dataset
 document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'hrsText') S.hrsDraft = { key: S.me + '/' + S.date, text: ev.target.value }; });
 document.addEventListener('change', async (ev) => {
   const t = ev.target;
+  if (t.dataset.act === 'tsel') { if (t.value) { S.tClient = t.value; render(); } return; }
   if (t.dataset.act === 'lgname') { S.loginSel = t.value; render(); setTimeout(() => { const p = $('#lgPin'); if (p) p.focus(); }, 30); return; }
   if (t.dataset.act === 'date' && t.value) { const n = rangeDays().length; S.date = t.value; if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); return; }
   if (t.dataset.act === 'dateTo') { S.dateTo = t.value && t.value > S.date ? t.value : ''; if (S.dateTo && rangeDays().length >= MAX_RANGE) { S.dateTo = addDays(S.date, MAX_RANGE - 1); toast('範囲表示は最大' + MAX_RANGE + '日までです'); } render(); return; }
