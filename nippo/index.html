@@ -78,6 +78,7 @@ table.t .num{text-align:right;white-space:nowrap}
 @media(pointer:coarse){.rz{display:none}}
 .rz:hover,.blk.rzing .rz{background:rgba(26,70,216,.25)}
 .blk.rzing{box-shadow:0 0 0 2px #1a46d8;z-index:3}
+.blk.tent{opacity:.6;border-style:dashed!important}
 .blk.fix{background:#fff7ed!important;border:1px dashed #ea580c!important;border-left:5px solid #ea580c!important}
 .lunch{position:absolute;top:8px;bottom:8px;border-radius:6px;background:#fefce8;border:1px dashed #d6c98a;color:#8a7a2e;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:default}
 .lunch span{white-space:nowrap}.tl-row.multi .lunch{top:3px;bottom:3px}.tl-row.compact .lunch span{display:none}
@@ -429,8 +430,8 @@ function blocksHTML(rid, list) {
   return list.map((e) => {
     const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
     const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
-    return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
-      '<b>' + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
+    return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
+      '<b>' + (e.tentative ? '<span style="color:#b45309">（仮）</span>' : '') + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
       '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + '</span>' +
       '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
   }).join('');
@@ -456,7 +457,7 @@ function dayHTML() {
     return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
       '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
   }).join('');
-  const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
+  const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + (e.tentative ? '<span style="color:#b45309;font-weight:700">（仮）</span>' : '') + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
   const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
   return '<div class="row"><h1 style="font-size:' + (multi ? 18 : 21) + 'px">' + title + '</h1>' +
     '<button class="pill" data-act="day" data-n="-1" aria-label="前へ">◀</button><button class="pill" data-act="today">本日</button><button class="pill" data-act="day" data-n="1" aria-label="次へ">▶</button>' +
@@ -558,6 +559,7 @@ function dlgHTML() {
   return '<div class="ov" data-act="ovclose"><div class="dlg" role="dialog" aria-label="作業を記録">' +
     '<div class="dlg-h"><h2 style="margin:0;flex:1">' + (d.isNew ? '作業を記録' : '記録を修正') + '</h2><button class="btn sm" data-act="close" aria-label="閉じる">×</button></div>' +
     '<div class="dlg-b"><div class="row"><i class="dot" style="background:' + colorOf(S.who) + '"></i><b>' + esc((resById(S.who) || {}).name || '') + '</b><span style="color:#5c6270">' + dateLabel(e.date || S.date) + '</span></div>' +
+    (e.tentative ? '<div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:6px 10px;font-size:12.5px;color:#9a3412">（仮）Re三郎の予定から先に取り込んだ記録です。実際の時間に直して「保存」すると（仮）が外れます。</div>' : '') +
     '<div class="row"><div class="fld"><label for="dStart">開始</label>' + tsel('dStart', e.start) + '</div><div class="fld"><label for="dEnd">終了</label>' + tsel('dEnd', e.end) + '</div></div>' +
     '<div class="fld" style="position:relative"><label for="dClient">クライアント</label><input id="dClient" class="input" autocomplete="off" placeholder="クリック→一覧、入力→検索" value="' + esc(c ? c.name : (e.clientName || '')) + '" data-act="client"><div id="dCoList" class="colist"></div>' +
     '<p class="hint">じぶん損益計算書に入る記録（会社を選んだもの）は各人の色、それ以外（事務所内など）はグレーで表示されます。</p></div>' +
@@ -635,7 +637,7 @@ async function importResv() {
       if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
       else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = '0010'; }
       if (clientId && catCode) filled++;
-      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, by: S.me, updatedAt: Date.now() };
+      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, ...(x.date > today() ? { tentative: true } : {}), by: S.me, updatedAt: Date.now() };
     });
     await update(ref(db), upd);
     toast(add.length + '件取り込みました' + (add.length - filled ? '（' + (add.length - filled) + '件はオレンジの点線：会社か作業区分を入れてください）' : ''));
@@ -1327,7 +1329,7 @@ function afterRender() {
         blk.classList.remove('rzing'); S.rzAt = Date.now();
         const ns = fromMin(s0), ne = fromMin(e0);
         if (ns === e.start && ne === e.end) return;
-        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
+        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, tentative: null, by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
         catch (err) { toast('保存できませんでした：' + err.message); render(); }
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
