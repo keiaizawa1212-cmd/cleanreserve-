@@ -93,7 +93,7 @@ table.t .num{text-align:right;white-space:nowrap}
 .dlg{background:#fff;border-radius:10px;width:min(520px,100%);box-shadow:0 20px 50px rgba(31,35,46,.35)}
 .dlg-h{padding:14px 18px;border-bottom:1px solid var(--line2);display:flex;align-items:center;gap:8px}
 .dlg-b{padding:14px 18px;display:flex;flex-direction:column;gap:12px}
-.dlg-f{padding:12px 18px;border-top:1px solid var(--line2);display:flex;gap:8px;justify-content:flex-end}
+.dlg-f{padding:12px 18px;border-top:1px solid var(--line2);display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .fld{display:flex;flex-direction:column;gap:4px}
 .fld label{font-size:13px;font-weight:700}
 .err{color:#b42318;font-size:12.5px;font-weight:700}
@@ -564,7 +564,7 @@ function dlgHTML() {
     '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input"><option value="">選んでください</option>' + catsSorted().map((x) => '<option value="' + esc(x.code) + '"' + (x.code === e.catCode ? ' selected' : '') + '>' + esc(x.code + '　' + x.name) + '</option>').join('') + '</select></div>' +
     '<div class="fld"><label for="dMemo">メモ（任意）</label><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
     '<p class="err" id="dErr"></p></div>' +
-    '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button><span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
+    '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button>' + (e.clientId && e.clientId !== OFFICE.id && clientById(e.clientId) ? '<button class="btn" data-act="togo" data-id="' + esc(e.clientId) + '" style="color:#1a46d8;font-weight:800;margin-left:6px">🧾 この会社のじぶん損益計算書</button>' : '') + '<span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
 }
 function openNew(startMin, endMin, date) {
   const e = { start: fromMin(startMin), end: fromMin(Math.min(endMin, H1 * 60)), clientId: '', catCode: '', memo: '', date: date || S.date };
@@ -1139,7 +1139,7 @@ document.addEventListener('click', async (ev) => {
     case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
     case 'tstaff': S.tStaff = [t.dataset.id]; S.tRole = ''; render(); break;
     case 'tstaffall': S.tStaff = []; S.tRole = ''; render(); break;
-    case 'togo': { const id = t.dataset.id, c = S.clients.find((x) => x.id === id); S.view = 'tacct'; S.tClient = id; S.tQ = ''; S.tRole = '';
+    case 'togo': { const id = t.dataset.id, c = S.clients.find((x) => x.id === id); S.dlg = null; S.view = 'tacct'; S.tClient = id; S.tQ = ''; S.tRole = '';
       if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : []; const who = S.tStaff[0]; if (who && c && !isInvolved(c, who)) S.tStaff = []; render(); window.scrollTo(0, 0); break; }
     case 'trole': S.tRole = t.dataset.k; render(); break;
     case 'tpick': S.tClient = t.dataset.id; render(); break;
