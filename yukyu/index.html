@@ -250,7 +250,7 @@ async function boot() {
   db = getDatabase(app);
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name || ''), color: r.color || '#888' })); S.ready.res = true; tryAuto(); dataRender(); });
   onValue(ref(db, 'nippo/pins'), (s) => { S.pins = s.val() || {}; S.ready.pins = true; tryAuto(); dataRender(); });
-  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.reqs = v.reqs || {}; S.adj = v.adj || {}; S.apps = v.apps || {}; S.dayreqs = v.dayreqs || {}; S.dayadj = v.dayadj || {}; S.tickets = v.tickets || {}; S.settings = v.settings || {}; S.ready.data = true; dataRender(); });
+  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.reqs = v.reqs || {}; S.adj = v.adj || {}; S.apps = v.apps || {}; S.dayreqs = v.dayreqs || {}; S.dayadj = v.dayadj || {}; S.tickets = v.tickets || {}; S.settings = v.settings || {}; S.seen = v.seen || {}; S.ready.data = true; dataRender(); });
   onValue(ref(db, 'master/clients'), (s) => { S.mclients = s.val() || {}; dataRender(); }, () => {});
   onValue(ref(db, 'master/staff'), (s) => { S.mstaff = s.val() || {}; dataRender(); }, () => {});
 }
@@ -268,6 +268,29 @@ function dataRender() {
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pending) { S.pending = false; dataRender(); } }, 0));
 
 /* ---------- 画面 ---------- */
+/* 申請者へのお知らせ：自分の申請が承認・却下・支給されたら、申一郎の上に出す。「確認しました」で消える（yukyu/seen/{rid}） */
+const NOTICE_SINCE = Date.parse('2026-11-30T17:40:00+09:00');
+const nnum = (v) => Number(v) || 0;
+function noticeItems() {
+  if (!S.me) return [];
+  const seen = Math.max(NOTICE_SINCE, nnum((S.seen || {})[S.me]));
+  const out = [], md = (d) => d ? (+d.slice(5, 7)) + '/' + (+d.slice(8, 10)) : '';
+  const add = (r, label) => {
+    if (r.rid !== S.me) return;
+    if (['approved', 'rejected'].includes(r.status) && r.approvedAt > seen && r.approvedBy !== S.me) out.push({ at: r.approvedAt, ok: r.status === 'approved', by: r.approvedBy, label });
+    if (r.paidAt && r.paidAt > seen && r.paidBy !== S.me) out.push({ at: r.paidAt, paid: true, by: r.paidBy, label });
+  };
+  reqList().forEach((r) => add(r, '時間有休 ' + md(r.date) + ' ' + r.start + ':00〜' + r.end + ':00（' + r.hours + '時間）'));
+  dayReqList().forEach((r) => add(r, '有給 ' + dayLabel(r) + '・' + ((HALF[r.kind] || {}).l || '')));
+  appList().forEach((r) => { const x = typeOf(r.type); add(r, x.ic + ' ' + x.l + (nnum(r.amount) ? ' ' + nnum(r.amount).toLocaleString() + '円' : '')); });
+  ticketList().filter((r) => r.kind !== 'writeoff' || r.type === 't30').forEach((r) => { const x = ticketOf(r.type) || { ic: '🎫', l: r.type }; add(r, x.ic + ' ' + x.l + (r.type === 't30' ? '（トロフィー授与）' : '')); });
+  return out.sort((a, b) => b.at - a.at);
+}
+function noticeHTML() {
+  const it = noticeItems(); if (!it.length) return '';
+  return '<div class="panel pad" style="background:#f0faf3;border:1px solid #bfe5cc;margin-bottom:12px"><div class="row" style="margin-bottom:6px"><b style="flex:1;font-size:15px">🔔 申請の結果が届いています（' + it.length + '件）</b><button class="btn sm primary" data-act="seenok">確認しました</button></div>' +
+    it.map((x) => '<div style="padding:5px 0;border-top:1px dashed #cfe9d8;font-size:14px">' + (x.paid ? '<span class="st approved">💴 支給済み</span>' : x.ok ? '<span class="st approved">✅ 承認されました</span>' : '<span class="st rejected">却下されました</span>') + '　' + esc(x.label) + '<span class="hint">　' + esc(shortName(x.by)) + 'さん・' + new Date(x.at).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' }) + '</span>' + '</div>').join('') + '</div>';
+}
 function render() {
   const el = $('#app');
   if (!(S.ready.res && S.ready.pins && S.ready.data)) { el.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
@@ -282,7 +305,7 @@ function render() {
     '<a class="tab" href="../start/">Re三郎へ</a></div><span class="grow"></span>' +
     '<select class="input" data-act="fy" style="padding:3px 6px;font-size:12.5px' + (S.view === 'apps' || S.view === 'perk' || (S.view === 'me' && S.leave === 'day') ? ';display:none' : '') + '">' + [S.fy - 1, S.fy, S.fy + 1].filter((v, i, a) => a.indexOf(v) === i).sort().map((f) => '<option value="' + f + '"' + (f === S.fy ? ' selected' : '') + '>' + fyLabel(f) + '</option>').join('') + '</select>' +
     '<span class="chip"><i class="dot" style="background:' + esc((resById(S.me) || {}).color) + '"></i>' + esc(nameOf(S.me)) + ' で入室中</span><button class="btn sm" data-act="logout">退室</button></nav>' +
-    '<div class="wrap">' + (S.view === 'approve' ? approveHTML() : S.view === 'admin' ? adminHTML() : S.view === 'apps' ? appsHTML() : S.view === 'perk' ? perkHTML() : leaveHTML()) + '</div>';
+    '<div class="wrap">' + noticeHTML() + (S.view === 'approve' ? approveHTML() : S.view === 'admin' ? adminHTML() : S.view === 'apps' ? appsHTML() : S.view === 'perk' ? perkHTML() : leaveHTML()) + '</div>';
 }
 function loginHTML() {
   const sel = S.loginSel, hasPin = sel && S.pins[sel];
@@ -688,6 +711,7 @@ function readForm() { S.form = { date: ($('#fDate') || {}).value || '', start: +
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
+  if (a === 'seenok') { try { await set(ref(db, ROOT + '/seen/' + S.me), Date.now()); } catch (e) { toast('できませんでした：' + e.message); } return; }
   if (a === 'view') { S.view = t.dataset.v; S.err = ''; if (S.view === 'admin') S.who = S.who || S.me; render(); return; }
   if (a === 'tkuse') { S.tkUse = t.dataset.k; S.tkForm = {}; S.tkErr = ''; render(); const e = $('#tkDate'); if (e) e.focus(); return; }
   if (a === 'tkcancelform') { S.tkUse = null; render(); return; }
