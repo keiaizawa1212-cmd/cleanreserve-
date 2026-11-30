@@ -430,7 +430,7 @@ function blocksHTML(rid, list) {
     const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
     const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
     return '<div class="blk' + (fix ? ' fix' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
-      '<b>' + esc(c ? (c.id === OFFICE.id ? '事務所内' : c.name) : '要入力：会社') + '</b>' +
+      '<b>' + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
       '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + '</span>' +
       '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
   }).join('');
