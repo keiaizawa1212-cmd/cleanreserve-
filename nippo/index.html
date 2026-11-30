@@ -95,8 +95,21 @@ table.t .num{text-align:right;white-space:nowrap}
 .login{max-width:440px;margin:60px auto;padding:26px}
 .mgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 @media(max-width:640px){.mgrid{grid-template-columns:repeat(3,minmax(0,1fr))}.wrap{padding:12px}}
+.pbar{display:flex;align-items:stretch;margin:2px 0 12px;overflow-x:auto;border:1px solid #9aa3b5;border-radius:4px;width:max-content;max-width:100%;background:#fff}
+.pbar button{border:0;border-left:1px solid #c5cbd8;background:#fff;font:inherit;font-size:13px;min-width:34px;padding:5px 8px;cursor:pointer;color:#1f232e}
+.pbar button:hover:not(:disabled){background:#fdeee9}
+.pbar button:disabled{color:#c3c7d0;cursor:default;background:#f6f7fa}
+.pbar .pbl{display:inline-flex;align-items:center;padding:0 12px;background:#e9ecf3;font-weight:700;font-size:13px;white-space:nowrap}
+.pbar .pbc.in{background:#fde4dc}
+.pbar .pbc.on{background:#f4a089;color:#fff;font-weight:800}
+.pbar .pball{margin-left:6px;border-left:1px solid #9aa3b5;font-weight:700;padding:5px 12px;white-space:nowrap}
+.pbar .pball.on{background:#f4a089;color:#fff}
 /* じぶん損益計算書：携帯でも左右に並べてT勘定のまま表示する */
 @media(max-width:720px){
+  .pbar{width:100%}
+  .pbar button{min-width:0;flex:1 1 0;padding:6px 0;font-size:12px}
+  .pbar .pbl{padding:0 6px;font-size:11.5px}
+  .pbar .pball{flex:none;margin-left:3px;padding:6px 6px;font-size:11.5px}
   .tpanel{padding:10px!important;border-radius:16px!important}
   .trow{flex-wrap:nowrap!important;gap:5px!important}
   .tcol{min-width:0!important;gap:7px!important}
@@ -598,7 +611,19 @@ function selFor(c) {
   const cy = cycleOf(c, S.plPer || 0), max = (S.plPer || 0) === 0 ? elapsedOf(c) : 12;
   return ymAdd(cy.start, Math.min(S.plN || max, max) - 1);
 }
-function plCtl(c) {
+/* 弥生会計のような期間バー（じぶん損益計算書用）：期の月を並べ、押した月まで（単月ならその月だけ）を表示 */
+function plBar(c) {
+  const per = S.plPer || 0, cy = cycleOf(c, per), lim = per === 0 ? elapsedOf(c) : 12, single = S.plMode === 'month';
+  const n = Math.min(S.plN || lim, lim), F = +cy.end.slice(5, 7);
+  let cells = '';
+  for (let i = 1; i <= 12; i++) {
+    const ym = ymAdd(cy.start, i - 1), on = i === n, inR = !single && i < n, dis = i > lim;
+    cells += '<button class="pbc' + (on ? ' on' : inR ? ' in' : '') + '" data-act="pbar" data-n="' + i + '"' + (dis ? ' disabled' : '') + ' title="' + ymLabel(ym) + (i === 12 ? '（申告月・決算料計上）' : '') + '">' + (+ym.slice(5, 7)) + '</button>';
+  }
+  cells += '<button class="pbc kes' + (n === 12 && (S.plN === 12) ? ' on' : '') + '" data-act="pbar" data-n="12"' + (lim < 12 ? ' disabled' : '') + ' title="' + F + '月の申告（決算料計上）まで">決</button>';
+  return '<div class="pbar"><span class="pbl">期間</span>' + cells + '<button class="pball' + (!S.plN && !single ? ' on' : '') + '" data-act="pball">全期間</button></div>';
+}
+function plCtl(c, bar) {
   const per = S.plPer || 0, cur = per === 0, single = S.plMode === 'month';
   const pers = PER_NAMES.map((nm, i) => { const cy = c ? cycleOf(c, -i) : null; return '<option value="' + (-i) + '"' + (-i === per ? ' selected' : '') + '>' + nm + (cy ? '（' + cy.start.replace('-', '/') + '〜' + cy.end.replace('-', '/') + '）' : '') + '</option>'; }).join('');
   const cy = c ? cycleOf(c, per) : null, lim = c && cur ? elapsedOf(c) : 12;
@@ -612,7 +637,7 @@ function plCtl(c) {
   }
   return '<span style="display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden">' + [['month', '単月'], ['cum', '累計']].map(([k, l], i) => '<button class="btn" style="border:0;border-radius:0;' + (i ? 'border-left:1px solid var(--line);' : '') + (S.plMode === k ? 'background:#1a46d8;color:#fff' : '') + '" data-act="plmode" data-v="' + k + '">' + l + '</button>').join('') + '</span>' +
     '<select class="input" data-act="plper" title="どの期を見るか">' + pers + '</select>' +
-    '<select class="input" data-act="pln" title="その期の何か月目まで">' + ns + '</select>';
+    (bar ? '' : '<select class="input" data-act="pln" title="その期の何か月目まで">' + ns + '</select>');
 }
 const plRangeLabel = (p) => p.single ? ymLabel(p.sel) : p.range.start.replace('-', '/') + '〜' + p.range.end.replace('-', '/');
 function plListHTML() {
@@ -677,11 +702,12 @@ function tacctHTML() {
   const opt = (c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '</option>';
   /* 「自分の担当だけ」：担当メンバーで自分にチェックが入っている会社だけを出す（最初はオン） */
   const onlyMine = S.tMine !== false;
-  if (onlyMine && S.tClient && !mine.some((c) => c.id === S.tClient)) S.tClient = mine.length === 1 ? mine[0].id : '';
+  if (onlyMine && !S.tClient && mine.length === 1 && S.ready.nippo) S.tClient = mine[0].id;
+  const extra = onlyMine && S.tClient && !mine.some((c) => c.id === S.tClient) ? cl.filter((c) => c.id === S.tClient) : [];
   const sel = '<select class="input" data-act="tcli" style="min-width:260px"><option value="">' + (onlyMine && !mine.length ? '担当にチェックが入っている会社がありません' : 'お客さんを選んでください') + '</option>' +
-    (onlyMine ? mine.map(opt).join('') : (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '')) + '</select>' +
+    (onlyMine ? mine.concat(extra).map(opt).join('') : (mine.length ? '<optgroup label="自分の担当先">' + mine.map(opt).join('') + '</optgroup>' : '') + (rest.length ? '<optgroup label="' + (mine.length ? 'そのほか' : 'お客さん') + '">' + rest.map(opt).join('') + '</optgroup>' : '')) + '</select>' +
     '<label style="display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer"><input type="checkbox" data-act="tmine"' + (onlyMine ? ' checked' : '') + '>自分の担当だけ（' + mine.length + '社）</label>';
-  const head = '<div class="row"><h1>じぶん損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient)) + '</div>';
+  const head = '<div class="row"><h1>じぶん損益計算書</h1>' + sel + '<span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient), true) + '</div>' + (S.clients.find((x) => x.id === S.tClient) ? plBar(S.clients.find((x) => x.id === S.tClient)) : '');
   const c = S.clients.find((x) => x.id === S.tClient);
   if (!c) return head + '<div class="panel pad"><p class="hint">お客さんを選ぶと、T勘定の形で損益を表示します（右：売上、左：担当者ごとの工数と粗利）。</p></div>';
   const p = plCalc(c), sv = p.sv, rate = num(S.settings.rate);
@@ -880,6 +906,8 @@ document.addEventListener('click', async (ev) => {
     case 'csv': exportCsv(); break;
     case 'plopen': S.plClient = t.dataset.id; S.plFrom = ''; render(); break;
     case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
+    case 'pbar': S.plN = +t.dataset.n; render(); break;
+    case 'pball': S.plN = 0; S.plMode = 'cum'; render(); break;
     case 'tgoto': S.view = 'pl'; S.plClient = t.dataset.id; S.plFrom = 'tacct'; render(); window.scrollTo(0, 0); break;
     case 'plscope': S.plScope = t.dataset.v; render(); break;
     case 'plmode': S.plMode = t.dataset.v; render(); break;
