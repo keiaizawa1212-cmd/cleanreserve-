@@ -222,6 +222,11 @@ function clientFormHTML() {
     '<div class="sec full">報酬</div>' +
     '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
     '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
+    '<div class="sec full">契約・業務の情報（日誌郎のアドバイスに使います）</div>' +
+    '<label class="fld"><span>顧問契約日</span><input class="input" id="c_contract" type="date" value="' + esc(c.contractDate || '') + '"></label>' +
+    '<label class="fld"><span>顧問料改定日（最後に見直した日）</span><input class="input" id="c_feeRev" type="date" value="' + esc(c.feeRevisedAt || '') + '"></label>' +
+    '<label class="fld"><span>記帳ソフト</span><input class="input" id="c_soft" list="softList" placeholder="選ぶか入力" value="' + esc(c.bookSoft || '') + '"><datalist id="softList">' + ['弥生会計', '弥生会計オンライン', 'マネーフォワード クラウド', 'freee', '勘定奉行', 'TKC', 'JDL', 'ミロク', 'その他'].map((x) => '<option value="' + x + '">').join('') + '</datalist></label>' +
+    '<label class="fld"><span>往復の移動時間（分）</span><input class="input" id="c_travel" inputmode="numeric" placeholder="例：80（事務所⇔会社の往復）" style="text-align:right" value="' + (c.travelMin ? esc(c.travelMin) : '') + '"></label>' +
     '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
     fieldsOf('clients').map((f) => fieldInput('cx_' + f.key, f, ext[f.key])).join('') +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
@@ -244,6 +249,7 @@ async function clientSave() {
   const rec = Object.assign({}, prev, {
     name, kana: $('#c_kana').value.trim(), fiscalMonth: indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: Number($('#c_filing').value),
     industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value),
+    contractDate: $('#c_contract').value || null, feeRevisedAt: $('#c_feeRev').value || null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
   const before = appsOf(prev, isNew && false), apps = {};
