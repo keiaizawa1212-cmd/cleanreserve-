@@ -637,7 +637,6 @@ function plBar(c) {
     const ym = ymAdd(cy.start, i - 1), on = i === n, inR = !single && i < n, dis = i > lim;
     cells += '<button class="pbc' + (on ? ' on' : inR ? ' in' : '') + '" data-act="pbar" data-n="' + i + '"' + (dis ? ' disabled' : '') + ' title="' + ymLabel(ym) + (i === 12 ? '（申告月・決算料計上）' : '') + '">' + (+ym.slice(5, 7)) + '</button>';
   }
-  cells += '<button class="pbc kes' + (n === 12 && (S.plN === 12) ? ' on' : '') + '" data-act="pbar" data-n="12"' + (lim < 12 ? ' disabled' : '') + ' title="' + F + '月の申告（決算料計上）まで">決</button>';
   return '<div class="pbar"><span class="pbl">期間</span>' + cells + '<button class="pball' + (!S.plN && !single ? ' on' : '') + '" data-act="pball">全期間</button></div>';
 }
 function plCtl(c, bar) {
