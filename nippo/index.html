@@ -281,7 +281,10 @@ function allEntries() {
   Object.entries(S.entries || {}).forEach(([rid, days]) => Object.entries(days || {}).forEach(([d, items]) => Object.entries(items || {}).forEach(([id, e]) => out.push({ ...e, id, rid, date: d }))));
   return out;
 }
-const dur = (e) => Math.max(0, toMin(e.end) - toMin(e.start));
+const rawDur = (e) => Math.max(0, toMin(e.end) - toMin(e.start));
+/* 平日の昼休み（12:00〜13:00）に重なった分は工数に入れない */
+const lunchCut = (e) => (e.date && !isOffDay(e.date)) ? Math.max(0, Math.min(toMin(e.end), 13 * 60) - Math.max(toMin(e.start), 12 * 60)) : 0;
+const dur = (e) => Math.max(0, rawDur(e) - lunchCut(e));
 
 /* ---------- Firebase ---------- */
 const crApp = initializeApp(CR_CFG, 'nippo-cr');
@@ -431,11 +434,11 @@ function gapsHTML(rid, d) {
 }
 function blocksHTML(rid, list) {
   return list.map((e) => {
-    const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = dur(e) / ((H1 - H0) * 60) * 100;
+    const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = rawDur(e) / ((H1 - H0) * 60) * 100;
     const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
     return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
       '<b>' + (e.tentative ? '<span style="color:#b45309">（仮）</span>' : '') + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
-      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + '</span>' +
+      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + (lunchCut(e) ? '（昼休み' + lunchCut(e) + '分除く）' : '') + '</span>' +
       '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
   }).join('');
 }
@@ -460,7 +463,7 @@ function dayHTML() {
     return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
       '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
   }).join('');
-  const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + (e.tentative ? '<span style="color:#b45309;font-weight:700">（仮）</span>' : '') + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b></td></tr>'; }).join('');
+  const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + (e.tentative ? '<span style="color:#b45309;font-weight:700">（仮）</span>' : '') + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b>' + (lunchCut(e) ? '<div style="font-size:11px;color:#8a7a2e;font-weight:600">昼休み' + lunchCut(e) + '分除く</div>' : '') + '</td></tr>'; }).join('');
   const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
   return '<div class="row"><h1 style="font-size:' + (multi ? 18 : 21) + 'px">' + title + '</h1>' +
     '<button class="pill" data-act="day" data-n="-1" aria-label="前へ">◀</button><button class="pill" data-act="today">本日</button><button class="pill" data-act="day" data-n="1" aria-label="次へ">▶</button>' +
