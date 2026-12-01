@@ -832,7 +832,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 67;
+var APP_VERSION = 68;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2958,7 +2958,8 @@ function bindStaticEvents(){
 (function () {
   var M = { clients: null, roles: {}, on: false };
   function g(id) { return document.getElementById(id); }
-  function nz(s) { return String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase(); }
+  /* 比較用：全角半角・空白をそろえ、カタカナはひらがなにする（「スギウラ」でも「すぎうら」に当たる） */
+  function nz(s) { return String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase().replace(/[\u30a1-\u30f6]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0x60); }); }
   function e(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function load() {
     if (M.on) return;
@@ -3002,7 +3003,7 @@ function bindStaticEvents(){
       box.innerHTML = (top.length ? '<div class="cohead">最近・担当先</div>' + top.map(btn).join('') + '<div class="cohead">すべて（五十音順）</div>' : '') + rest.map(btn).join('');
       return;
     }
-    var hits = all().filter(function (c) { return c.active && (nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0); })
+    var hits = all().filter(function (c) { return c.active && (nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0 || (nz(c.short).length >= 2 && q.indexOf(nz(c.short)) >= 0)); })
       .sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name, 'ja'); }).slice(0, 8);
     box.innerHTML = hits.length ? hits.map(function (c, i) { return '<button type="button" class="cohit' + (i === 0 ? ' hi' : '') + '" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
       : '<div class="statline" style="padding:7px 10px">見つかりません（空欄のままでも保存できます）</div>';
