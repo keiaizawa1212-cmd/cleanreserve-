@@ -120,6 +120,8 @@ table.t .num{text-align:right;white-space:nowrap}
 .stab.on{color:#1a46d8;border-bottom-color:#1a46d8}
 .stab .dot{margin:0}.stab-n{font-size:11px;font-weight:700;background:#eef0f5;color:#5c6270;border-radius:999px;padding:1px 7px}
 .stab.on .stab-n{background:#e6ecff;color:#1a46d8}
+.trow2{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-top:1px solid #eef0f5;background:none;padding:5px 2px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
+.trow2:hover{background:#f6f7fb}.trow2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trow2 b{white-space:nowrap}
 .rtabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .rtab{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:#1f232e}
 .rtab b{font-size:12px;color:#6b7280;margin-left:2px}
@@ -861,6 +863,40 @@ function plDetailHTML() {
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px;font-size:13px;margin-top:8px">' + cats.map(([k, m], i) => '<div><i class="dot" style="background:' + PAL[i % PAL.length] + ';margin-right:6px"></i>' + esc(k === '__none' ? '区分未入力' : k + ' ' + catName(k)) + '　<b>' + hrs(m) + '</b></div>').join('') + '</div>' : '<p class="hint">この期間の記録はまだありません。</p>') + '</div>';
 }
 /* ----- 損益計算書（T勘定） ----- */
+/* 担当先の合計粗利（じぶん損益計算書の上）。各社の当期（今月まで）で計算し、工数はその会社の全員分。
+   対象は今出ている会社（担当者タブ・役割タブで絞った一覧）。会社名を押すとその会社へ */
+function totalHTML(list, who, role) {
+  if (!list.length) return '';
+  const keep = { x: S.plYmX, per: S.plPer, n: S.plN, m: S.plMode };
+  S.plYmX = null; S.plPer = 0; S.plN = 0; S.plMode = 'cum';
+  let rows;
+  try { rows = list.map((c) => { const p = plCalc(c); return { c, sales: p.sales, cost: p.cost, labor: p.labor, exp: p.exp, min: p.min, gross: p.sales - p.cost }; }); }
+  finally { S.plYmX = keep.x; S.plPer = keep.per; S.plN = keep.n; S.plMode = keep.m; }
+  const T = rows.reduce((t, r) => ({ sales: t.sales + r.sales, cost: t.cost + r.cost, exp: t.exp + r.exp, min: t.min + r.min }), { sales: 0, cost: 0, exp: 0, min: 0 });
+  const gross = T.sales - T.cost, rate = T.sales ? gross / T.sales : 0;
+  const withS = rows.filter((r) => r.sales > 0);
+  const red = withS.filter((r) => r.gross < 0), low = withS.filter((r) => r.gross >= 0 && r.gross / r.sales < 0.3), ok = withS.filter((r) => r.gross / r.sales >= 0.3), noS = rows.filter((r) => !r.sales);
+  const pct = (r) => Math.round(r.gross / r.sales * 100) + '%';
+  const line = (r, col) => '<button class="trow2" data-act="tpick" data-id="' + esc(r.c.id) + '"><span>' + esc(r.c.name) + '</span><b style="color:' + col + '">' + (r.gross < 0 ? '−¥' + yen(-r.gross) : '¥' + yen(r.gross)) + '（' + pct(r) + '）</b></button>';
+  const worst = withS.slice().sort((a, b) => a.gross / a.sales - b.gross / b.sales).slice(0, 3);
+  const best = withS.slice().sort((a, b) => b.gross - a.gross).slice(0, 3);
+  const nm = who ? esc(((resById(who) || {}).name || '').split(/[\s　]+/)[0]) + 'さんの担当先' : (isAdmin() ? '全社' : '自分の担当先');
+  const chip = (bg, col, t) => '<span style="background:' + bg + ';color:' + col + ';border-radius:8px;padding:3px 10px;font-size:12.5px;font-weight:700">' + t + '</span>';
+  const card = (lab, v, sub, bg, col) => '<div style="background:' + (bg || '#f4f5fa') + ';border-radius:10px;padding:10px 12px"><div style="font-size:12px;color:' + (col || '#5c6270') + '">' + lab + '</div><div style="font-size:21px;font-weight:800;color:' + (col || '#1f232e') + '">' + v + '</div>' + (sub ? '<div style="font-size:11px;color:#8a8f9c">' + sub + '</div>' : '') + '</div>';
+  return '<div style="border:1px solid #e3e5ee;border-radius:12px;padding:12px 14px;margin:4px 0 12px;background:#fff">' +
+    '<div class="row" style="gap:8px;margin-bottom:10px"><b style="font-size:15px">📊 ' + nm + '　合計</b><span class="hint">' + list.length + '社' + (role ? '（' + esc((ROLES.find(([k]) => k === role) || [])[2] || '') + 'のみ）' : '') + '・各社の当期（今月まで）・工数はその会社の全員分</span></div>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">' +
+      card('売上合計', '¥' + yen(T.sales)) +
+      card('かかった費用', '¥' + yen(T.cost), '工数 ' + hrs(T.min) + (T.exp ? '・支払 ¥' + yen(T.exp) : '')) +
+      card('粗利合計', (gross < 0 ? '−¥' + yen(-gross) : '¥' + yen(gross)), '', gross < 0 ? '#fee2e2' : '#e7f6ec', gross < 0 ? '#b42318' : '#15803d') +
+      card('粗利率', T.sales ? (Math.round(rate * 1000) / 10) + '%' : '―', '目安 30%以上') +
+    '</div>' +
+    '<div class="row" style="gap:6px;margin:10px 0 2px">' + chip('#e7f6ec', '#15803d', '黒字（30%以上） ' + ok.length + '社') + chip('#fef3c7', '#92400e', '30%未満 ' + low.length + '社') + chip('#fee2e2', '#b42318', '赤字 ' + red.length + '社') + (noS.length ? chip('#f1f5f9', '#64748b', '売上未入力 ' + noS.length + '社') : '') + '</div>' +
+    (withS.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:8px">' +
+      '<div><div style="font-size:12.5px;font-weight:800;color:#b42318;margin-bottom:2px">粗利率が低い会社</div>' + worst.map((r) => line(r, r.gross < 0 ? '#b42318' : r.gross / r.sales < 0.3 ? '#92400e' : '#15803d')).join('') + '</div>' +
+      '<div><div style="font-size:12.5px;font-weight:800;color:#15803d;margin-bottom:2px">粗利が多い会社</div>' + best.map((r) => line(r, '#15803d')).join('') + '</div></div>' : '') +
+    '<div class="hint" style="margin-top:6px">会社名を押すと、その会社のじぶん損益計算書に切り替わります。</div></div>';
+}
 function tacctHTML() {
   /* 担当者の名前を押すと、その人にチェックが入っている会社（担当メンバー）が一覧で出る。最初は自分。何人でも選べる。「全員」で全社 */
   const base = (isAdmin() ? S.clients : plClients()).filter((c) => c.active !== false || c.id === S.tClient);
@@ -879,7 +915,7 @@ function tacctHTML() {
   /* 会社はプルダウンで選ぶ（役割タブで絞った担当先だけ出る） */
   const opts = list.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === S.tClient ? ' selected' : '') + '>' + esc(c.name) + '　（' + roleMark(c) + '）</option>').join('');
   const inList = list.some((c) => c.id === S.tClient);
-  const picker = '<div class="panel" style="margin-bottom:12px;padding:0 14px 12px"><div class="stabs">' + staffTabs + '</div>' + roleTabs +
+  const picker = '<div class="panel" style="margin-bottom:12px;padding:0 14px 12px"><div class="stabs">' + staffTabs + '</div>' + roleTabs + totalHTML(list, who, role) +
     (list.length ? '<div class="row" style="gap:8px;align-items:center"><span style="font-weight:700;font-size:13px">会社</span><select class="input" data-act="tsel" style="flex:1;max-width:560px;font-size:14.5px;padding:8px 10px">' + (inList ? '' : '<option value="" selected>― 会社を選んでください（' + list.length + '社）―</option>') + opts + '</select><span class="hint">' + list.length + '社</span></div>'
       : '<span class="hint">該当する会社はありません（担当メンバーで設定します）。</span>') + '</div>';
   const head = '<div class="row"><h1>じぶん損益計算書</h1><span class="grow"></span>' + plCtl(S.clients.find((x) => x.id === S.tClient), true) + '</div>' + picker + (S.clients.find((x) => x.id === S.tClient) ? plBar(S.clients.find((x) => x.id === S.tClient)) : '');
