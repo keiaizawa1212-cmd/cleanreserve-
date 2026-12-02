@@ -492,7 +492,7 @@ function dayHTML() {
 }
 
 /* ----- 勤務時間の埋まりチェック -----
-   平日（土日・祝日・12/29〜1/3を除く）の 9:05〜12:00 と 13:00〜17:00 に記録がない時間を「未入力」とする（日誌郎を使い始めた日から）。
+   平日（土日・祝日・12/29〜1/4を除く）の 9:05〜12:00 と 13:00〜17:00 に記録がない時間を「未入力」とする（日誌郎を使い始めた日から）。
    申一郎の有給（1日・半休）と時間有休（申請中・承認済み）の時間は除く。今日は今の時刻まで、明日以降は見ない */
 const WORK_IV = [[9 * 60 + 5, 12 * 60], [13 * 60, 17 * 60]];   /* 9:00〜9:05 は就業時間外なので未入力扱いにしない */
 /* 人ごとの勤務時間（パートなど）：nippo/settings/hours/{rid} = {s:分, e:分}。なければ 9:00〜17:00 */
@@ -512,7 +512,7 @@ function jpHolidays(y) {
   for (let d = d2(9, 1); d < d2(10, 1); d = addDays(d, 1)) if (!set2.has(d) && set2.has(addDays(d, -1)) && set2.has(addDays(d, 1)) && new Date(d + 'T00:00:00').getDay() !== 0) set2.add(d);
   return (HOL_CACHE[y] = set2);
 }
-const isOffDay = (d) => { const w = new Date(d + 'T00:00:00').getDay(), md = d.slice(5); return w === 0 || w === 6 || jpHolidays(+d.slice(0, 4)).has(d) || md >= '12-29' || md <= '01-03'; };
+const isOffDay = (d) => { const w = new Date(d + 'T00:00:00').getDay(), md = d.slice(5); return w === 0 || w === 6 || jpHolidays(+d.slice(0, 4)).has(d) || md >= '12-29' || md <= '01-04'; };   /* 年末年始：12/29〜1/4（仕事始めは1/5） */
 /* 区間の引き算 */
 const ivSub = (base, cut) => { let out = base.slice(); cut.forEach(([a, b]) => { const n = []; out.forEach(([x, y]) => { if (b <= x || a >= y) n.push([x, y]); else { if (a > x) n.push([x, a]); if (b < y) n.push([b, y]); } }); out = n; }); return out; };
 function leaveIv(rid, d) {
