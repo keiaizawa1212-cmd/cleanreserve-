@@ -1067,8 +1067,22 @@ function manualHTML(c, p) {
   const can = !!S.me;  /* 工数の手入力は全員できる（消せるのは入れた本人と相澤さん） */
   const list = Object.entries((S.manual || {})[c.id] || {}).map(([id, x]) => ({ ...x, id })).filter((x) => x.ym && inYm(x.ym, p.cy)).sort((a, b) => (a.ym < b.ym ? -1 : 1));
   const people = staffList().slice().sort((a, b) => (isInvolved(c, b.id) ? 1 : 0) - (isInvolved(c, a.id) ? 1 : 0));
-  const rows = list.map((x) => '<tr><td>' + (+x.ym.slice(0, 4)) + '年' + (+x.ym.slice(5, 7)) + '月</td><td><i class="dot" style="background:' + colorOf(x.rid) + ';margin-right:5px"></i>' + esc((resById(x.rid) || {}).name || x.rid) + '</td><td>' + esc(x.cat ? x.cat + ' ' + catName(x.cat) : '') + '</td><td class="num"><b>' + hrs(num(x.min)) + '</b></td><td style="color:#5c6270">' + esc(x.memo || '') + '</td><td>' + (isAdmin() || x.by === S.me ? '<button class="btn sm danger" data-act="mandel" data-id="' + esc(x.id) + '">削除</button>' : '') + '</td></tr>').join('');
   const monthOpts = p.months.map((m) => '<option value="' + m + '">' + (+m.slice(0, 4)) + '年' + (+m.slice(5, 7)) + '月</option>').join('');
+  const all = Object.entries((S.manual || {})[c.id] || {}).map(([id, x]) => ({ ...x, id }));
+  const sibsOf = (x) => all.filter((y) => y.at && y.at === x.at && y.by === x.by);   /* 「〜まで」で一緒に登録した月 */
+  const rows = list.map((x) => {
+    const mine = isAdmin() || x.by === S.me;
+    if (S.manEdit === x.id && mine) {
+      const sibs = sibsOf(x).length;
+      return '<tr style="background:#f4f7ff"><td><select class="input" id="meYm">' + p.months.map((m) => '<option value="' + m + '"' + (m === x.ym ? ' selected' : '') + '>' + (+m.slice(0, 4)) + '年' + (+m.slice(5, 7)) + '月</option>').join('') + '</select></td>' +
+        '<td><select class="input" id="meWho">' + people.map((r) => '<option value="' + esc(r.id) + '"' + (r.id === x.rid ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select></td>' +
+        '<td><select class="input" id="meCat"><option value="">（なし）</option>' + catsSorted().map((k) => '<option value="' + esc(k.code) + '"' + (k.code === x.cat ? ' selected' : '') + '>' + esc(k.code + ' ' + k.name) + '</option>').join('') + '</select></td>' +
+        '<td class="num"><input class="input" id="meH" inputmode="decimal" value="' + (num(x.min) / 60) + '" style="width:80px;text-align:right"></td>' +
+        '<td><input class="input" id="meMemo" value="' + esc(x.memo || '') + '" style="min-width:140px">' + (sibs > 1 ? '<label style="display:flex;align-items:center;gap:5px;font-size:12px;margin-top:5px;cursor:pointer"><input type="checkbox" id="meAll">一緒に登録した' + sibs + 'か月分もまとめて直す（月はそのまま）</label>' : '') + '</td>' +
+        '<td style="white-space:nowrap"><button class="btn sm primary" data-act="mansave" data-id="' + esc(x.id) + '">保存</button> <button class="btn sm" data-act="manedit" data-id="">やめる</button></td></tr>';
+    }
+    return '<tr><td>' + (+x.ym.slice(0, 4)) + '年' + (+x.ym.slice(5, 7)) + '月</td><td><i class="dot" style="background:' + colorOf(x.rid) + ';margin-right:5px"></i>' + esc((resById(x.rid) || {}).name || x.rid) + '</td><td>' + esc(x.cat ? x.cat + ' ' + catName(x.cat) : '') + '</td><td class="num"><b>' + hrs(num(x.min)) + '</b></td><td style="color:#5c6270">' + esc(x.memo || '') + '</td><td style="white-space:nowrap">' + (mine ? '<button class="btn sm" data-act="manedit" data-id="' + esc(x.id) + '">修正</button> <button class="btn sm danger" data-act="mandel" data-id="' + esc(x.id) + '">削除</button>' : '') + '</td></tr>';
+  }).join('');
   const tot = list.reduce((s2, x) => s2 + num(x.min), 0);
   return '<details' + (S.manOpen ? ' open' : '') + ' data-man="1" style="background:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;box-shadow:0 0 0 1px #eceef4"><summary style="font-weight:700;cursor:pointer">✍️ 過去分調整入力（日誌郎を使う前の分など）<span class="hint" style="font-weight:400;margin-left:8px">' + (list.length ? list.length + '件・計 ' + hrs(tot) : 'なし') + '　開くと入力・一覧</span></summary><div style="margin-top:8px">' +
     (can ? '<div class="row" style="gap:8px;align-items:flex-end">' +
@@ -1113,6 +1127,19 @@ async function costAdd() {
   const base = { name, amount: amt, memo: ($('#xMemo').value || '').trim(), by: S.me, at: Date.now() };
   try { await Promise.all(yms.map((ym) => set(ref(db, ROOT + '/costs/' + c.id + '/' + uid()), { ...base, ym })));
     toast(name + ' ' + yen(amt) + '円を' + (yms.length > 1 ? yms.length + 'か月分' : (+from.slice(5, 7)) + '月に') + '追加しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
+}
+async function manSave(id) {
+  const c = S.clients.find((x) => x.id === S.tClient); if (!c || !S.me) return;
+  const all = (S.manual || {})[c.id] || {}, x = all[id]; if (!x) return;
+  if (!isAdmin() && x.by !== S.me) { toast('直せるのは入れた本人と相澤さんです'); return; }
+  const h = Number(String(($('#meH') || {}).value || '').normalize('NFKC').replace(/[^\d.]/g, ''));
+  if (!h || h <= 0 || h > 300) { toast('時間を入れてください（例：3.5）'); return; }
+  const patch = { rid: $('#meWho').value, min: Math.round(h * 60), cat: $('#meCat').value || '', memo: ($('#meMemo').value || '').trim(), editedBy: S.me, editedAt: Date.now() };
+  const upd = {};
+  const ids = ($('#meAll') || {}).checked ? Object.keys(all).filter((k) => all[k].at && all[k].at === x.at && all[k].by === x.by) : [id];
+  ids.forEach((k) => { Object.entries(patch).forEach(([f, v]) => { upd[k + '/' + f] = v; }); });
+  upd[id + '/ym'] = $('#meYm').value;
+  try { await update(ref(db, ROOT + '/manual/' + c.id), upd); S.manEdit = ''; toast(ids.length > 1 ? ids.length + 'か月分を直しました' : '直しました'); render(); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 async function manAdd() {
   const c = S.clients.find((x) => x.id === S.tClient); if (!c || !S.me) return;
@@ -1255,6 +1282,8 @@ document.addEventListener('click', async (ev) => {
     case 'plmode': S.plMode = t.dataset.v; render(); break;
     case 'plsave': plSave(); break;
     case 'manadd': manAdd(); break;
+    case 'manedit': S.manEdit = t.dataset.id || ''; S.manOpen = true; render(); break;
+    case 'mansave': manSave(t.dataset.id); break;
     case 'costadd': costAdd(); break;
     case 'costdel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.costs || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた本人と相澤さんです'); break; } if (x && confirm((+x.ym.slice(5, 7)) + '月の' + (x.name || '') + ' ' + yen(num(x.amount)) + '円を削除しますか？')) { await remove(ref(db, ROOT + '/costs/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } break; }
     case 'covdone': case 'covundo': { if (!S.me) { toast('先に自分の名前を選んでください'); break; } const c = S.clients.find((x) => x.id === S.tClient); if (!c) break; const r = ref(db, ROOT + '/cover/' + c.id + '/' + t.dataset.k); if (t.dataset.act === 'covdone') { await set(r, { by: S.me, at: Date.now() }); toast('対応済みにしました'); } else { await remove(r); toast('元に戻しました'); } break; }
