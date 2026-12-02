@@ -158,6 +158,13 @@ input,select{font:inherit;color:inherit}
 .blk b{display:block;font-size:14.5px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#141826}
 .blk span{display:block;font-size:13px;font-weight:700;color:#191d2c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk.bmd{font-size:12px;padding:3px 6px}
+.blk .rz{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2}
+.blk .rz-l{left:-3px}.blk .rz-r{right:0}
+.blk .rz::after{content:"";position:absolute;top:25%;bottom:25%;left:3px;width:3px;border-radius:2px;background:var(--c);opacity:0;transition:opacity .12s}
+.blk:hover .rz::after,.blk.rzing .rz::after{opacity:.9}
+.blk.rzing{box-shadow:0 0 0 2px var(--c),0 3px 10px rgba(31,35,46,.25);z-index:4}
+.blk .rzt{position:absolute;right:4px;top:2px;background:#1f232e;color:#fff;font-size:11.5px;font-weight:800;border-radius:4px;padding:0 5px;z-index:3;font-style:normal}
+@media (hover:none){.blk .rz{display:none}}
 .blk.bmd span{font-size:10.5px}
 .dchip-x{display:inline-flex;align-items:center;gap:5px;background:var(--lav);border:1px solid #d8ccf2;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;cursor:pointer}
 .dchip-x b{font-weight:800}
@@ -832,7 +839,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 68;
+var APP_VERSION = 69;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -1287,7 +1294,7 @@ function renderBoard(){
            +  (isCal?' data-cal="1"':' data-id="'+esc(x.id)+'"')
            +  ' style="--c:'+(isCal?'#565b68':typeColor(x.type))+';left:'+(l/SLOTS*100)+'%;width:calc('+(w/SLOTS*100)+'% - 3px)"'
            +  ' title="'+esc(label)+'　'+esc(x.start)+'〜'+esc(x.end)+(sub?'　'+esc(sub):'')+'">'
-           +  '<b>'+esc(label)+'</b>'+(sub?'<span>'+esc(sub)+'</span>':'')+(who?'<u class="who">'+esc(who)+'</u>':'')+'</div>';
+           +  '<b>'+esc(label)+'</b>'+(sub?'<span>'+esc(sub)+'</span>':'')+(who?'<u class="who">'+esc(who)+'</u>':'')+(isCal?'':'<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i>')+'</div>';
     }
     var nl = (now!==null && now>OPEN_MIN && now<CLOSE_MIN && !isCal)
       ? '<div class="nowline" style="left:'+((now-OPEN_MIN)/(CLOSE_MIN-OPEN_MIN)*100)+'%"></div>' : '';
@@ -1576,6 +1583,42 @@ function hideSel(){ var a=document.querySelectorAll('.sel'); for(var i=0;i<a.len
 
 function bindBoard(){
   var board = document.getElementById('board');
+  /* 予約ブロックの端をドラッグして時間を伸ばす・縮める（パソコンのマウスのみ。30分きざみ） */
+  var rz=null;
+  board.addEventListener('pointerdown', function(e){
+    var hd = e.target.closest('.rz'); if(!hd) return;
+    if(e.pointerType && e.pointerType !== 'mouse') return;
+    var blk = hd.closest('.blk'), x = byId(blk.getAttribute('data-id')); if(!x) return;
+    e.preventDefault(); e.stopPropagation();
+    var track = blk.closest('.track'), s = toMin(x.start), en = toMin(x.end);
+    var others = state.reservations.filter(function(o){ return o.id!==x.id && o.date===x.date && o.resourceId===x.resourceId; });
+    var lo = Math.max.apply(null, [OPEN_MIN].concat(others.filter(function(o){ return toMin(o.end)<=s; }).map(function(o){ return toMin(o.end); })));
+    var hi = Math.min.apply(null, [CLOSE_MIN].concat(others.filter(function(o){ return toMin(o.start)>=en; }).map(function(o){ return toMin(o.start); })));
+    rz = { blk:blk, x:x, edge:hd.getAttribute('data-edge'), s:s, e:en, s0:s, e0:en, lo:lo, hi:hi, rect:track.getBoundingClientRect() };
+    blk.classList.add('rzing');
+    var t0 = document.createElement('em'); t0.className='rzt'; t0.textContent = x.start+'〜'+x.end; blk.appendChild(t0);
+    try{ blk.setPointerCapture(e.pointerId); }catch(_){}
+  }, true);
+  board.addEventListener('pointermove', function(e){
+    if(!rz) return;
+    var m = OPEN_MIN + (e.clientX - rz.rect.left) / rz.rect.width * (CLOSE_MIN-OPEN_MIN);
+    m = Math.round(m / SLOT_MIN) * SLOT_MIN;
+    if(rz.edge==='s') rz.s = Math.max(rz.lo, Math.min(rz.e - SLOT_MIN, m)); else rz.e = Math.min(rz.hi, Math.max(rz.s + SLOT_MIN, m));
+    var l = (Math.max(rz.s,OPEN_MIN)-OPEN_MIN)/SLOT_MIN, w = (Math.min(rz.e,CLOSE_MIN)-Math.max(rz.s,OPEN_MIN))/SLOT_MIN;
+    rz.blk.style.left = (l/SLOTS*100)+'%'; rz.blk.style.width = 'calc('+(w/SLOTS*100)+'% - 3px)';
+    var tt = rz.blk.querySelector('.rzt'); if(tt) tt.textContent = hm(rz.s)+'〜'+hm(rz.e);
+  }, true);
+  function rzEnd(cancel){
+    var d = rz; rz = null; if(!d) return;
+    suppressClick = true; setTimeout(function(){ suppressClick=false; }, 80);
+    if(cancel || (d.s===d.s0 && d.e===d.e0)){ renderBoard(); return; }
+    var r = Object.assign({}, d.x, { start:hm(d.s), end:hm(d.e), updatedAt:Date.now() });
+    var c = findConflict(r, d.x.id);
+    if(c){ toast('この時間帯はすでに予約が入っています（'+c.start+'〜'+c.end+'）'); renderBoard(); return; }
+    syncUpdate(r); toast('時間を '+r.start+'〜'+r.end+' に変更しました');
+  }
+  board.addEventListener('pointerup', function(e){ if(rz){ e.stopPropagation(); rzEnd(false); } }, true);
+  board.addEventListener('pointercancel', function(){ if(rz) rzEnd(true); }, true);
   board.addEventListener('pointerdown', function(e){
     var track = e.target.closest('.track');
     if(!track || e.target.closest('.blk') || !track.getAttribute('data-rid')) return;
