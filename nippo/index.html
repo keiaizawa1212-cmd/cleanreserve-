@@ -1024,6 +1024,7 @@ function tacctHTML() {
     '<div class="panel tpanel" style="border-radius:24px;padding:18px;background:#fbfbfe">' +
     '<div class="row" style="margin-bottom:12px"><h2 style="margin:0">' + esc(c.name) + '</h2><span class="hint">' + (c.fiscalMonth === 'individual' ? '個人' : esc(c.fiscalMonth) + '月決算') + '・' + filingMonthOf(c) + '月申告　担当：' + esc(teamLabel(c)) + '</span><span class="grow"></span><span class="chip" style="background:#f1f3fa">📆 ' + plRangeLabel(p) + '</span><a href="#" class="btn sm" data-act="tgoto" data-id="' + esc(c.id) + '" style="text-decoration:none">✏️ 担当・売上の入力へ</a></div>' +
     '<div style="text-align:center;margin:0 0 12px"><span style="display:inline-block;background:#fff;border-radius:999px;padding:6px 20px;font-weight:800;font-size:16px;box-shadow:0 2px 0 rgba(31,35,46,.06),0 0 0 1px #eceef4">🧾 じぶん損益計算書</span></div>' +
+    '<div style="text-align:center;margin:-2px 0 14px;line-height:1.6"><div style="font-size:14.5px;font-weight:700;color:#374151;font-family:\'Hiragino Mincho ProN\',\'Yu Mincho\',\'YuMincho\',serif">「数字は冷たいようで、一番正直な応援団。」</div><div style="font-size:12px;color:#8a8f9c;margin-top:1px">by 岡本 朗</div></div>' +
     '<div class="trow" style="display:flex;flex-wrap:wrap;gap:14px;align-items:stretch">' +
     colL + '<div class="tdiv" style="width:3px;border-radius:3px;background:#d9dce6"></div>' + colR + '</div>' +
     '<div class="tlr" style="display:none"><span>⬅ 左：かかった工数・粗利</span><span>右：売上 ➡</span></div>' +
