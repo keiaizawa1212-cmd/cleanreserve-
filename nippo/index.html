@@ -70,14 +70,17 @@ table.t .num{text-align:right;white-space:nowrap}
 .track{position:relative;flex:1;user-select:none;cursor:crosshair}
 .slot{position:absolute;top:0;bottom:0;border-right:1px solid var(--line2)}
 .slot.h{border-right-color:var(--line)}
-.blk{position:absolute;top:8px;bottom:8px;border-radius:6px;padding:5px 7px;overflow:hidden;cursor:pointer;font-size:12px;line-height:1.35}
-.blk b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.blk span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#4a4f5e}
+.blk{position:absolute;top:8px;bottom:8px;border-radius:3px;padding:3px 6px 3px 7px;overflow:hidden;cursor:pointer;font-size:12px;line-height:1.35;border:1px solid var(--c);border-left-width:4px;background:color-mix(in srgb,var(--c) 55%,white);color:#191d2c;transition:box-shadow .12s}
+.blk:hover{box-shadow:0 3px 8px rgba(31,35,46,.22);z-index:3}
+.blk b{display:block;font-size:13px;font-weight:800;color:#141826;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk span{display:block;font-weight:700;color:#191d2c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rz{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2;touch-action:none}
-.rz-l{left:-5px}.rz-r{right:-3px}
+.rz-l{left:-3px}.rz-r{right:0}
+.rz::after{content:"";position:absolute;top:25%;bottom:25%;left:3px;width:3px;border-radius:2px;background:var(--c,#1a46d8);opacity:0;transition:opacity .12s}
+.blk:hover .rz::after,.blk.rzing .rz::after{opacity:.9}
 @media(pointer:coarse){.rz{display:none}}
-.rz:hover,.blk.rzing .rz{background:rgba(26,70,216,.25)}
-.blk.rzing{box-shadow:0 0 0 2px #1a46d8;z-index:3}
+.blk.rzing{box-shadow:0 0 0 2px var(--c),0 3px 10px rgba(31,35,46,.25);z-index:4}
+.blk.rzing .blk-t{position:absolute;right:4px;top:2px;background:#1f232e;color:#fff;font-size:11.5px;font-weight:800;border-radius:4px;padding:0 5px;z-index:3}
 .blk.tent{opacity:.6;border-style:dashed!important}
 .blk.fix{background:#fff7ed!important;border:1px dashed #ea580c!important;border-left:5px solid #ea580c!important}
 .lunch{position:absolute;top:8px;bottom:8px;border-radius:6px;background:#fefce8;border:1px dashed #d6c98a;color:#8a7a2e;font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:default}
@@ -436,7 +439,7 @@ function blocksHTML(rid, list) {
   return list.map((e) => {
     const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = rawDur(e) / ((H1 - H0) * 60) * 100;
     const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
-    return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="left:' + L + '%;width:' + W + '%;background:' + col + '14;border:1px solid ' + col + ';border-left:5px solid ' + col + '" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
+    return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="--c:' + col + ';left:' + L + '%;width:calc(' + W + '% - 3px)" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
       '<b>' + (e.tentative ? '<span style="color:#b45309">（仮）</span>' : '') + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
       '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + (lunchCut(e) ? '（昼休み' + lunchCut(e) + '分除く）' : '') + '</span>' +
       '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
@@ -1221,7 +1224,7 @@ document.addEventListener('click', async (ev) => {
     case 'today': { const n = rangeDays().length; S.date = today(); if (n > 1) S.dateTo = addDays(S.date, n - 1); render(); break; }
     case 'rng': { const n = t.dataset.n; if (n === '1') S.dateTo = ''; else if (n === 'month') { const ym = ymOf(S.date); S.date = ym + '-01'; const nx = ymAdd(ym, 1) + '-01'; S.dateTo = addDays(nx, -1); } else S.dateTo = addDays(S.date, +n - 1); render(); break; }
     case 'otcsv': otCsv(); break;
-    case 'gapnew': openNew(+t.dataset.s, +t.dataset.e, t.dataset.date); break;
+    case 'gapnew': if (Date.now() - (S.gapDragAt || 0) < 400) break; openNew(+t.dataset.s, +t.dataset.e, t.dataset.date); break;
     case 'new': { const n = new Date(), m = Math.max(H0 * 60, Math.min((H1 - 1) * 60, n.getHours() * 60 - (n.getHours() * 60) % SLOT)); openNew(m, m + 60); break; }
     case 'edit': { if (Date.now() - (S.rzAt || 0) < 400) break;  const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
@@ -1359,7 +1362,9 @@ function afterRender() {
     const slotAt = (x) => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(nSlots - 1, Math.floor((x - r.left) / r.width * nSlots))); };
     const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
     tr.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('.blk') || ev.target.closest('.gap') || ev.target.closest('.lunch')) return;
+      if (ev.target.closest('.blk') || ev.target.closest('.lunch')) return;
+      const onGap = !!ev.target.closest('.gap');
+      if (onGap && ev.pointerType !== 'mouse') return;   /* 携帯で空き・未入力を押したときは、これまでどおり押した帯の時間で記録 */
       /* 携帯（指）：スクロールと区別するため、動かさずに軽く1回タップしたときだけ記録画面を開く */
       if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
         const x0 = ev.clientX, y0 = ev.clientY, t0 = Date.now(); let ok = true;
@@ -1379,6 +1384,8 @@ function afterRender() {
       const up = () => {
         window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
         const lo = Math.min(a, b), hi = Math.max(a, b) + 1;
+        if (onGap && !moved) { box.style.display = 'none'; return; }   /* 未入力・空きの帯を押しただけ → 帯の時間で記録（クリック側で処理） */
+        if (onGap) S.gapDragAt = Date.now();
         const s = H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : s + 60;
         openNew(s, e, date);
       };
