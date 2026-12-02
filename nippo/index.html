@@ -1206,7 +1206,7 @@ function adminHTML() {
 }
 
 /* ----- 残業 -----
-   9:00より前の時間（早出）と、17:00（9:00を過ぎて始めた日は17:05）より後の時間を残業として数える（その日の記録を重なりなしでまとめてから計算）。
+   9:00より前の時間（早出）と、17:00より後の時間を残業として数える（9:05までの出社は9:00出社とみなす）（その日の記録を重なりなしでまとめてから計算）。
    みなし残業（1か月の時間）は人ごとに nippo/settings/minashi/{rid} に保存。超えた分＝残業 − みなし */
 const OT_FROM = 17 * 60 + 5;
 const OT_EARLY = 9 * 60;   /* 早出：始業（通常9:00）より前の時間も残業として数える。パートなど勤務時間を決めた人はその時間で */
@@ -1220,7 +1220,7 @@ function otDay(rid, date) {
   const H = hoursOf(rid), first = raw.length ? Math.min(...raw.map(([a]) => a)) : H.s, early = H.s;
   let s0 = H.s; if (!isOffDay(date)) { const lv = leaveIv(rid, date); let moved = true; while (moved) { moved = false; lv.forEach(([a, b]) => { if (a <= s0 && b > s0) { s0 = b; moved = true; } }); } }
   const late = (!isOffDay(date) && raw.length && first > s0 + 5 && s0 < H.e) ? first - s0 : 0;
-  const from = (first <= s0 || late) ? H.e : H.e + 5;
+  const from = H.e;   /* 9:05までの出社は9:00出社とみなすので、夕方の残業は常に終業（17:00）から数える */
   const ends0 = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort();
   if (isOffDay(date)) {
     if (!holOn(rid, date)) return { min: 0, hol: 0, late: 0, raw: 0, last: ends0.pop() || '' };
@@ -1268,7 +1268,7 @@ function otHTML() {
   return '<div class="row"><h1>残業</h1><span class="hint">20日締め：前月21日〜当月20日の分を当月末の給与で支給</span><span class="grow"></span><select class="input" data-act="otpay">' + opts + '</select><button class="btn primary" data-act="otcsv">⬇ CSVで書き出す</button></div>' +
     '<div class="panel pad" style="background:#f8fafc;font-size:13.5px">📅 <b>' + payLabel(pay) + '</b>：' + P.start.replace(/-/g, '/') + '（' + wd[new Date(P.start + 'T00:00:00').getDay()] + '）〜 ' + P.end.replace(/-/g, '/') + '（' + wd[new Date(P.end + 'T00:00:00').getDay()] + '）の残業' + (P.end >= today() ? '　<span style="color:#b45309;font-weight:700">※集計期間の途中です（' + (+P.end.slice(5, 7)) + '/20 で締め）</span>' : '') + '</div>' +
     '<div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th class="num">残業時間</th><th class="num">みなし残業（月）</th><th class="num">支給対象の残業<br><small style="font-weight:400">（みなしを超えた分）</small></th><th class="num">休日出勤</th><th class="num">遅刻</th><th>勤務時間</th><th>日ごと</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="hint">・平日は、9:00より前（早出）と、17:00より後に記録がある時間を数えます。ただし9:05から記録した日は17:05より後です。9:05より後に記録を始めた日は「遅刻」として、9:00からの遅れをその日の残業から差し引きます（例：9:00〜17:30 → 残業30分／9:05〜17:30 → 25分／9:07〜17:30 → 30分−遅刻7分＝23分／8:30〜17:00 → 30分）。午前休・時間休で朝が休みの日は、休みの終わりを始業として見ます。勤務時間を決めた人（パートなど）は、その始まり・終わりで同じように数えます。<br>・土日祝・年末年始は、その日の画面で「🏢 休日出勤」にチェックした日だけ、記録した時間を休日出勤として数えます（残業とは別）。同じ時間帯の記録が重なっても二重には数えません。<br>・支給対象の残業＝その期間の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。<br>・「CSVで書き出す」で、人ごとの集計と日ごとの明細をExcelで開けるファイルにします（給与計算用）。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
+    '<p class="hint">・平日は、9:00より前（早出）と、17:00より後に記録がある時間を数えます。9:05までに出社した日は9:00から記録します。9:05より後に記録を始めた日は「遅刻」として、9:00からの遅れをその日の残業から差し引きます（例：9:00〜17:30 → 残業30分／9:07〜17:30 → 30分−遅刻7分＝23分／8:30〜17:00 → 30分）。午前休・時間休で朝が休みの日は、休みの終わりを始業として見ます。勤務時間を決めた人（パートなど）は、その始まり・終わりで同じように数えます。<br>・土日祝・年末年始は、その日の画面で「🏢 休日出勤」にチェックした日だけ、記録した時間を休日出勤として数えます（残業とは別）。同じ時間帯の記録が重なっても二重には数えません。<br>・支給対象の残業＝その期間の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。<br>・「CSVで書き出す」で、人ごとの集計と日ごとの明細をExcelで開けるファイルにします（給与計算用）。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
 }
 function otCsv() {
   const pay = S.otPay || curPay(), P = otPeriod(pay), wd = ['日', '月', '火', '水', '木', '金', '土'];
