@@ -123,6 +123,12 @@ table.t .num{text-align:right;white-space:nowrap}
 .stab.on{color:#1a46d8;border-bottom-color:#1a46d8}
 .stab .dot{margin:0}.stab-n{font-size:11px;font-weight:700;background:#eef0f5;color:#5c6270;border-radius:999px;padding:1px 7px}
 .stab.on .stab-n{background:#e6ecff;color:#1a46d8}
+.kbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 12px}
+.kbl{font-size:12.5px;font-weight:700;color:#5c6270;margin-right:2px}
+.kchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #d5d9e3;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;cursor:pointer;background:#fff;color:#8a8f9c;user-select:none}
+.kchip.on{background:#eef3ff;border-color:#9db4f0;color:#1a46d8}
+.kchip input{width:15px;height:15px;margin:0}
+.kchip small{font-size:11px;font-weight:600;color:inherit;opacity:.75}
 .trow2{display:flex;justify-content:space-between;gap:8px;width:100%;border:0;border-top:1px solid #eef0f5;background:none;padding:5px 2px;font:inherit;font-size:13px;cursor:pointer;text-align:left}
 .trow2:hover{background:#f6f7fb}.trow2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trow2 b{white-space:nowrap}
 .rtabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px}
@@ -346,6 +352,7 @@ function render() {
   else if (S.view === 'tacct') body = tacctHTML();
   else if (S.view === 'ot') body = otHTML();
   else if (S.view === 'admin') body = adminHTML();
+  if (S.view === 'agg' || S.view === 'tacct' || (S.view === 'pl' && !S.plClient)) body = kindBarHTML() + body;
   $('#app').innerHTML =
     '<nav class="tabbar"><div class="tabs">' +
     tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
@@ -681,7 +688,7 @@ async function importResv() {
 
 /* ----- 工数集計（管理者） ----- */
 function aggHTML() {
-  const ents = allEntries().filter((e) => ymOf(e.date) === S.aggMonth && (!S.aggStaff || e.rid === S.aggStaff));
+  const ents = allEntries().filter((e) => ymOf(e.date) === S.aggMonth && (!S.aggStaff || e.rid === S.aggStaff) && (!clientById(e.clientId) || kindOk(clientById(e.clientId))));   /* 事務所内・会社未入力は区分に関係なく出す */
   const months = []; for (let i = 0; i < 18; i++) months.push(ymAdd(ymOf(today()), -i));
   const groups = {}, keyOf = { client: (e) => e.clientId || '__none', staff: (e) => e.rid, cat: (e) => e.catCode || '__none' };
   const subOf = { client: (e) => e.catCode || '__none', staff: (e) => e.clientId || '__none', cat: (e) => e.clientId || '__none' };
@@ -771,9 +778,19 @@ function plCalc(c) {
   const gross = sales - cost;
   return { cy, range, single, sel, key, sv, months, booked, filed, monthly, monthlyAll, salesAll, sales, nencho, nenchoM, nenchoOn, ents, man, actMin, manMin, manWho, whoCat, min, byWho, myMin, labor, exp, exps, expBy, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
 }
+/* 源五郎の区分（法人／個人（事業・不動産所得）／個人（以外））で、工数集計・担当先の損益・じぶん損益計算書に出す会社を絞る。
+   チェックを外した区分は出さない。選んだ状態はこの端末に覚えておく */
+const KINDS = [['corp', '法人'], ['biz', '個人（事業・不動産）'], ['other', '個人（以外）'], ['indiv', '個人（未区分）']];
+const kindOfC = (c) => (!c ? '' : c.fiscalMonth !== 'individual' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other') ? c.indivType : 'indiv');
+function kindOff() { if (!S.kindOff) { try { S.kindOff = JSON.parse(localStorage.getItem('nippo.kindOff') || '[]'); } catch (_) { S.kindOff = []; } } return S.kindOff; }
+const kindOk = (c) => !kindOff().includes(kindOfC(c));
+function kindBarHTML() {
+  const off = kindOff(), cnt = {}; S.clients.forEach((c) => { const k = kindOfC(c); cnt[k] = (cnt[k] || 0) + 1; });
+  return '<div class="kbar"><span class="kbl">表示する区分</span>' + KINDS.filter(([k]) => k !== 'indiv' || cnt.indiv).map(([k, l]) => '<label class="kchip' + (off.includes(k) ? '' : ' on') + '"><input type="checkbox" data-act="kindtog" data-k="' + k + '"' + (off.includes(k) ? '' : ' checked') + '>' + l + '<small>' + (cnt[k] || 0) + '</small></label>').join('') + '</div>';
+}
 function plClients() {
   const sid = isAdmin() ? (staffList().find((r) => r.name === S.plStaff) || {}).id : S.me;
-  return S.clients.filter((c) => isAdmin() && !S.plStaff ? true : !!sid && isInvolved(c, sid));
+  return S.clients.filter((c) => kindOk(c) && (isAdmin() && !S.plStaff ? true : !!sid && isInvolved(c, sid)));
 }
 /* 期間の選び方：期（当期・前期…）× 何か月目まで（当期は今月まで、過去の期は1年分＝決算料の計上まで）
    S.plPer：0＝当期、-1＝前期… ／ S.plN：1〜12か月目（0＝自動） */
@@ -905,7 +922,7 @@ function totalHTML(list, who, role) {
 }
 function tacctHTML() {
   /* 担当者の名前を押すと、その人にチェックが入っている会社（担当メンバー）が一覧で出る。最初は自分。何人でも選べる。「全員」で全社 */
-  const base = (isAdmin() ? S.clients : plClients()).filter((c) => c.active !== false || c.id === S.tClient);
+  const base = (isAdmin() ? S.clients.filter(kindOk) : plClients()).filter((c) => c.active !== false || c.id === S.tClient);
   if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : [];
   /* 担当者はタブで1人選ぶ（「全員」タブで全社）。その下の役割タブで入力／決算／レビューに絞れる */
   const picked = S.tStaff.slice(0, 1), who = picked[0] || '';
@@ -1271,6 +1288,7 @@ document.addEventListener('click', async (ev) => {
     case 'plopen': S.plClient = t.dataset.id; S.plFrom = ''; render(); break;
     case 'plback': S.plClient = null; if (S.plFrom === 'tacct') S.view = 'tacct'; S.plFrom = ''; render(); window.scrollTo(0, 0); break;
     case 'tstaff': S.tStaff = [t.dataset.id]; S.tRole = ''; render(); break;
+    case 'kindtog': { const o = kindOff(), k = t.dataset.k; S.kindOff = o.includes(k) ? o.filter((x) => x !== k) : o.concat(k); try { localStorage.setItem('nippo.kindOff', JSON.stringify(S.kindOff)); } catch (_) {} render(); break; }
     case 'tstaffall': S.tStaff = []; S.tRole = ''; render(); break;
     case 'togo': { const id = t.dataset.id, c = S.clients.find((x) => x.id === id); S.dlg = null; S.view = 'tacct'; S.tClient = id; S.tQ = ''; S.tRole = '';
       if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : []; const who = S.tStaff[0]; if (who && c && !isInvolved(c, who)) S.tStaff = []; render(); window.scrollTo(0, 0); break; }
