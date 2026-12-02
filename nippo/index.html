@@ -471,7 +471,7 @@ function dayHTML() {
       ? '<b style="font-size:' + (rowH < 34 ? 12 : 13.5) + 'px">' + shortDate(d) + '</b><span style="margin-left:auto;color:#5c6270;font-size:12px">' + (dt ? hm(dt) : '') + '</span>'
       : '<i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b>';
     return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
-      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
+      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + (multi && otDay(rid, d).late ? '<span title="遅刻 ' + otDay(rid, d).late + '分" style="margin-left:4px">⏰</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
   }).join('');
   const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + (e.tentative ? '<span style="color:#b45309;font-weight:700">（仮）</span>' : '') + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b>' + (lunchCut(e) ? '<div style="font-size:11px;color:#8a7a2e;font-weight:600">昼休み' + lunchCut(e) + '分除く</div>' : '') + '</td></tr>'; }).join('');
   const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
@@ -545,10 +545,12 @@ function dayStatusHTML(rid, days) {
   const work = days.filter((d) => !isOffDay(d) && d <= today() && first && d >= first);
   const miss = days.reduce((a, d) => a + dayGaps(rid, d).miss.reduce((x, [p, q]) => x + q - p, 0), 0);
   const ot = days.reduce((a, d) => a + otDay(rid, d).min, 0), hol = days.reduce((a, d) => a + otDay(rid, d).hol, 0);
+  const lates = days.map((d) => otDay(rid, d).late).filter((x) => x > 0);
   const HL = hoursLabel(rid);
   const chip = (bg, col, t) => '<span style="display:inline-flex;align-items:center;gap:4px;background:' + bg + ';color:' + col + ';border-radius:999px;padding:4px 12px;font-weight:800;font-size:13.5px">' + t + '</span>';
   let out = '';
   if (work.length) out += miss ? chip('#fee2e2', '#b91c1c', '⚠️ ' + HL + ' 未入力 ' + hm0(miss)) : chip('#dcfce7', '#15803d', '✅ ' + HL + ' 入力OK');
+  if (lates.length) out += chip('#fef3c7', '#b45309', '⏰ 遅刻 ' + (days.length > 1 ? lates.length + '回・計 ' + hm0(lates.reduce((a, x) => a + x, 0)) : lates[0] + '分（残業から差し引き）'));
   if (work.length || ot) out += chip(ot ? '#ede9fe' : '#f1f5f9', ot ? '#6d28d9' : '#64748b', '🌙 残業 ' + hm0(ot) + (days.length > 1 ? '（期間計）' : ''));
   /* 土日祝・年末年始：チェックを入れるとその日の記録を「休日出勤」として数える（本人と相澤・北村が付けられる） */
   if (days.length === 1 && isOffDay(days[0]) && (Object.keys(((S.entries[rid] || {})[days[0]]) || {}).length || holOn(rid, days[0]))) {
@@ -1213,21 +1215,26 @@ function otDay(rid, date) {
   const raw = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => [toMin(e.start), toMin(e.end)]);
   /* 夕方の残業の数え始め：その日の最初の記録が始業ちょうど（9:00）かそれより前なら終業（17:00）から、
      始業を過ぎて始めた日（9:00〜9:05 の余裕の時間に来て 9:05 から記録した日など）は終業＋5分（17:05）から */
-  const H = hoursOf(rid), first = raw.length ? Math.min(...raw.map(([a]) => a)) : H.s, from = first <= H.s ? H.e : H.e + 5, early = H.s;
+  /* 遅刻：最初の記録が始業＋5分（9:05）より後なら、始業（9:00）からの遅れを「遅刻」とし、その日の残業から差し引く（残業は17:00から数えて遅刻分を引く）。
+     申一郎の午前休・時間休で朝が休みのときは、その休みの終わりを始業として見る */
+  const H = hoursOf(rid), first = raw.length ? Math.min(...raw.map(([a]) => a)) : H.s, early = H.s;
+  let s0 = H.s; if (!isOffDay(date)) { const lv = leaveIv(rid, date); let moved = true; while (moved) { moved = false; lv.forEach(([a, b]) => { if (a <= s0 && b > s0) { s0 = b; moved = true; } }); } }
+  const late = (!isOffDay(date) && raw.length && first > s0 + 5 && s0 < H.e) ? first - s0 : 0;
+  const from = (first <= s0 || late) ? H.e : H.e + 5;
   const ends0 = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort();
   if (isOffDay(date)) {
-    if (!holOn(rid, date)) return { min: 0, hol: 0, last: ends0.pop() || '' };
+    if (!holOn(rid, date)) return { min: 0, hol: 0, late: 0, raw: 0, last: ends0.pop() || '' };
     let h = 0, hs = -1, he = -1;
     raw.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]).forEach(([a, b]) => { if (a > he) { if (he > hs) h += he - hs; hs = a; he = b; } else he = Math.max(he, b); });
     if (he > hs) h += he - hs;
-    return { min: 0, hol: h, last: ends0.pop() || '' };
+    return { min: 0, hol: h, late: 0, raw: 0, last: ends0.pop() || '' };
   }
   const iv = raw.map(([a, b]) => [Math.max(a, from), b]).concat(raw.map(([a, b]) => [a, Math.min(b, early)])).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   let tot = 0, cs = -1, ce = -1, last = '';
   iv.forEach(([a, b]) => { if (a > ce) { if (ce > cs) tot += ce - cs; cs = a; ce = b; } else ce = Math.max(ce, b); });
   if (ce > cs) tot += ce - cs;
   const ends = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort(); last = ends.pop() || '';
-  return { min: tot, hol: 0, last };
+  return { min: Math.max(0, tot - late), raw: tot, hol: 0, late, first: raw.length ? fromMin(first) : '', last };
 }
 const minashiOf = (rid) => num(((S.settings || {}).minashi || {})[rid]);
 /* 残業の集計期間：20日締め。「◯月支給分」＝前月21日〜当月20日（当月末の給与で支給） */
@@ -1238,39 +1245,40 @@ const hmm = (m) => Math.floor(m / 60) + ':' + pad(m % 60);
 function otRows(pay) {
   const P = otPeriod(pay);
   return staffList().map((r) => {
-    const ds = Object.keys(S.entries[r.id] || {}).filter((d) => d >= P.start && d <= P.end).sort().map((d) => ({ d, ...otDay(r.id, d) })).filter((x) => x.min > 0 || x.hol > 0);
-    const ot = ds.reduce((a, x) => a + x.min, 0), hol = ds.reduce((a, x) => a + x.hol, 0), mh = minashiOf(r.id), over = Math.max(0, ot - Math.round(mh * 60));
-    return { r, ds, ot, hol, mh, over };
+    const ds = Object.keys(S.entries[r.id] || {}).filter((d) => d >= P.start && d <= P.end).sort().map((d) => ({ d, ...otDay(r.id, d) })).filter((x) => x.min > 0 || x.hol > 0 || x.late > 0);
+    const ot = ds.reduce((a, x) => a + x.min, 0), hol = ds.reduce((a, x) => a + x.hol, 0), lateMin = ds.reduce((a, x) => a + x.late, 0), lateN = ds.filter((x) => x.late > 0).length, mh = minashiOf(r.id), over = Math.max(0, ot - Math.round(mh * 60));
+    return { r, ds, ot, hol, lateMin, lateN, mh, over };
   });
 }
 function otHTML() {
   const pay = S.otPay || curPay(), P = otPeriod(pay);
   const wd = ['日', '月', '火', '水', '木', '金', '土'];
-  const rows = otRows(pay).map(({ r, ds, ot, hol, mh, over }) => {
-    const detail = ds.length ? '<details><summary style="cursor:pointer;font-size:12.5px;color:#1a46d8">' + ds.length + '日分を見る</summary><div style="font-size:12.5px;line-height:1.8;margin-top:4px">' + ds.map((x) => { const dt = new Date(x.d + 'T00:00:00'); return (+x.d.slice(5, 7)) + '/' + (+x.d.slice(8, 10)) + '（' + wd[dt.getDay()] + '）' + (x.hol ? '<span style="color:#c2410c">休日出勤 <b>' + hm0(x.hol) + '</b></span>' : '終了 ' + esc(x.last) + '　<b>' + hm0(x.min) + '</b>'); }).join('<br>') + '</div></details>' : '<span class="hint">なし</span>';
+  const rows = otRows(pay).map(({ r, ds, ot, hol, lateMin, lateN, mh, over }) => {
+    const detail = ds.length ? '<details><summary style="cursor:pointer;font-size:12.5px;color:#1a46d8">' + ds.length + '日分を見る</summary><div style="font-size:12.5px;line-height:1.8;margin-top:4px">' + ds.map((x) => { const dt = new Date(x.d + 'T00:00:00'); return (+x.d.slice(5, 7)) + '/' + (+x.d.slice(8, 10)) + '（' + wd[dt.getDay()] + '）' + (x.hol ? '<span style="color:#c2410c">休日出勤 <b>' + hm0(x.hol) + '</b></span>' : (x.late ? '<span style="color:#b45309">⏰遅刻 ' + x.late + '分（' + esc(x.first) + '〜）</span>　' : '') + '終了 ' + esc(x.last) + '　<b>' + hm0(x.min) + '</b>' + (x.late && x.raw ? '<span style="color:#8a8f9c">（' + hm0(x.raw) + '−遅刻' + x.late + '分）</span>' : '')); }).join('<br>') + '</div></details>' : '<span class="hint">なし</span>';
     return '<tr><td style="white-space:nowrap"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i><b>' + esc(r.name) + '</b></td>' +
       '<td class="num"><b style="font-size:15px">' + hm0(ot) + '</b><div style="font-size:11px;color:#8a8f9c">' + hrs(ot) + '</div></td>' +
       '<td class="num">' + (isAdmin() ? '<input class="input" data-minashi="' + esc(r.id) + '" inputmode="decimal" value="' + (mh || '') + '" placeholder="なし" style="width:70px;text-align:right;padding:4px 6px"> h' : (mh ? mh + 'h' : '<span class="hint">なし</span>')) + '</td>' +
       '<td class="num">' + (mh ? (over > 0 ? '<b style="color:#b42318;font-size:15px">' + hm0(over) + '</b>' : '<span style="color:#15803d">0（みなし内・残り ' + hm0(Math.round(mh * 60) - ot) + '）</span>') : '<b style="font-size:15px">' + hm0(ot) + '</b><div style="font-size:11px;color:#8a8f9c">みなしなし</div>') + '</td>' +
       '<td class="num">' + (hol ? '<b style="color:#c2410c;font-size:15px">' + hm0(hol) + '</b>' : '<span class="hint">なし</span>') + '</td>' +
+      '<td class="num">' + (lateN ? '<b style="color:#b45309">' + lateN + '回</b><div style="font-size:11px;color:#8a8f9c">計 ' + hm0(lateMin) + '</div>' : '<span class="hint">なし</span>') + '</td>' +
       '<td style="white-space:nowrap">' + (isAdmin() ? '<input class="input" data-hours="' + esc(r.id) + '" value="' + hoursLabel(r.id) + '" style="width:120px;padding:4px 6px;text-align:center">' : hoursLabel(r.id)) + '</td>' +
       '<td>' + detail + '</td></tr>';
   }).join('');
   const opts = Array.from({ length: 14 }, (_, i) => ymAdd(curPay(), 1 - i)).map((m) => { const q = otPeriod(m); return '<option value="' + m + '"' + (m === pay ? ' selected' : '') + '>' + payLabel(m) + '（' + (+q.start.slice(5, 7)) + '/21〜' + (+q.end.slice(5, 7)) + '/20）</option>'; }).join('');
   return '<div class="row"><h1>残業</h1><span class="hint">20日締め：前月21日〜当月20日の分を当月末の給与で支給</span><span class="grow"></span><select class="input" data-act="otpay">' + opts + '</select><button class="btn primary" data-act="otcsv">⬇ CSVで書き出す</button></div>' +
     '<div class="panel pad" style="background:#f8fafc;font-size:13.5px">📅 <b>' + payLabel(pay) + '</b>：' + P.start.replace(/-/g, '/') + '（' + wd[new Date(P.start + 'T00:00:00').getDay()] + '）〜 ' + P.end.replace(/-/g, '/') + '（' + wd[new Date(P.end + 'T00:00:00').getDay()] + '）の残業' + (P.end >= today() ? '　<span style="color:#b45309;font-weight:700">※集計期間の途中です（' + (+P.end.slice(5, 7)) + '/20 で締め）</span>' : '') + '</div>' +
-    '<div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th class="num">残業時間</th><th class="num">みなし残業（月）</th><th class="num">支給対象の残業<br><small style="font-weight:400">（みなしを超えた分）</small></th><th class="num">休日出勤</th><th>勤務時間</th><th>日ごと</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="hint">・平日は、9:00より前（早出）と、17:00より後に記録がある時間を数えます。ただし9:00を過ぎて記録を始めた日（9:05から記録した日など）は17:05より後です（例：9:00〜17:30 → 残業30分／9:05〜17:30 → 残業25分／8:30〜17:00 → 残業30分）。勤務時間を決めた人（パートなど）は、その始まり・終わりで同じように数えます。<br>・土日祝・年末年始は、その日の画面で「🏢 休日出勤」にチェックした日だけ、記録した時間を休日出勤として数えます（残業とは別）。同じ時間帯の記録が重なっても二重には数えません。<br>・支給対象の残業＝その期間の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。<br>・「CSVで書き出す」で、人ごとの集計と日ごとの明細をExcelで開けるファイルにします（給与計算用）。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
+    '<div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th class="num">残業時間</th><th class="num">みなし残業（月）</th><th class="num">支給対象の残業<br><small style="font-weight:400">（みなしを超えた分）</small></th><th class="num">休日出勤</th><th class="num">遅刻</th><th>勤務時間</th><th>日ごと</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<p class="hint">・平日は、9:00より前（早出）と、17:00より後に記録がある時間を数えます。ただし9:05から記録した日は17:05より後です。9:05より後に記録を始めた日は「遅刻」として、9:00からの遅れをその日の残業から差し引きます（例：9:00〜17:30 → 残業30分／9:05〜17:30 → 25分／9:07〜17:30 → 30分−遅刻7分＝23分／8:30〜17:00 → 30分）。午前休・時間休で朝が休みの日は、休みの終わりを始業として見ます。勤務時間を決めた人（パートなど）は、その始まり・終わりで同じように数えます。<br>・土日祝・年末年始は、その日の画面で「🏢 休日出勤」にチェックした日だけ、記録した時間を休日出勤として数えます（残業とは別）。同じ時間帯の記録が重なっても二重には数えません。<br>・支給対象の残業＝その期間の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。<br>・「CSVで書き出す」で、人ごとの集計と日ごとの明細をExcelで開けるファイルにします（給与計算用）。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
 }
 function otCsv() {
   const pay = S.otPay || curPay(), P = otPeriod(pay), wd = ['日', '月', '火', '水', '木', '金', '土'];
   const q = (v) => '"' + String(v).replace(/"/g, '""') + '"';
   const R = otRows(pay);
   const lines = [[payLabel(pay) + '（' + P.start + '〜' + P.end + '）残業集計'].map(q).join(','), '',
-    ['名前', '残業時間（時:分）', '残業（分）', '残業（時間・小数）', 'みなし残業（時間）', '支給対象の残業（時:分）', '支給対象の残業（分）', '支給対象の残業（時間・小数）', '休日出勤（時:分）', '休日出勤（分）', '休日出勤（時間・小数）', '勤務時間'].map(q).join(',')];
-  R.forEach(({ r, ot, hol, mh, over }) => { const pm = mh ? over : ot; lines.push([r.name, hmm(ot), ot, (ot / 60).toFixed(2), mh || 0, hmm(pm), pm, (pm / 60).toFixed(2), hmm(hol), hol, (hol / 60).toFixed(2), hoursLabel(r.id)].map(q).join(',')); });
-  lines.push('', ['日ごとの明細'].map(q).join(','), ['名前', '日付', '曜日', '区分', '最後の記録の終了', '時間（時:分）', '時間（分）'].map(q).join(','));
-  R.forEach(({ r, ds }) => ds.forEach((x) => lines.push([r.name, x.d, wd[new Date(x.d + 'T00:00:00').getDay()], x.hol ? '休日出勤' : '残業', x.last, hmm(x.hol || x.min), x.hol || x.min].map(q).join(','))));
+    ['名前', '残業時間（時:分）', '残業（分）', '残業（時間・小数）', 'みなし残業（時間）', '支給対象の残業（時:分）', '支給対象の残業（分）', '支給対象の残業（時間・小数）', '休日出勤（時:分）', '休日出勤（分）', '休日出勤（時間・小数）', '遅刻（回）', '遅刻（分）', '勤務時間'].map(q).join(',')];
+  R.forEach(({ r, ot, hol, lateMin, lateN, mh, over }) => { const pm = mh ? over : ot; lines.push([r.name, hmm(ot), ot, (ot / 60).toFixed(2), mh || 0, hmm(pm), pm, (pm / 60).toFixed(2), hmm(hol), hol, (hol / 60).toFixed(2), lateN, lateMin, hoursLabel(r.id)].map(q).join(',')); });
+  lines.push('', ['日ごとの明細'].map(q).join(','), ['名前', '日付', '曜日', '区分', '最初の記録の開始', '最後の記録の終了', '遅刻（分）', '時間（時:分）', '時間（分）'].map(q).join(','));
+  R.forEach(({ r, ds }) => ds.forEach((x) => lines.push([r.name, x.d, wd[new Date(x.d + 'T00:00:00').getDay()], x.hol ? '休日出勤' : '残業', x.first || '', x.last, x.late || 0, hmm(x.hol || x.min), x.hol || x.min].map(q).join(','))));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = '残業_' + payLabel(pay) + '.csv'; a.click();
 }
 
