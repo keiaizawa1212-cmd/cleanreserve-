@@ -307,7 +307,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -500,6 +500,8 @@ const hoursOf = (rid) => { const h = (((S.settings || {}).hours) || {})[rid] || 
 const workIvOf = (rid) => { const { s: a, e: b } = hoursOf(rid); return [[a + 5, Math.min(12 * 60, b)], [Math.max(13 * 60, a + 5), b]].filter(([x, y]) => y > x); };
 const hoursLabel = (rid) => { const h = hoursOf(rid); return fromMin(h.s) + '〜' + fromMin(h.e); };
 const holOn = (rid, d) => !!(((S.holwork || {})[rid] || {})[d]);
+/* 直帰：17時より前に外で仕事が終わり、事務所に戻れなかった日。チェックすると最後の記録の後〜終業を未入力（早退）扱いにしない */
+const chokkiOn = (rid, d) => !!(((S.chokki || {})[rid] || {})[d]);
 const HOL_CACHE = {};
 function jpHolidays(y) {
   if (HOL_CACHE[y]) return HOL_CACHE[y];
@@ -529,6 +531,7 @@ function dayGaps(rid, d) {
   if (!isOffDay(d) && d <= today() && first && d >= first) {
     let need = workIvOf(rid);
     if (d === today()) { const n = new Date(), nm = n.getHours() * 60 + n.getMinutes(); need = ivSub(need, [[nm, 24 * 60]]); }
+    if (chokkiOn(rid, d) && ents.length) need = ivSub(need, [[Math.max(...ents.map(([, b]) => b)), 24 * 60]]);
     miss = ivSub(ivSub(need, leaveIv(rid, d)), ents).filter(([a, b]) => b - a >= 5);
   }
   const srt = ents.slice().sort((x, y) => x[0] - y[0]), between = [];
@@ -557,6 +560,14 @@ function dayStatusHTML(rid, days) {
     const on = holOn(rid, days[0]), can = rid === S.me || canOt();
     out += '<label style="display:inline-flex;align-items:center;gap:6px;border:1.5px solid ' + (on ? '#ea580c' : '#d5d9e3') + ';background:' + (on ? '#fff7ed' : '#fff') + ';color:' + (on ? '#c2410c' : '#5c6270') + ';border-radius:999px;padding:3px 12px;font-weight:800;font-size:13.5px;cursor:' + (can ? 'pointer' : 'default') + '"><input type="checkbox" data-act="holtog" data-rid="' + esc(rid) + '" data-d="' + days[0] + '"' + (on ? ' checked' : '') + (can ? '' : ' disabled') + ' style="width:16px;height:16px;margin:0">🏢 休日出勤' + (on ? ' ' + hm0(hol) : '') + '</label>';
   } else if (hol) out += chip('#fff7ed', '#c2410c', '🏢 休日出勤 ' + hm0(hol) + '（期間計）');
+  /* 平日：直帰のチェック（17時までに事務所へ戻れなかった日）。最後の記録が終業より前のとき、またはチェック済みのときに出す */
+  if (days.length === 1 && !isOffDay(days[0])) {
+    const d0 = days[0], es = Object.values(((S.entries[rid] || {})[d0]) || {}), lastE = es.length ? Math.max(...es.map((e) => toMin(e.end))) : 0, on = chokkiOn(rid, d0);
+    if ((es.length && lastE < hoursOf(rid).e) || on) {
+      const can = rid === S.me || canOt();
+      out += '<label title="外での仕事が終業より前に終わり、事務所に戻れなかった日はチェック。最後の記録の後は未入力（早退）になりません" style="display:inline-flex;align-items:center;gap:6px;border:1.5px solid ' + (on ? '#0e7490' : '#d5d9e3') + ';background:' + (on ? '#ecfeff' : '#fff') + ';color:' + (on ? '#0e7490' : '#5c6270') + ';border-radius:999px;padding:3px 12px;font-weight:800;font-size:13.5px;cursor:' + (can ? 'pointer' : 'default') + '"><input type="checkbox" data-act="chokkitog" data-rid="' + esc(rid) + '" data-d="' + d0 + '"' + (on ? ' checked' : '') + (can ? '' : ' disabled') + ' style="width:16px;height:16px;margin:0">🚗 直帰（戻れず）</label>';
+    }
+  }
   return out;
 }
 /* 昼休み（12:00〜13:00）は平日に自動で表示（記録ではないので工数には入らない）。その時間に記録があれば出さない */
@@ -1323,6 +1334,7 @@ document.addEventListener('click', async (ev) => {
     case 'tstaff': S.tStaff = [t.dataset.id]; S.tRole = ''; render(); break;
     case 'kindtog': { const o = kindOff(), k = t.dataset.k; S.kindOff = o.includes(k) ? o.filter((x) => x !== k) : o.concat(k); try { localStorage.setItem('nippo.kindOff', JSON.stringify(S.kindOff)); } catch (_) {} render(); break; }
     case 'holtog': { const rid = t.dataset.rid, d = t.dataset.d; if (!(rid === S.me || canOt())) break; await set(ref(db, ROOT + '/holwork/' + rid + '/' + d), t.checked ? true : null); toast(t.checked ? '休日出勤にしました' : '休日出勤を外しました'); break; }
+    case 'chokkitog': { const rid = t.dataset.rid, d = t.dataset.d; if (!(rid === S.me || canOt())) break; await set(ref(db, ROOT + '/chokki/' + rid + '/' + d), t.checked ? true : null); toast(t.checked ? '直帰にしました（最後の記録の後は未入力になりません）' : '直帰を外しました'); break; }
     case 'tstaffall': S.tStaff = []; S.tRole = ''; render(); break;
     case 'togo': { const id = t.dataset.id, c = S.clients.find((x) => x.id === id); S.dlg = null; S.view = 'tacct'; S.tClient = id; S.tQ = ''; S.tRole = '';
       if (!Array.isArray(S.tStaff)) S.tStaff = S.me ? [S.me] : []; const who = S.tStaff[0]; if (who && c && !isInvolved(c, who)) S.tStaff = []; render(); window.scrollTo(0, 0); break; }
