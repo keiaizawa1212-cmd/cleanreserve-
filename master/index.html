@@ -290,10 +290,10 @@ async function shimeSync(id, rec, on, was) {
   let cid = rec.shimeId, i = cid ? cs.findIndex((c) => c.id === cid) : -1;
   if (i < 0) { i = cs.findIndex((c) => norm(c.name) === norm(rec.name)); if (i >= 0) cid = cs[i].id; }
   const indiv = rec.fiscalMonth === 'individual';
-  const month = String(indiv ? 3 : rec.fiscalMonth);
+  const month = Number(indiv ? 3 : rec.fiscalMonth);   /* 〆太郎は月を数値で比べるので、文字ではなく数値で入れる */
   let msg = '';
   if (on) {
-    if (i >= 0) { const o = cs[i], n = Object.assign({}, o, { name: rec.name, kana: rec.kana || o.kana || '', month, tax: indiv }); rec.shimeId = cid; if (o.name === n.name && o.kana === n.kana && String(o.month) === month && !!o.tax === indiv) return ''; cs[i] = n; }
+    if (i >= 0) { const o = cs[i], n = Object.assign({}, o, { name: rec.name, kana: rec.kana || o.kana || '', month, tax: indiv }); rec.shimeId = cid; if (o.name === n.name && o.kana === n.kana && Number(o.month) === month && typeof o.month === 'number' && !!o.tax === indiv) return ''; cs[i] = n; }
     else { cid = 'mj' + id; const d = new Date(); cs.push({ id: cid, name: rec.name, kana: rec.kana || '', reg: d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate(), month, tax: indiv, added: true }); msg = '〆太郎に追加'; }
     rec.shimeId = cid;
   } else if (was && i >= 0) {
