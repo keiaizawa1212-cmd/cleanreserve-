@@ -1193,11 +1193,13 @@ function adminHTML() {
 }
 
 /* ----- 残業 -----
-   17:05より後の時間を残業として数える（その日の記録を重なりなしでまとめてから計算）。
+   17:05より後の時間と、9:00より前の時間（早出）を残業として数える（その日の記録を重なりなしでまとめてから計算）。
    みなし残業（1か月の時間）は人ごとに nippo/settings/minashi/{rid} に保存。超えた分＝残業 − みなし */
 const OT_FROM = 17 * 60 + 5;
+const OT_EARLY = 9 * 60;   /* 早出：9:00より前の時間も残業として数える */
 function otDay(rid, date) {
-  const iv = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => [Math.max(toMin(e.start), OT_FROM), toMin(e.end)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const raw = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => [toMin(e.start), toMin(e.end)]);
+  const iv = raw.map(([a, b]) => [Math.max(a, OT_FROM), b]).concat(raw.map(([a, b]) => [a, Math.min(b, OT_EARLY)])).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   let tot = 0, cs = -1, ce = -1, last = '';
   iv.forEach(([a, b]) => { if (a > ce) { if (ce > cs) tot += ce - cs; cs = a; ce = b; } else ce = Math.max(ce, b); });
   if (ce > cs) tot += ce - cs;
@@ -1233,7 +1235,7 @@ function otHTML() {
   return '<div class="row"><h1>残業</h1><span class="hint">20日締め：前月21日〜当月20日の分を当月末の給与で支給</span><span class="grow"></span><select class="input" data-act="otpay">' + opts + '</select><button class="btn primary" data-act="otcsv">⬇ CSVで書き出す</button></div>' +
     '<div class="panel pad" style="background:#f8fafc;font-size:13.5px">📅 <b>' + payLabel(pay) + '</b>：' + P.start.replace(/-/g, '/') + '（' + wd[new Date(P.start + 'T00:00:00').getDay()] + '）〜 ' + P.end.replace(/-/g, '/') + '（' + wd[new Date(P.end + 'T00:00:00').getDay()] + '）の残業' + (P.end >= today() ? '　<span style="color:#b45309;font-weight:700">※集計期間の途中です（' + (+P.end.slice(5, 7)) + '/20 で締め）</span>' : '') + '</div>' +
     '<div class="panel scroll"><table class="t"><thead><tr><th>名前</th><th class="num">残業時間</th><th class="num">みなし残業（月）</th><th class="num">支給対象の残業<br><small style="font-weight:400">（みなしを超えた分）</small></th><th>日ごと</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="hint">・17:05より後に記録がある時間を数えます（例：16:00〜18:30の記録 → 残業 1時間25分）。同じ時間帯の記録が重なっても二重には数えません。<br>・支給対象の残業＝その期間の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。<br>・「CSVで書き出す」で、人ごとの集計と日ごとの明細をExcelで開けるファイルにします（給与計算用）。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
+    '<p class="hint">・17:05より後と、9:00より前（早出）に記録がある時間を数えます（例：16:00〜18:30の記録 → 残業 1時間25分／8:00〜10:00の記録 → 残業 1時間）。同じ時間帯の記録が重なっても二重には数えません。<br>・支給対象の残業＝その期間の残業時間 − みなし残業時間。みなしのない人は残業時間がそのまま対象です。<br>・「CSVで書き出す」で、人ごとの集計と日ごとの明細をExcelで開けるファイルにします（給与計算用）。' + (isAdmin() ? '<br>・みなし残業の時間は、欄に入れて離れると保存されます（空にすると「なし」）。' : '') + '</p>';
 }
 function otCsv() {
   const pay = S.otPay || curPay(), P = otPeriod(pay), wd = ['日', '月', '火', '水', '木', '金', '土'];
