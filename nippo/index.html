@@ -292,7 +292,7 @@ function allEntries() {
 }
 const rawDur = (e) => Math.max(0, toMin(e.end) - toMin(e.start));
 /* 平日の昼休み（12:00〜13:00）に重なった分は工数に入れない */
-const lunchCut = (e) => (e.date && !isOffDay(e.date)) ? Math.max(0, Math.min(toMin(e.end), 13 * 60) - Math.max(toMin(e.start), 12 * 60)) : 0;
+const lunchCut = (e) => (e.date && !isOffDay(e.date) && !noLunchOf(e.rid || e.by)) ? Math.max(0, Math.min(toMin(e.end), 13 * 60) - Math.max(toMin(e.start), 12 * 60)) : 0;
 const dur = (e) => Math.max(0, rawDur(e) - lunchCut(e));
 
 /* ---------- Firebase ---------- */
@@ -497,7 +497,9 @@ function dayHTML() {
 const WORK_IV = [[9 * 60 + 5, 12 * 60], [13 * 60, 17 * 60]];   /* 9:00〜9:05 は就業時間外なので未入力扱いにしない */
 /* 人ごとの勤務時間（パートなど）：nippo/settings/hours/{rid} = {s:分, e:分}。なければ 9:00〜17:00 */
 const hoursOf = (rid) => { const h = (((S.settings || {}).hours) || {})[rid] || {}; return { s: num(h.s) || 9 * 60, e: num(h.e) || 17 * 60 }; };
-const workIvOf = (rid) => { const { s: a, e: b } = hoursOf(rid); return [[a + 5, Math.min(12 * 60, b)], [Math.max(13 * 60, a + 5), b]].filter(([x, y]) => y > x); };
+/* 勤務時間が昼休み（12:00〜13:00）をまたがない人（例：12:00〜16:00 のパート）は昼休みなし */
+const noLunchOf = (rid) => { const h = hoursOf(rid); return h.s >= 12 * 60 || h.e <= 13 * 60; };
+const workIvOf = (rid) => { const { s: a, e: b } = hoursOf(rid); if (noLunchOf(rid)) return [[a + 5, b]].filter(([x, y]) => y > x); return [[a + 5, Math.min(12 * 60, b)], [Math.max(13 * 60, a + 5), b]].filter(([x, y]) => y > x); };
 const hoursLabel = (rid) => { const h = hoursOf(rid); return fromMin(h.s) + '〜' + fromMin(h.e); };
 const holOn = (rid, d) => !!(((S.holwork || {})[rid] || {})[d]);
 /* 直帰：17時より前に外で仕事が終わり、事務所に戻れなかった日。チェックすると最後の記録の後〜終業を未入力（早退）扱いにしない */
@@ -572,7 +574,7 @@ function dayStatusHTML(rid, days) {
 }
 /* 昼休み（12:00〜13:00）は平日に自動で表示（記録ではないので工数には入らない）。その時間に記録があれば出さない */
 function lunchHTML(rid, d) {
-  if (isOffDay(d)) return '';
+  if (isOffDay(d) || noLunchOf(rid)) return '';
   const L0 = 12 * 60, L1 = 13 * 60;
   if (dayEntries(rid, d).some((e) => toMin(e.start) < L1 && toMin(e.end) > L0)) return '';
   const span = (H1 - H0) * 60;
