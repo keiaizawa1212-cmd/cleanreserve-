@@ -448,7 +448,7 @@ function blocksHTML(rid, list) {
     const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
     return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="--c:' + col + ';left:' + L + '%;width:calc(' + W + '% - 3px)" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
       '<b>' + (e.tentative ? '<span style="color:#b45309">（仮）</span>' : '') + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
-      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + e.start + '〜' + e.end + (lunchCut(e) ? '（昼休み' + lunchCut(e) + '分除く）' : '') + '</span>' +
+      '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + (e.noOt ? '🍽️' : '') + e.start + '〜' + e.end + (lunchCut(e) ? '（昼休み' + lunchCut(e) + '分除く）' : '') + '</span>' +
       '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
   }).join('');
 }
@@ -633,6 +633,7 @@ function dlgHTML() {
     '<p class="hint">じぶん損益計算書に入る記録（会社を選んだもの）は各人の色、それ以外（事務所内など）はグレーで表示されます。</p></div>' +
     '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input"><option value="">選んでください</option>' + catsSorted().map((x) => '<option value="' + esc(x.code) + '"' + (x.code === e.catCode ? ' selected' : '') + '>' + esc(x.code + '　' + x.name) + '</option>').join('') + '</select></div>' +
     '<div class="fld"><label for="dMemo">メモ（任意）</label><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
+    '<label style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;margin:2px 0 8px;cursor:pointer"><input type="checkbox" id="dNoOt"' + (e.noOt ? ' checked' : '') + ' style="width:17px;height:17px;margin:0">🍽️ 残業に数えない（会食など）<small style="font-weight:500;color:#8a8f9c">工数には入ります</small></label>' +
     '<p class="err" id="dErr"></p></div>' +
     '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button>' + (e.clientId && e.clientId !== OFFICE.id && clientById(e.clientId) ? '<button class="btn" data-act="togo" data-id="' + esc(e.clientId) + '" style="color:#1a46d8;font-weight:800;margin-left:6px">🧾 この会社のじぶん損益計算書</button>' : '') + '<span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
 }
@@ -651,6 +652,7 @@ async function saveDlg() {
   if (!cat) return err('作業区分を選んでください。');
   const rec = { start, end, clientId: client.id, clientName: client.id === OFFICE.id ? '事務所内' : client.name, catCode: cat, memo, by: S.me, updatedAt: Date.now() };
   if (d.e.srcResv) rec.srcResv = d.e.srcResv;
+  if (($('#dNoOt') || {}).checked) rec.noOt = true;
   const id = d.isNew ? uid() : d.e.id;
   try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast('保存しました'); render(); }
   catch (e) { err('保存できませんでした：' + e.message); }
@@ -705,7 +707,7 @@ async function importResv() {
       if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
       else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = '0010'; }
       if (clientId && catCode) filled++;
-      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, ...(x.date > today() ? { tentative: true } : {}), by: S.me, updatedAt: Date.now() };
+      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, ...(x.type === '会食' ? { noOt: true } : {}), ...(x.date > today() ? { tentative: true } : {}), by: S.me, updatedAt: Date.now() };
     });
     await update(ref(db), upd);
     toast(add.length + '件取り込みました' + (add.length - filled ? '（' + (add.length - filled) + '件はオレンジの点線：会社か作業区分を入れてください）' : ''));
@@ -1225,12 +1227,15 @@ const OT_FROM = 17 * 60 + 5;
 const OT_EARLY = 9 * 60;   /* 早出：始業（通常9:00）より前の時間も残業として数える。パートなど勤務時間を決めた人はその時間で */
 /* 土日祝・年末年始は、「休日出勤」にチェックした日だけ、その日の記録の時間（昼休みと重なりは除く）を hol として数える（残業には入れない） */
 function otDay(rid, date) {
-  const raw = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => [toMin(e.start), toMin(e.end)]);
+  /* 「残業に数えない」の記録（会食など）は残業・休日出勤の計算から外す（遅刻の判定にだけ使う） */
+  const all = Object.values(((S.entries[rid] || {})[date]) || {});
+  const raw = all.filter((e) => !e.noOt).map((e) => [toMin(e.start), toMin(e.end)]);
+  const allIv = all.map((e) => [toMin(e.start), toMin(e.end)]);
   /* 遅刻：最初の記録が始業＋5分（9:05）より後なら、始業（9:00）からの遅れを「遅刻」とし、その日の残業から差し引く（残業は17:00から数えて遅刻分を引く）。
      申一郎の午前休・時間休で朝が休みのときは、その休みの終わりを始業として見る */
-  const H = hoursOf(rid), first = raw.length ? Math.min(...raw.map(([a]) => a)) : H.s, early = H.s;
+  const H = hoursOf(rid), first = allIv.length ? Math.min(...allIv.map(([a]) => a)) : H.s, early = H.s;
   let s0 = H.s; if (!isOffDay(date)) { const lv = leaveIv(rid, date); let moved = true; while (moved) { moved = false; lv.forEach(([a, b]) => { if (a <= s0 && b > s0) { s0 = b; moved = true; } }); } }
-  const late = (!isOffDay(date) && raw.length && first > s0 + H.g && s0 < H.e) ? first - s0 : 0;
+  const late = (!isOffDay(date) && allIv.length && first > s0 + H.g && s0 < H.e) ? first - s0 : 0;
   const from = H.e;   /* 9:05までの出社は9:00出社とみなすので、夕方の残業は常に終業（17:00）から数える */
   const ends0 = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort();
   if (isOffDay(date)) {
@@ -1245,7 +1250,7 @@ function otDay(rid, date) {
   iv.forEach(([a, b]) => { if (a > ce) { if (ce > cs) tot += ce - cs; cs = a; ce = b; } else ce = Math.max(ce, b); });
   if (ce > cs) tot += ce - cs;
   const ends = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort(); last = ends.pop() || '';
-  return { min: Math.max(0, tot - late), raw: tot, hol: 0, late, first: raw.length ? fromMin(first) : '', last };
+  return { min: Math.max(0, tot - late), raw: tot, hol: 0, late, first: allIv.length ? fromMin(first) : '', last };
 }
 const minashiOf = (rid) => num(((S.settings || {}).minashi || {})[rid]);
 /* 残業の集計期間：20日締め。「◯月支給分」＝前月21日〜当月20日（当月末の給与で支給） */
