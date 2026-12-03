@@ -496,10 +496,10 @@ function dayHTML() {
    申一郎の有給（1日・半休）と時間有休（申請中・承認済み）の時間は除く。今日は今の時刻まで、明日以降は見ない */
 const WORK_IV = [[9 * 60 + 5, 12 * 60], [13 * 60, 17 * 60]];   /* 9:00〜9:05 は就業時間外なので未入力扱いにしない */
 /* 人ごとの勤務時間（パートなど）：nippo/settings/hours/{rid} = {s:分, e:分}。なければ 9:00〜17:00 */
-const hoursOf = (rid) => { const h = (((S.settings || {}).hours) || {})[rid] || {}; return { s: num(h.s) || 9 * 60, e: num(h.e) || 17 * 60 }; };
+const hoursOf = (rid) => { const h = (((S.settings || {}).hours) || {})[rid] || {}; return { s: num(h.s) || 9 * 60, e: num(h.e) || 17 * 60, g: h.g === 0 ? 0 : 5 }; };   /* g：始業の余裕の分数（通常5分。0の人は余裕なし） */
 /* 勤務時間が昼休み（12:00〜13:00）をまたがない人（例：12:00〜16:00 のパート）は昼休みなし */
 const noLunchOf = (rid) => { const h = hoursOf(rid); return h.s >= 12 * 60 || h.e <= 13 * 60; };
-const workIvOf = (rid) => { const { s: a, e: b } = hoursOf(rid); if (noLunchOf(rid)) return [[a + 5, b]].filter(([x, y]) => y > x); return [[a + 5, Math.min(12 * 60, b)], [Math.max(13 * 60, a + 5), b]].filter(([x, y]) => y > x); };
+const workIvOf = (rid) => { const { s: a, e: b, g } = hoursOf(rid); if (noLunchOf(rid)) return [[a + g, b]].filter(([x, y]) => y > x); return [[a + g, Math.min(12 * 60, b)], [Math.max(13 * 60, a + g), b]].filter(([x, y]) => y > x); };
 const hoursLabel = (rid) => { const h = hoursOf(rid); return fromMin(h.s) + '〜' + fromMin(h.e); };
 const holOn = (rid, d) => !!(((S.holwork || {})[rid] || {})[d]);
 /* 直帰：17時より前に外で仕事が終わり、事務所に戻れなかった日。チェックすると最後の記録の後〜終業を未入力（早退）扱いにしない */
@@ -1230,7 +1230,7 @@ function otDay(rid, date) {
      申一郎の午前休・時間休で朝が休みのときは、その休みの終わりを始業として見る */
   const H = hoursOf(rid), first = raw.length ? Math.min(...raw.map(([a]) => a)) : H.s, early = H.s;
   let s0 = H.s; if (!isOffDay(date)) { const lv = leaveIv(rid, date); let moved = true; while (moved) { moved = false; lv.forEach(([a, b]) => { if (a <= s0 && b > s0) { s0 = b; moved = true; } }); } }
-  const late = (!isOffDay(date) && raw.length && first > s0 + 5 && s0 < H.e) ? first - s0 : 0;
+  const late = (!isOffDay(date) && raw.length && first > s0 + H.g && s0 < H.e) ? first - s0 : 0;
   const from = H.e;   /* 9:05までの出社は9:00出社とみなすので、夕方の残業は常に終業（17:00）から数える */
   const ends0 = Object.values(((S.entries[rid] || {})[date]) || {}).map((e) => e.end).sort();
   if (isOffDay(date)) {
@@ -1378,7 +1378,7 @@ document.addEventListener('change', async (ev) => {
     if (!m) { toast('「10:00〜16:00」の形で入れてください'); render(); return; }
     const a = (+m[1]) * 60 + (+(m[2] || 0)), b = (+m[3]) * 60 + (+(m[4] || 0));
     if (!(b > a)) { toast('終わりは始まりより後にしてください'); render(); return; }
-    await set(ref(db, ROOT + '/settings/hours/' + t.dataset.hours), (a === 9 * 60 && b === 17 * 60) ? null : { s: a, e: b }); toast('勤務時間を ' + fromMin(a) + '〜' + fromMin(b) + ' にしました'); return;
+    await set(ref(db, ROOT + '/settings/hours/' + t.dataset.hours), (a === 9 * 60 && b === 17 * 60) ? null : { s: a, e: b, ...((((S.settings || {}).hours || {})[t.dataset.hours] || {}).g === 0 ? { g: 0 } : {}) }); toast('勤務時間を ' + fromMin(a) + '〜' + fromMin(b) + ' にしました'); return;
   }
   if (t.dataset.act === 'tsel') { if (t.value) { S.tClient = t.value; render(); } return; }
   if (t.dataset.act === 'lgname') { S.loginSel = t.value; render(); setTimeout(() => { const p = $('#lgPin'); if (p) p.focus(); }, 30); return; }
