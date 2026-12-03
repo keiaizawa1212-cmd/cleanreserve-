@@ -560,10 +560,10 @@ function dayStatusHTML(rid, days) {
     const on = holOn(rid, days[0]), can = rid === S.me || canOt();
     out += '<label style="display:inline-flex;align-items:center;gap:6px;border:1.5px solid ' + (on ? '#ea580c' : '#d5d9e3') + ';background:' + (on ? '#fff7ed' : '#fff') + ';color:' + (on ? '#c2410c' : '#5c6270') + ';border-radius:999px;padding:3px 12px;font-weight:800;font-size:13.5px;cursor:' + (can ? 'pointer' : 'default') + '"><input type="checkbox" data-act="holtog" data-rid="' + esc(rid) + '" data-d="' + days[0] + '"' + (on ? ' checked' : '') + (can ? '' : ' disabled') + ' style="width:16px;height:16px;margin:0">🏢 休日出勤' + (on ? ' ' + hm0(hol) : '') + '</label>';
   } else if (hol) out += chip('#fff7ed', '#c2410c', '🏢 休日出勤 ' + hm0(hol) + '（期間計）');
-  /* 平日：直帰のチェック（17時までに事務所へ戻れなかった日）。最後の記録が終業より前のとき、またはチェック済みのときに出す */
+  /* 平日：直帰のチェック（17時までに事務所へ戻れなかった日） */
   if (days.length === 1 && !isOffDay(days[0])) {
     const d0 = days[0], es = Object.values(((S.entries[rid] || {})[d0]) || {}), lastE = es.length ? Math.max(...es.map((e) => toMin(e.end))) : 0, on = chokkiOn(rid, d0);
-    if ((es.length && lastE < hoursOf(rid).e) || on) {
+    if (d0 <= today() || on) {   /* 平日はいつでも出す（明日以降の日は出さない） */
       const can = rid === S.me || canOt();
       out += '<label title="外での仕事が終業より前に終わり、事務所に戻れなかった日はチェック。最後の記録の後は未入力（早退）になりません" style="display:inline-flex;align-items:center;gap:6px;border:1.5px solid ' + (on ? '#0e7490' : '#d5d9e3') + ';background:' + (on ? '#ecfeff' : '#fff') + ';color:' + (on ? '#0e7490' : '#5c6270') + ';border-radius:999px;padding:3px 12px;font-weight:800;font-size:13.5px;cursor:' + (can ? 'pointer' : 'default') + '"><input type="checkbox" data-act="chokkitog" data-rid="' + esc(rid) + '" data-d="' + d0 + '"' + (on ? ' checked' : '') + (can ? '' : ' disabled') + ' style="width:16px;height:16px;margin:0">🚗 直帰（戻れず）</label>';
     }
