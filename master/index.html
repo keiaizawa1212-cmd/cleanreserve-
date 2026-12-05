@@ -529,7 +529,11 @@ document.addEventListener('change', (ev) => {
     saveFields(k, arr);
   }
 });
-document.addEventListener('input', (ev) => { if (ev.target.dataset && ev.target.dataset.act === 'q') { S.q = ev.target.value; const pos = ev.target.selectionStart; render(); const q = document.querySelector('[data-act="q"]'); if (q) { q.focus(); q.setSelectionRange(pos, pos); } } });
+/* 会社名検索：日本語入力（変換中）の途中では画面を作り直さない。確定したときに絞り込む */
+function qApply(t) { S.q = t.value; const pos = t.selectionStart; render(); const q = document.querySelector('[data-act="q"]'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (_) {} } }
+document.addEventListener('input', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; if (ev.isComposing || t._composing) return; qApply(t); });
+document.addEventListener('compositionstart', (ev) => { const t = ev.target; if (t.dataset && t.dataset.act === 'q') t._composing = true; });
+document.addEventListener('compositionend', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; t._composing = false; qApply(t); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'pin') document.querySelector('[data-act="login"]').click(); });
 
 boot();
