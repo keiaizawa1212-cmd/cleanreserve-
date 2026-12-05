@@ -170,6 +170,9 @@ document.addEventListener('focusout', () => setTimeout(() => { if (S.pending) { 
 
 /* ---------- 画面 ---------- */
 function render() {
+  /* 検索欄で日本語を変換中は画面を作り直さない（変換が切れるため）。確定したときに作り直す */
+  const ae = document.activeElement; if (ae && ae._composing) { S.renderLater = true; return; }
+  S.renderLater = false;
   const app = $('#app');
   if (!(S.ready.pin && S.ready.res && S.ready.master)) { app.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
   if (!S.ok) { app.innerHTML = loginHTML(); return; }
@@ -533,7 +536,7 @@ document.addEventListener('change', (ev) => {
 function qApply(t) { S.q = t.value; const pos = t.selectionStart; render(); const q = document.querySelector('[data-act="q"]'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (_) {} } }
 document.addEventListener('input', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; if (ev.isComposing || t._composing) return; qApply(t); });
 document.addEventListener('compositionstart', (ev) => { const t = ev.target; if (t.dataset && t.dataset.act === 'q') t._composing = true; });
-document.addEventListener('compositionend', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; t._composing = false; qApply(t); });
+document.addEventListener('compositionend', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; t._composing = false; setTimeout(() => qApply(t), 0); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'pin') document.querySelector('[data-act="login"]').click(); });
 
 boot();
