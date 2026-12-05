@@ -1278,7 +1278,7 @@ const COACHES = [
   { ic: '🪟', nm: 'ビル・ゲッツ', tag: '仕組みで解決したい人', focus: '作業の分け方・仕組み化', bg: '#e3f6f6', open: '仕組みで楽にできそうな所を挙げるね。' },
   { ic: '👥', nm: 'ワーク・ザッカーバーグ', tag: 'チームで回すのが得意', focus: '往査・移動・お客さんとのやり方', bg: '#efeafd', open: 'みんなで回せそうな所も一緒に見てみよう。' },
   { ic: '🔔', nm: 'サム・アラートマン', tag: '気づいたらすぐ知らせる係', focus: '残業の中身', bg: '#fdeaf3', open: '気になった所から先に知らせるね。' },
-  { ic: '🪶', nm: '諸葛・ホウレン', tag: '報・連・相の軍師', focus: '日報チェック', bg: '#f3efe2', open: '日報、拝見いたしました。僭越ながら、わたくしより献策を申し上げます。ご参考になれば幸いでございます。' }
+  { ic: '🪶', nm: '諸勝良・公明', tag: '報・連・相の軍師', focus: '日報チェック', bg: '#f3efe2', open: '日報、拝見いたしました。僭越ながら、わたくしより献策を申し上げます。ご参考になれば幸いでございます。' }
 ];
 const COACH_DEF = { low: 5000, good: 10000, office: 25, spike: 1.5, inputH: 8 };
 const coachCfg = () => ({ ...COACH_DEF, ...(((S.settings || {}).coach) || {}) });
@@ -1592,7 +1592,7 @@ function coachHTML() {
   const segs = [['day', '今日'], ['month', '今月'], ['year', '1年']].map(([k, l]) => '<button class="btn sm' + (per === k ? ' primary' : '') + '" data-act="coachper" data-v="' + k + '">' + l + '</button>').join('');
   const cfgUI = isAdmin() ? '<details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;color:#5c6270">基準を変える（相澤のみ）</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px">' +
     [['low', '「見直そう」：1時間あたりがこの金額未満', '円'], ['good', '「いいね」：1時間あたりがこの金額以上', '円'], ['office', '事務所内の割合がこれを超えたら', '%'], ['inputH', '担当外の入力作業が月この時間以上', '時間']].map(([k, l, u]) => '<label style="display:flex;flex-direction:column;gap:3px">' + l + '<span><input class="input" data-coachcfg="' + k + '" value="' + cfg[k] + '" style="width:100px;text-align:right;display:inline-block"> ' + u + '</span></label>').join('') + '</div>' +
-    '<div style="margin-top:14px;font-size:13px;font-weight:700">🪶 諸葛・ホウレンの献策方針（人ごと）</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 12px;margin-top:6px;font-size:13px">' +
+    '<div style="margin-top:14px;font-size:13px;font-weight:700">🪶 諸勝良・公明の献策方針（人ごと）</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 12px;margin-top:6px;font-size:13px">' +
     staffList().map((r) => { const cur = horenPersonaOf(r.id).key; return '<label style="display:flex;align-items:center;gap:6px"><span style="min-width:6em">' + esc(r.name) + '</span><select class="input" data-horen="' + r.id + '" style="flex:1">' + Object.entries(HOREN_PERSONA).map(([k, v]) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + v.label + '</option>').join('') + '</select></label>'; }).join('') + '</div></details>' : '';
   return '<div class="panel" style="padding:16px 18px">' +
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + segs + '<span class="grow"></span>' + staffSel + '</div>' +
