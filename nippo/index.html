@@ -1271,12 +1271,12 @@ function otRows(pay) {
    今日／今月／1年（直近12か月）で、自分の記録（＋過去分調整入力）だけを集計して、決まったルールで一言を出す。
    基準は nippo/settings/coach（相澤だけが画面下で変えられる）。名前はジョーク（実在の人物とは関係なし） */
 const COACHES = [
-  { ic: '🚀', nm: 'イーロン・タスク', tag: 'タスクは片っ端から片づける派', bg: '#fff1e6', open: 'よし、さっそく見ていこう。' },
-  { ic: '📈', nm: '損 まさよし', tag: '損と得の計算にうるさい', bg: '#e6f0ff', open: 'まずは時間の損得から見てみよう。' },
-  { ic: '🍎', nm: 'スティーブ・ジョブっス', tag: 'とにかくシンプル好き', bg: '#e8f6e8', open: 'ムダを減らせるところを探してみたよ。' },
-  { ic: '🪟', nm: 'ビル・ゲッツ', tag: '仕組みで解決したい人', bg: '#e3f6f6', open: '仕組みで楽にできそうな所を挙げるね。' },
-  { ic: '👥', nm: 'ワーク・ザッカーバーグ', tag: 'チームで回すのが得意', bg: '#efeafd', open: 'みんなで回せそうな所も一緒に見てみよう。' },
-  { ic: '🔔', nm: 'サム・アラートマン', tag: '気づいたらすぐ知らせる係', bg: '#fdeaf3', open: '気になった所から先に知らせるね。' }
+  { ic: '🚀', nm: 'イーロン・タスク', tag: 'タスクは片っ端から片づける派', focus: '記録のすき間・時間の増え方', bg: '#fff1e6', open: 'よし、さっそく見ていこう。' },
+  { ic: '📈', nm: '損 まさよし', tag: '損と得の計算にうるさい', focus: '1時間あたりの損得', bg: '#e6f0ff', open: 'まずは時間の損得から見てみよう。' },
+  { ic: '🍎', nm: 'スティーブ・ジョブっス', tag: 'とにかくシンプル好き', focus: '事務所内の時間・ムダ', bg: '#e8f6e8', open: 'ムダを減らせるところを探してみたよ。' },
+  { ic: '🪟', nm: 'ビル・ゲッツ', tag: '仕組みで解決したい人', focus: '作業の分け方・仕組み化', bg: '#e3f6f6', open: '仕組みで楽にできそうな所を挙げるね。' },
+  { ic: '👥', nm: 'ワーク・ザッカーバーグ', tag: 'チームで回すのが得意', focus: '往査・移動・お客さんとのやり方', bg: '#efeafd', open: 'みんなで回せそうな所も一緒に見てみよう。' },
+  { ic: '🔔', nm: 'サム・アラートマン', tag: '気づいたらすぐ知らせる係', focus: '残業の中身', bg: '#fdeaf3', open: '気になった所から先に知らせるね。' }
 ];
 const COACH_DEF = { low: 5000, good: 10000, office: 25, spike: 1.5, inputH: 8 };
 const coachCfg = () => ({ ...COACH_DEF, ...(((S.settings || {}).coach) || {}) });
@@ -1324,27 +1324,26 @@ function coachData(rid, per) {
 function coachSays(D) {
   const out = [], cfg = D.cfg, P = { day: '今日', month: '今月', year: 'この1年' }[D.per];
   const h = (m) => (Math.round(m / 6) / 10).toFixed(1) + '時間';
-  if (D.per === 'day' && D.gapMin >= 5) out.push(['y', '記録のすき間が ' + hm0(D.gapMin) + ' あるよ', '思い出せるうちに埋めておこう。あとからだと分からなくなりがち。']);
+  if (D.per === 'day' && D.gapMin >= 5) out.push(['y', '記録のすき間が ' + hm0(D.gapMin) + ' あるよ', '思い出せるうちに埋めておこう。あとからだと分からなくなりがち。', 0]);
   if (D.per !== 'day') {
     D.rows.filter((r) => r.sales > 0 && r.per < cfg.low && r.min >= 120).slice(0, 2).forEach((r) => out.push(['y', esc(r.c.name) + ' は1時間あたり ' + yen(r.per) + '円', P + 'は ' + h(r.min) + '・売上 ' + yen(r.sales) + '円。進め方を工夫するか、続くようなら顧問料の見直しを上司と相談してみよう。']));
     D.rows.filter((r) => r.sales === 0 && r.min >= 180).slice(0, 1).forEach((r) => out.push(['b', esc(r.c.name) + ' に ' + h(r.min) + '。この期間の売上はまだ0円', '決算料などがあとで入る会社かもしれないけど、時間がかかりすぎていないか一度見てみよう。']));
   }
-  D.rows.forEach((r) => { const inp = r.cats['0002'] || 0; if (D.per !== 'day' && !r.roles.includes('in') && inp >= cfg.inputH * 60 * (D.per === 'year' ? 6 : 1)) out.push(['b', esc(r.c.name) + ' で入力作業が ' + h(inp), '入力担当ではない会社だよ。資料の出し方を変えてもらうか、入力担当と分けられると楽になるはず。']); });
-  if (D.per === 'month') D.rows.forEach((r) => { const p = D.prev[r.c.id] || 0; if (p >= 120 && r.min >= p * cfg.spike && r.min - p >= 300) out.push(['b', esc(r.c.name) + ' が先月の ' + h(p) + ' → ' + h(r.min) + ' に増えたね', '何が増えたのか、メモを見返しておくと次に生かせるよ。']); });
+  D.rows.forEach((r) => { const inp = r.cats['0002'] || 0; if (D.per !== 'day' && !r.roles.includes('in') && inp >= cfg.inputH * 60 * (D.per === 'year' ? 6 : 1)) out.push(['b', esc(r.c.name) + ' で入力作業が ' + h(inp), '入力担当ではない会社だよ。資料の出し方を変えてもらうか、入力担当と分けられると楽になるはず。', 1, 1, 3]); });
+  if (D.per === 'month') D.rows.forEach((r) => { const p = D.prev[r.c.id] || 0; if (p >= 120 && r.min >= p * cfg.spike && r.min - p >= 300) out.push(['b', esc(r.c.name) + ' が先月の ' + h(p) + ' → ' + h(r.min) + ' に増えたね', '何が増えたのか、メモを見返しておくと次に生かせるよ。', 0]); });
   const offPct = D.total ? Math.round(D.office / D.total * 100) : 0;
-  if (D.total >= 120 && offPct > cfg.office) out.push(['y', '事務所内の時間が ' + offPct + '%。少し多めかな', (D.noMemo ? 'メモが空欄の記録が ' + D.noMemo + ' 件あるよ。まずは中身を一言書くところから。' : '会社の仕事に回せる時間がないか、見直してみよう。')]);
-  else if (D.noMemo >= 3) out.push(['b', '事務所内の記録でメモが空欄のものが ' + D.noMemo + ' 件', '何をしたか一言残しておくと、あとで自分の頑張りが見えるよ。']);
-  D.rows.forEach((r) => { const n = Object.keys(r.osaDays).length, tm = num(r.c.travelMin); if (D.per !== 'day' && n >= 2 && tm) out.push(['b', esc(r.c.name) + ' の往査が ' + n + ' 回（往復 約' + tm + '分ずつ）', '移動だけで約 ' + h(n * tm) + '。ZOOMで済む回はなかったか、1回にまとめられないか考えてみよう。']); });
+  if (D.total >= 120 && offPct > cfg.office) out.push(['y', '事務所内の時間が ' + offPct + '%。少し多めかな', (D.noMemo ? 'メモが空欄の記録が ' + D.noMemo + ' 件あるよ。まずは中身を一言書くところから。' : '会社の仕事に回せる時間がないか、見直してみよう。'), 2]);
+  else if (D.noMemo >= 3) out.push(['b', '事務所内の記録でメモが空欄のものが ' + D.noMemo + ' 件', '何をしたか一言残しておくと、あとで自分の頑張りが見えるよ。', 2]);
+  D.rows.forEach((r) => { const n = Object.keys(r.osaDays).length, tm = num(r.c.travelMin); if (D.per !== 'day' && n >= 2 && tm) out.push(['b', esc(r.c.name) + ' の往査が ' + n + ' 回（往復 約' + tm + '分ずつ）', '移動だけで約 ' + h(n * tm) + '。ZOOMで済む回はなかったか、1回にまとめられないか考えてみよう。', 4]); });
   const otTop = D.rows.slice().sort((a, b) => b.ot - a.ot)[0];
-  if (D.otTot >= 60 && otTop && otTop.ot >= 60) out.push([otTop.sales && otTop.per < cfg.low ? 'y' : 'b', '残業 ' + hm0(D.otTot) + ' のうち ' + hm0(otTop.ot) + ' が ' + esc(otTop.c.name), otTop.sales && otTop.per < cfg.low ? '1時間あたりの低い仕事で残業している形。優先順位を見直してみよう。' : '決算前などの山なら仕方ない。前倒しできる作業がないか見ておこう。']);
+  if (D.otTot >= 60 && otTop && otTop.ot >= 60) out.push([otTop.sales && otTop.per < cfg.low ? 'y' : 'b', '残業 ' + hm0(D.otTot) + ' のうち ' + hm0(otTop.ot) + ' が ' + esc(otTop.c.name), otTop.sales && otTop.per < cfg.low ? '1時間あたりの低い仕事で残業している形。優先順位を見直してみよう。' : '決算前などの山なら仕方ない。前倒しできる作業がないか見ておこう。', 5]);
   /* いいね */
   const best = D.rows.filter((r) => r.sales > 0 && r.min >= 60 && r.per >= cfg.good).sort((a, b) => b.per - a.per)[0];
-  if (best) out.push(['g', esc(best.c.name) + ' は1時間あたり ' + yen(best.per) + '円', 'いいペース。ここは自信を持っていい強みだよ。']);
-  if (D.per === 'day' && D.total && !D.gapMin) out.push(['g', '勤務時間をすき間なく記録できていて立派', 'この調子で続けよう。']);
-  if (D.per !== 'day' && D.total && offPct <= cfg.office && D.total >= 600) out.push(['g', '事務所内の時間が ' + offPct + '% に収まっている', '担当先の仕事にしっかり時間を使えているね。']);
-  if (!out.length) out.push(['g', D.total ? 'とくに気になる所はなかったよ' : P + 'の記録はまだないみたい', D.total ? 'この調子でいこう。' : '記録が増えたら、また見てみよう。']);
+  if (best) out.push(['g', esc(best.c.name) + ' は1時間あたり ' + yen(best.per) + '円', 'いいペース。ここは自信を持っていい強みだよ。', 1]);
+  if (D.per === 'day' && D.total && !D.gapMin) out.push(['g', '勤務時間をすき間なく記録できていて立派', 'この調子で続けよう。', 0]);
+  if (D.per !== 'day' && D.total && offPct <= cfg.office && D.total >= 600) out.push(['g', '事務所内の時間が ' + offPct + '% に収まっている', '担当先の仕事にしっかり時間を使えているね。', 2]);
   const ord = { y: 0, b: 1, g: 2 };
-  return out.sort((a, b) => ord[a[0]] - ord[b[0]]).slice(0, 7);
+  return out.sort((a, b) => ord[a[0]] - ord[b[0]]);
 }
 function coachHTML() {
   const per = S.coachPer || 'month', rid = (isAdmin() && S.coachWho) || S.me, r = resById(rid) || {};
@@ -1354,7 +1353,15 @@ function coachHTML() {
     ? [['記録した時間', hrs(D.total)], ['担当先の仕事', hrs(D.cmin)], ['事務所内', hrs(D.office)], ['残業', hm0(D.otTot)]]
     : [['担当先の時間', hrs(D.cmin)], ['売上（担当先）', yen(D.sales) + '円'], ['1時間あたり', D.cmin && D.sales ? yen(D.sales / (D.cmin / 60)) + '円' : '—'], ['事務所内の割合', pct + '%']];
   const L = { y: '見直そう', b: 'ヒント', g: 'いいね' }, LC = { y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
-  const says = coachSays(D).map(([k, t, p]) => '<div style="display:flex;gap:10px;padding:10px 0;border-top:1px solid #eef0f4"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div><b style="display:block;font-size:14.5px;margin-bottom:2px">' + t + '</b><div style="font-size:13px;color:#5c6270;line-height:1.6">' + p + '</div></div></div>').join('');
+  /* 6人それぞれの担当分野ごとに一言を分ける。今日の相談役をいちばん上に */
+  const all = coachSays(D), idx = coachIdx();
+  const item = ([k, t, p]) => '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #eef0f4"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div><b style="display:block;font-size:14px;margin-bottom:2px">' + t + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div></div>';
+  const card = (i, big) => { const c = COACHES[i], mine = all.filter((x) => x[3] === i);
+    return '<div style="border:1px solid ' + (big ? '#9db4f0' : '#e3e6ee') + ';border-radius:12px;padding:12px 14px;background:#fff' + (big ? ';grid-column:1/-1' : '') + '">' +
+      '<div style="display:flex;gap:10px;align-items:center"><div style="width:' + (big ? 48 : 38) + 'px;height:' + (big ? 48 : 38) + 'px;border-radius:50%;background:' + c.bg + ';display:flex;align-items:center;justify-content:center;font-size:' + (big ? 24 : 19) + 'px;flex:none">' + c.ic + '</div>' +
+      '<div><div style="font-size:' + (big ? 15.5 : 14) + 'px;font-weight:800">' + c.nm + (big ? '<span style="font-size:11px;font-weight:800;background:#e0ebff;color:#1a46d8;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px">今日の相談役</span>' : '') + '</div><div style="font-size:12px;color:#5c6270">担当：' + c.focus + '</div></div></div>' +
+      '<div style="margin-top:6px">' + (mine.length ? mine.map(item).join('') : '<div style="padding:8px 0;border-top:1px solid #eef0f4;font-size:12.5px;color:#5c6270">' + (D.total ? '私の担当の所では、気になる点はなかったよ。' : '記録が増えたら見てみるね。') + '</div>') + '</div></div>'; };
+  const says = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:4px">' + card(idx, true) + COACHES.map((_, i) => i).filter((i) => i !== idx).map((i) => card(i, false)).join('') + '</div>';
   const tbl = per === 'day' || !D.rows.length ? '' : '<table class="tbl" style="margin-top:6px"><thead><tr><th>担当先</th><th>役割</th><th class="num">時間</th><th class="num">売上</th><th class="num">1時間あたり</th></tr></thead><tbody>' +
     D.rows.slice(0, 12).map((x) => '<tr><td>' + esc(x.c.name) + '</td><td style="font-size:12px;color:#5c6270">' + esc(roleText(x.c, rid)) + '</td><td class="num">' + hrs(x.min) + '</td><td class="num">' + (x.sales ? yen(x.sales) + '円' : '—') + '</td><td class="num"><b style="color:' + (!x.sales ? '#8a8f9c' : x.per < cfg.low ? '#dc2626' : x.per >= cfg.good ? '#15803d' : '#141826') + '">' + (x.sales ? yen(x.per) + '円' : '—') + '</b></td></tr>').join('') + '</tbody></table>';
   const staffSel = isAdmin() ? '<select class="input" data-act="coachwho" style="width:auto;padding:4px 8px">' + staffList().map((s) => '<option value="' + esc(s.id) + '"' + (s.id === rid ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select>' : '<span class="chip">' + esc(r.name || '') + '</span>';
@@ -1362,12 +1369,10 @@ function coachHTML() {
   const cfgUI = isAdmin() ? '<details style="margin-top:14px"><summary style="cursor:pointer;font-size:13px;color:#5c6270">基準を変える（相澤のみ）</summary><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px">' +
     [['low', '「見直そう」：1時間あたりがこの金額未満', '円'], ['good', '「いいね」：1時間あたりがこの金額以上', '円'], ['office', '事務所内の割合がこれを超えたら', '%'], ['inputH', '担当外の入力作業が月この時間以上', '時間']].map(([k, l, u]) => '<label style="display:flex;flex-direction:column;gap:3px">' + l + '<span><input class="input" data-coachcfg="' + k + '" value="' + cfg[k] + '" style="width:100px;text-align:right;display:inline-block"> ' + u + '</span></label>').join('') + '</div></details>' : '';
   return '<div class="panel" style="padding:16px 18px">' +
-    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + segs + '<span class="grow"></span>' + staffSel + '<button class="btn sm" data-act="coachnext">別の人にも聞く</button></div>' +
-    '<div style="display:flex;gap:12px;align-items:center;margin:14px 0 12px"><div style="width:54px;height:54px;border-radius:50%;background:' + cc.bg + ';display:flex;align-items:center;justify-content:center;font-size:26px;flex:none">' + cc.ic + '</div>' +
-    '<div><div style="font-size:16px;font-weight:800">' + cc.nm + ' からのひとこと</div><div style="font-size:12.5px;color:#5c6270">今日の相談役：' + cc.tag + '　「' + cc.open + '」</div></div></div>' +
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + segs + '<span class="grow"></span>' + staffSel + '</div>' +
+    '<div style="font-size:13px;color:#5c6270;margin:12px 0 10px">相談役の6人が、それぞれの担当分野から一言ずつ。今日のまとめ役は <b>' + cc.ic + ' ' + cc.nm + '</b>（' + cc.tag + '）。「' + cc.open + '」</div>' +
     '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px">' + mt.map(([l, v]) => '<div style="background:#f4f6fa;border-radius:10px;padding:9px 11px"><div style="font-size:11.5px;color:#5c6270">' + l + '</div><b style="font-size:17px">' + v + '</b></div>').join('') + '</div>' +
     says + tbl +
-    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;font-size:12px;color:#5c6270;align-items:center">日替わりの相談役：' + COACHES.map((x, i) => '<span style="padding:2px 8px;border-radius:999px;background:' + (i === coachIdx() ? '#e0ebff;color:#1a46d8' : '#f1f3f7') + '">' + x.ic + ' ' + x.nm + '</span>').join('') + '</div>' +
     '<div style="font-size:11px;color:#9aa0ac;margin-top:6px">※名前はジョークです。実在の人物とは関係ありません。' + (per === 'year' ? '1年＝直近12か月。' : '') + '1時間あたり＝その会社の売上（自分が時間を使った月の分）÷ 自分がその会社に使った時間。</div>' +
     cfgUI + '</div>';
 }
