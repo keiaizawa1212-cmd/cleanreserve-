@@ -1350,14 +1350,14 @@ function coachSays(D) {
   const thin = E.filter((e) => dur(e) >= 180 && mm(e) && mm(e).length < 8 && !vague.includes(e));
   const casual = E.filter((e) => CASUAL.test(mm(e)));
   const rep = E.filter((e) => REPORT.test(mm(e)));
-  if (rep.length) out.push(['y', '報告すべき出来事が日報にございます（' + rep.length + '件）', rep.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('<br>') + '<br>上長への報告・相談はお済みでしょうか。悪い知らせほど早く、が兵法の基本でございます。', 6]);
-  if (blank.length) out.push(['y', '担当先の記録でメモが空欄のものが ' + blank.length + ' 件', blank.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）').join('、') + '。何をしたかが分からぬ日報は、報告になりませぬ。一言でよいので中身をお書きくださいませ。', 6]);
-  if (vague.length) out.push(['y', '「対応」「作業」だけのメモが ' + vague.length + ' 件', '例：' + vague.slice(0, 3).map((e) => esc(cn(e)) + '「' + esc(mm(e)) + '」').join('、') + '。何の対応か・どこまで進んだかを書けば、読む人が状況を判断できます。', 6]);
-  if (thin.length) out.push(['b', '3時間以上の記録なのにメモが短いものが ' + thin.length + ' 件', '例：' + thin.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）「' + esc(mm(e)) + '」').join('、') + '。長く時間を使った所ほど、何に手間取ったかを残しておくと後で役立ちます。', 6]);
-  if (casual.length) out.push(['y', 'くだけた言葉づかいのメモが ' + casual.length + ' 件', '例：' + casual.slice(0, 2).map((e) => '「' + esc(short(mm(e))) + '」').join('、') + '。日報は会社の記録、上司やお客様の目に触れることもございます。ビジネスの言葉でお書きくださいませ。', 6]);
-  if (D.per === 'day' && !D.total && !isOffDay(D.ents.length ? D.ents[0].date : today())) out.push(['b', '本日の日報がまだ白紙でございます', '一日の終わりに、忘れぬうちにお書きくださいませ。', 6]);
-  if (D.total) out.push(['b', '日報の報告はございませんか？', '伝えるべきことは本当にないか、今一度ご確認くださいませ。お客様の様子の変化、頼まれごと、気がかりなこと──小さなことでも共有すれば、事務所全体の力になります。', 6]);
-  if (E.length >= (D.per === 'day' ? 3 : 15) && !blank.length && !vague.length && !casual.length) out.push(['g', 'メモがきちんと書けております', '中身の分かる日報は、それだけで立派な報告。お見事でございます。', 6]);
+  if (rep.length) out.push(['y', '報告すべき出来事が日報にございます（' + rep.length + '件）', rep.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('<br>') + '<br>劉備と孔明は「水魚の交わり」と申します。上長と情報が通い合ってこそ、次の手が打てるもの。悪い知らせほど早めに共有しておくのが得策かと存じます。', 6]);
+  if (blank.length) out.push(['y', '担当先の記録でメモが空欄のものが ' + blank.length + ' 件', blank.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）').join('、') + '。「死せる孔明、生ける仲達を走らす」──残した記録は、後々あなたの代わりに働いてくれます。一言だけでも中身を書き添えてみてはいかがでしょう。', 6]);
+  if (vague.length) out.push(['y', '「対応」「作業」だけのメモが ' + vague.length + ' 件', '例：' + vague.slice(0, 3).map((e) => esc(cn(e)) + '「' + esc(mm(e)) + '」').join('、') + '。「鶏肋」──食べるには肉がなく、捨てるには惜しい。「対応」だけのメモもまた然り。何の対応か・どこまで進んだかを添えれば、読む人が状況を判断できるかと存じます。', 6]);
+  if (thin.length) out.push(['b', '3時間以上の記録なのにメモが短いものが ' + thin.length + ' 件', '例：' + thin.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）「' + esc(mm(e)) + '」').join('、') + '。長く時間を使った所ほど、何に手間取ったかを残しておくと、次の期に同じ苦労をせずに済むかと存じます。', 6]);
+  if (casual.length) out.push(['y', 'くだけた言葉づかいのメモが ' + casual.length + ' 件', '例：' + casual.slice(0, 2).map((e) => '「' + esc(short(mm(e))) + '」').join('、') + '。日報は会社の記録、上司やお客様の目に触れることもございます。ビジネスの言葉に整えてみてはいかがでしょう。「呉下の阿蒙にあらず」と言われる書きぶりを目指したいところです。', 6]);
+  if (D.per === 'day' && !D.total && !isOffDay(D.ents.length ? D.ents[0].date : today())) out.push(['b', '本日の日報がまだ白紙のようでございます', '記憶の新しいうちに書き留めておくと、あとが楽かと存じます。', 6]);
+  if (D.total) out.push(['b', '日報の報告はございませんか？', '伝えるべきことは本当にないか、今一度振り返ってみてはいかがでしょう。お客様の様子の変化、頼まれごと、気がかりなこと──小さなことでも共有すれば、事務所全体の力になります。', 6]);
+  if (E.length >= (D.per === 'day' ? 3 : 15) && !blank.length && !vague.length && !casual.length) out.push(['g', 'メモがきちんと書けております', '中身の分かる日報は、それだけで立派な報告。まさに「白眉」でございます。これで口うるさい相澤も黙ることでしょう。', 6]);
   /* いいね */
   const best = D.rows.filter((r) => r.sales > 0 && r.min >= 60 && r.per >= cfg.good).sort((a, b) => b.per - a.per)[0];
   if (best) out.push(['g', esc(best.c.name) + ' は1時間あたり ' + yen(best.per) + '円', 'いいペース。ここは自信を持っていい強みだよ。', 1]);
