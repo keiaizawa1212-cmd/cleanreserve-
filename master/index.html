@@ -192,8 +192,10 @@ function loginHTML() {
 /* ----- お客さん ----- */
 function clientsHTML() {
   const all = clientList();
-  const q = norm(S.q).toLowerCase();
-  const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!q || norm(c.name).toLowerCase().includes(q) || norm(c.kana).toLowerCase().includes(q)));
+  /* カタカナとひらがなを区別せずに探す（「らぽ」で「ラポール」も出る） */
+  const hira = (x) => norm(x).toLowerCase().replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
+  const q = hira(S.q);
+  const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q)));
   const extra = fieldsOf('clients').slice(0, 2);
   const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) === 'indiv' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + filingOf(c) + '月</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
