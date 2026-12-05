@@ -1348,27 +1348,133 @@ function coachSays(D) {
   return out.sort((a, b) => ord[a[0]] - ord[b[0]]);
 }
 /* 🪶 諸葛・ホウレン：日報チェック（日誌郎の入力画面に表示。表示中の日・期間の記録を見る） */
-function horenSays(ents, isDay, blankDay) {
+function horenSays(ents, isDay, blankDay, rid, days) {
   const out = [];
+  /* 同じ日・同じ場面なら同じ言葉、日や場面が変われば別の言葉（日替わり） */
+  const seed = (days && days[0] || today()) + (days && days.length > 1 ? days[days.length - 1] : '');
+  const pick = (key, arr) => { let h = 7; for (const ch of seed + key) h = (h * 33 + ch.charCodeAt(0)) % 100003; return arr[h % arr.length]; };
   const md = (d) => d.slice(5).replace('-', '/'), cn = (e) => { const c = e.clientId && e.clientId !== OFFICE.id && S.clients.find((x) => x.id === e.clientId); return c ? c.name : '事務所内'; };
   const short = (m) => m.length > 22 ? m.slice(0, 22) + '…' : m;
+  const isCl = (e) => e.clientId && e.clientId !== OFFICE.id;
   const VAGUE = ['対応', '作業', '確認', '打合せ', '打ち合わせ', 'その他', '色々', 'いろいろ', '諸々', '雑務', '事務', '済', '済み', '業務', '仕事', '.', '-', '―', 'ー'];
   const CASUAL = /[wｗ]{2,}|（笑）|\(笑\)|笑$|やばい|ヤバい|めんど|だる[いか]|マジ|まじで|うざ|とりま|っす|！！|!!/;
-  const REPORT = /税務調査|調査|指摘|クレーム|苦情|トラブル|ミス|誤り|間違|遅れ|遅延|未着|未提出|催促|督促|延滞|至急|期限|保留|返事待ち|連絡待ち|解約|値下げ|不満|紛失|漏れ/;
+  const REPORT = /税務調査|調査|指摘|クレーム|苦情|トラブル|ミス|誤り|間違|遅れ|遅延|未着|未提出|催促|督促|延滞|至急|期限|保留|解約|値下げ|不満|紛失|漏れ/;
+  const WAIT = /待ち|待って|未回収|回収中|依頼中|問い合わせ中|返信なし|返事なし/;
+  const DONE = /完了|提出|納品|申告済|送付済|発送|終了|完成|承認/;
   const E = ents.filter((e) => dur(e) >= 15), mm = (e) => String(e.memo || '').trim();
-  const blank = E.filter((e) => !mm(e) && e.clientId && e.clientId !== OFFICE.id);
+  const t = today();
+  const blank = E.filter((e) => !mm(e) && isCl(e));
   const vague = E.filter((e) => mm(e) && (mm(e).length <= 2 || VAGUE.includes(mm(e))));
   const thin = E.filter((e) => dur(e) >= 180 && mm(e) && mm(e).length < 8 && !vague.includes(e));
   const casual = E.filter((e) => CASUAL.test(mm(e)));
   const rep = E.filter((e) => REPORT.test(mm(e)));
-  if (rep.length) out.push(['y', '報告すべき出来事が日報にございます（' + rep.length + '件）', rep.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('<br>') + '<br>劉備と孔明は「水魚の交わり」と申します。上官と情報が通い合ってこそ、次の手が打てるもの。悪い知らせほど早めに共有しておくのが得策かと存じます。', 6]);
-  if (blank.length) out.push(['y', '担当先の記録でメモが空欄のものが ' + blank.length + ' 件', blank.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）').join('、') + '。「死せる孔明、生ける仲達を走らす」──残した記録は、後々あなたの代わりに働いてくれます。一言だけでも中身を書き添えてみてはいかがでしょう。', 6]);
-  if (vague.length) out.push(['y', '「対応」「作業」だけのメモが ' + vague.length + ' 件', '例：' + vague.slice(0, 3).map((e) => esc(cn(e)) + '「' + esc(mm(e)) + '」').join('、') + '。「鶏肋」──食べるには肉がなく、捨てるには惜しい。「対応」だけのメモもまた然り。何の対応か・どこまで進んだかを添えれば、読む人が状況を判断できるかと存じます。', 6]);
-  if (thin.length) out.push(['b', '3時間以上の記録なのにメモが短いものが ' + thin.length + ' 件', '例：' + thin.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）「' + esc(mm(e)) + '」').join('、') + '。長く時間を使った所ほど、何に手間取ったかを残しておくと、次の期に同じ苦労をせずに済むかと存じます。', 6]);
-  if (casual.length) out.push(['y', 'くだけた言葉づかいのメモが ' + casual.length + ' 件', '例：' + casual.slice(0, 2).map((e) => '「' + esc(short(mm(e))) + '」').join('、') + '。日報は軍の記録、上官や、ときにはお客様の目に触れることもございます。軍の記録にふさわしい言葉に整えてみてはいかがでしょう。「呉下の阿蒙にあらず」と言われる書きぶりを目指したいところです。', 6]);
-  if (blankDay) out.push(['b', '本日の日報がまだ白紙のようでございます', '記憶の新しいうちに書き留めておくと、あとが楽かと存じます。', 6]);
-  if (ents.length) out.push(['b', '日報の報告はございませんか？', '伝えるべきことは本当にないか、今一度振り返ってみてはいかがでしょう。お客様の様子の変化、頼まれごと、気がかりなこと──小さなことでも共有すれば、軍全体の力になります。', 6]);
-  if (E.length >= (isDay ? 3 : 15) && !blank.length && !vague.length && !casual.length) out.push(['g', 'メモがきちんと書けております', '中身の分かる日報は、それだけで立派な報告。まさに「白眉」でございます。これで口うるさい相澤も黙ることでしょう。', 6]);
+  const wait = E.filter((e) => WAIT.test(mm(e)) && !rep.includes(e));
+  const done = E.filter((e) => DONE.test(mm(e)));
+  const noCl = ents.filter((e) => !e.clientId || !e.catCode);
+  const tent = ents.filter((e) => e.tentative && e.date < t);
+  const osa = E.filter((e) => e.catCode === '0001' && mm(e).length < 10);
+  const memoCnt = {}; E.forEach((e) => { const m = mm(e); if (m.length >= 4 && !e.tentative) memoCnt[m] = (memoCnt[m] || 0) + 1; });
+  const dup = Object.entries(memoCnt).filter(([, n]) => n >= (isDay ? 3 : 5)).sort((a, b) => b[1] - a[1]);
+  const H = rid ? hoursOf(rid) : { e: 1020 };
+  const otNoWhy = E.filter((e) => toMin(e.end) > H.e + 30 && !e.noOt && !isOffDay(e.date) && mm(e).length < 8);
+  const byD = {}; ents.forEach((e) => { (byD[e.date] = byD[e.date] || []).push(e); });
+  const longDays = Object.entries(byD).filter(([, l]) => l.reduce((s, e) => s + dur(e), 0) >= 600).map(([d]) => d);
+  const fragDays = Object.entries(byD).filter(([, l]) => l.filter((e) => dur(e) < 30).length >= 6).map(([d]) => d);
+  const manyCl = Object.entries(byD).filter(([, l]) => new Set(l.filter(isCl).map((e) => e.clientId)).size >= 6).map(([d]) => d);
+  const gapDays = rid && days ? days.filter((d) => d <= t && !isOffDay(d) && byD[d] && dayGaps(rid, d).miss.length) : [];
+  const avgLen = E.length ? E.reduce((s, e) => s + mm(e).length, 0) / E.length : 0;
+  const ds = (l) => l.slice(0, 3).map(md).join('・') + (l.length > 3 ? ' ほか' : '');
+
+  /* ── 見直し ── */
+  if (rep.length) out.push(['y', pick('rep0', ['報告すべき出来事が日報にございます（' + rep.length + '件）', '気がかりな記述が ' + rep.length + ' 件、目に留まりました', '軍師の目には、ここが要所と映ります（' + rep.length + '件）']),
+    rep.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('<br>') + '<br>' + pick('rep', [
+      '劉備と孔明は「水魚の交わり」と申します。上官と情報が通い合ってこそ、次の手が打てるもの。悪い知らせほど早めに共有しておくのが得策かと存じます。',
+      '「泣いて馬謖を斬る」──孔明ですら、失策は隠さず公にいたしました。小さな綻びのうちに上官の耳へ入れておけば、大事には至らぬかと存じます。',
+      '赤壁で東風を待てたのは、風向きを読み続けたからこそ。こうした兆しは、上官とともに読むのがよろしいかと存じます。報告はお済みでしょうか。',
+      '「危急存亡の秋」は、たいてい小さな知らせを見過ごしたところから始まります。念のため、上官へ一報を入れておかれてはいかがでしょう。']), 6]);
+  if (noCl.length) out.push(['y', pick('ncl0', ['会社か作業区分が未入力の記録が ' + noCl.length + ' 件', '所属の分からぬ記録が ' + noCl.length + ' 件ございます']),
+    noCl.slice(0, 3).map((e) => md(e.date) + ' ' + e.start + '〜' + e.end).join('、') + '。' + pick('ncl', [
+      '旗印のない兵は、敵か味方かも分かりませぬ。会社と作業区分を付けておけば、損得の勘定にも正しく入るかと存じます。',
+      'どの陣の戦いか分からぬままでは、軍功も数えられませぬ。会社と作業区分を埋めておかれてはいかがでしょう。']), 6]);
+  if (tent.length) out.push(['y', pick('tent0', ['（仮）のまま過ぎた日の記録が ' + tent.length + ' 件', '予定のまま残っている記録が ' + tent.length + ' 件']),
+    tent.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e))).join('、') + '。' + pick('tent', [
+      '「錦嚢の計」も、開けて使ってこそ。予定は予定、実際にどう動いたかに直しておくと、記録が真実になるかと存じます。',
+      '軍議の予定と実際の戦いは、往々にして違うもの。実際の時間に直して（仮）を外しておかれてはいかがでしょう。',
+      '予定のままの記録は、まだ戦っていない戦と同じ。実際の時間に直しておけば、日報が一段と信頼できるものになるかと存じます。']), 6]);
+  if (blank.length) out.push(['y', pick('blank0', ['担当先の記録でメモが空欄のものが ' + blank.length + ' 件', '中身の書かれていない記録が ' + blank.length + ' 件', '空白の記録が ' + blank.length + ' 件ございます']),
+    blank.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）').join('、') + '。' + pick('blank', [
+      '「死せる孔明、生ける仲達を走らす」──残した記録は、後々あなたの代わりに働いてくれます。一言だけでも中身を書き添えてみてはいかがでしょう。',
+      '孔明は「出師の表」に、己の歩みと志を書き残しました。何をしたかを一言残すだけで、あなたの働きが後の世まで伝わるかと存じます。',
+      '時間だけの記録は、兵の数だけ書いた戦記のようなもの。何と戦ったのかを添えれば、読む者に伝わる記録になるかと存じます。',
+      '半年後、この日の自分に何をしたか尋ねても、答えは返ってまいりませぬ。今のうちに一言、書き添えておかれてはいかがでしょう。']), 6]);
+  if (vague.length) out.push(['y', pick('vague0', ['「対応」「作業」だけのメモが ' + vague.length + ' 件', '一言だけのメモが ' + vague.length + ' 件']),
+    '例：' + vague.slice(0, 3).map((e) => esc(cn(e)) + '「' + esc(mm(e)) + '」').join('、') + '。' + pick('vague', [
+      '「鶏肋」──食べるには肉がなく、捨てるには惜しい。「対応」だけのメモもまた然り。何の対応か・どこまで進んだかを添えれば、読む人が状況を判断できるかと存じます。',
+      '「確認」とは、何を、誰に、どこまで確かめたのか。そこまで書けば、上官は次の一手を考えられるかと存じます。',
+      '一言で済ませたくなる日もございましょう。ただ、「何を」「どこまで」の二つだけ足すと、記録の値打ちが大きく変わるかと存じます。']), 6]);
+  if (casual.length) out.push(['y', pick('cas0', ['くだけた言葉づかいのメモが ' + casual.length + ' 件', '言葉づかいの気になるメモが ' + casual.length + ' 件']),
+    '例：' + casual.slice(0, 2).map((e) => '「' + esc(short(mm(e))) + '」').join('、') + '。' + pick('cas', [
+      '日報は軍の記録、上官や、ときにはお客様の目に触れることもございます。軍の記録にふさわしい言葉に整えてみてはいかがでしょう。「呉下の阿蒙にあらず」と言われる書きぶりを目指したいところです。',
+      '呂蒙は学を積み、「士別れて三日なれば刮目して相待すべし」と言われるまでになりました。言葉づかいひとつで、周りの見る目も変わるかと存じます。',
+      '本音が書いてあるのは悪いことではございませぬ。ただ、記録に残す言葉は、誰に読まれても困らぬ形に整えておくのが得策かと存じます。']), 6]);
+  if (dup.length) out.push(['y', pick('dup0', ['同じメモが何度も使われています', '写したようなメモが目立ちます']),
+    '「' + esc(short(dup[0][0])) + '」が ' + dup[0][1] + ' 回。' + pick('dup', [
+      '同じ戦は二度とございませぬ。その日ごとに違った点（進んだ所、残った所）を一言ずつ変えて書くと、記録が生きてまいります。',
+      '写した記録は、読む者に「この日も同じだったのか」としか伝わりませぬ。昨日との違いを一つだけ書き足してみてはいかがでしょう。']), 6]);
+  /* ── ご提案 ── */
+  if (wait.length) out.push(['b', pick('wait0', ['返事待ち・依頼中の件が ' + wait.length + ' 件', '相手の返事を待っている件がございます（' + wait.length + '件）']),
+    wait.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('<br>') + '<br>' + pick('wait', [
+      '「三顧の礼」──劉備は三度訪ねて、ようやく孔明に会えました。待つだけでなく、いつ催促するかを決めておくのが得策かと存じます。',
+      '待ちの件は、放っておくといつの間にか期限が迫るもの。次にいつ連絡するかをメモに書き添えておかれてはいかがでしょう。',
+      '相手が動かぬときこそ、こちらの段取りの見せ所。上官にも「待ち」であることを共有しておくと、いざという時に助けが得られるかと存じます。']), 6]);
+  if (otNoWhy.length) out.push(['b', pick('ot0', ['勤務時間後の記録で、理由の分からぬものが ' + otNoWhy.length + ' 件', '残業の理由が読み取れない記録が ' + otNoWhy.length + ' 件']),
+    otNoWhy.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e)) + ' 〜' + e.end).join('、') + '。' + pick('ot', [
+      '夜を徹して戦うには、それなりの理由があるはず。「期限が明日」「資料が今日届いた」など一言あれば、上官も事情を汲めるかと存じます。',
+      '理由の書かれた残業は軍功、理由のない残業はただの長陣。何のために残ったかを書き添えておかれてはいかがでしょう。']), 6]);
+  if (osa.length) out.push(['b', pick('osa0', ['往査の記録でメモが短いものが ' + osa.length + ' 件', '往査の様子がよく分からない記録がございます（' + osa.length + '件）']),
+    osa.slice(0, 3).map((e) => md(e.date) + ' ' + esc(cn(e))).join('、') + '。' + pick('osa', [
+      '往査は敵陣ならぬお客様の陣の偵察。お客様の様子、資料の揃い具合、次回までの宿題──見てきたことこそ軍の宝でございます。',
+      '「隆中対」で孔明は、天下の情勢を見て語りました。お客様の所で見聞きしたことを一行でも残せば、次の戦略につながるかと存じます。']), 6]);
+  if (thin.length) out.push(['b', pick('thin0', ['3時間以上の記録なのにメモが短いものが ' + thin.length + ' 件', '長い記録に対してメモが控えめです（' + thin.length + '件）']),
+    '例：' + thin.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）「' + esc(mm(e)) + '」').join('、') + '。' + pick('thin', [
+      '長く時間を使った所ほど、何に手間取ったかを残しておくと、次の期に同じ苦労をせずに済むかと存じます。',
+      '大きな戦ほど、戦記は詳しく残すもの。どこで時間がかかったかを書いておけば、来期は「破竹の勢い」で進められるかと存じます。']), 6]);
+  if (longDays.length) out.push(['b', pick('long0', ['10時間を超えて働いた日がございます', '長陣の日が続いております']),
+    ds(longDays) + '。' + pick('long', [
+      '孔明は「鞠躬尽瘁」──身を尽くして働き、陣中で倒れました。軍師として、同じ道は勧めませぬ。休むのも兵法のうちかと存じます。',
+      '兵は疲れれば戦えませぬ。仕事が重なっているなら、上官に配分を相談しておくのも立派な戦略かと存じます。']), 6]);
+  if (fragDays.length) out.push(['b', pick('frag0', ['細切れの記録が多い日がございます', '30分未満の記録が続いた日がございます']),
+    ds(fragDays) + '。' + pick('frag', [
+      '小さな戦が続くと、大きな戦に兵を割けませぬ。似た作業はまとめて片付ける段取りにしてみてはいかがでしょう。',
+      '電話や細かい頼まれごとが多かったのでしょうか。差し支えなければ、何に割り込まれたかも書いておくと、対策が立てやすいかと存じます。']), 6]);
+  if (manyCl.length) out.push(['b', pick('many0', ['一日に6社以上を回った日がございます', '多くの陣を行き来した日がございます']),
+    ds(manyCl) + '。' + pick('many', [
+      '「天下三分の計」も、戦う場所を絞ったからこそ。持ち場が多い日は、切り替えの時間も馬鹿になりませぬ。一社ずつまとめて片付ける日を作ってみてはいかがでしょう。',
+      '多くの陣を守る働きは見事。ただ、どこまで進んだかを各社一言ずつ残しておかないと、翌日に迷うかと存じます。']), 6]);
+  if (gapDays.length) out.push(['b', pick('gap0', ['勤務時間中に記録のない時間がある日がございます', '空白の時間が残っている日がございます']),
+    ds(gapDays) + '。' + pick('gap', [
+      '「空城の計」は孔明だからこそ通じた策。日報の空白は、読む者にはただの空白でございます。思い出せるうちに埋めておかれてはいかがでしょう。',
+      '空いた時間に何をしていたか、思い出せるうちに書き留めておくのが得策かと存じます。事務所内の作業でも立派な記録でございます。']), 6]);
+  if (blankDay) out.push(['b', pick('bd0', ['本日の日報がまだ白紙のようでございます', '本日の戦記がまだ始まっておりませぬ']), pick('bd', [
+    '記憶の新しいうちに書き留めておくと、あとが楽かと存じます。',
+    '「臥龍」も、目覚めねばただの龍。一日の終わりに、まずは時間と会社だけでも入れておかれてはいかがでしょう。',
+    'Re三郎の予定を取り込んでから直すと、手早く埋められるかと存じます。']), 6]);
+  if (ents.length) out.push(['b', pick('ask0', ['日報の報告はございませんか？', '伝えるべきこと、本当にございませんか？', '最後にひとつ、お尋ねいたします']), pick('ask', [
+    '伝えるべきことは本当にないか、今一度振り返ってみてはいかがでしょう。お客様の様子の変化、頼まれごと、気がかりなこと──小さなことでも共有すれば、軍全体の力になります。',
+    'お客様の何気ない一言に、次の仕事の種や、不満の芽が隠れていることがございます。思い当たるものがあれば、上官に一言伝えておかれてはいかがでしょう。',
+    '「桃園の誓い」のごとく、軍は仲間あってこそ。自分ひとりで抱えている件がないか、今一度見回してみてはいかがでしょう。',
+    '報・連・相は、早いほど味方が増えるもの。今日のうちに伝えておくべきことが残っていないか、振り返ってみてはいかがでしょう。',
+    '「草船借箭」──孔明は霧の中、敵の矢を十万本借りてまいりました。周りの知恵を借りるのも兵法。迷っている件があれば、相談してみてはいかがでしょう。']), 6]);
+  /* ── お見事 ── */
+  if (done.length) out.push(['g', pick('done0', ['成し遂げたことが書かれております', '軍功あり']),
+    done.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('、') + '。' + pick('done', [
+      '完了を書き残すのは、戦果を記すこと。上官も安心して次の手を打てます。',
+      '終わった仕事が見える日報は、読む者を安心させます。この調子で参りましょう。']), 6]);
+  if (E.length >= (isDay ? 3 : 15) && !blank.length && !vague.length && !casual.length && !noCl.length) out.push(['g', pick('good0', ['メモがきちんと書けております', '見事な日報でございます', '非の打ちどころがございませぬ']), pick('good', [
+    '中身の分かる日報は、それだけで立派な報告。まさに「白眉」でございます。これで口うるさい相澤も黙ることでしょう。',
+    '「士別れて三日なれば刮目して相待すべし」。この書きぶりなら、口うるさい相澤も黙るほかございませぬ。',
+    'この日報なら、孔明も羽扇を置いて頷くことでしょう。口うるさい相澤も、今日ばかりは何も言えますまい。',
+    '軍師として申し上げることがございませぬ。これで口うるさい相澤も黙ることでしょう。']) + (avgLen >= 20 ? pick('good2', ['メモの中身も厚く、読み応えがございます。', '一件ごとの書き込みも丁寧で、感服いたしました。']) : ''), 6]);
   return out;
 }
 /* 羽扇と綸巾の軍師（オリジナルの黒いシルエット） */
@@ -1378,7 +1484,7 @@ function horenHTML(rid, days, list) {
   if (!past.length) return '';
   const ents = list.filter((e) => e.date <= t), isDay = days.length === 1;
   const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
-  const all = horenSays(ents, isDay, blankDay).sort((a, b) => ({ y: 0, b: 1, g: 2 })[a[0]] - ({ y: 0, b: 1, g: 2 })[b[0]]);
+  const all = horenSays(ents, isDay, blankDay, rid, days).sort((a, b) => ({ y: 0, b: 1, g: 2 })[a[0]] - ({ y: 0, b: 1, g: 2 })[b[0]]);
   if (!all.length) return '';
   const c = COACHES[COACHES.length - 1];
   const L = { y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
