@@ -488,6 +488,7 @@ function dayHTML() {
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
+    horenHTML(rid, days, list) +
     '<div class="panel pad"><h2>' + (multi ? 'この期間の内訳' : 'この日の内訳') + '</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr>' + (multi ? '<th>日付</th>' : '') + '<th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>' +
     (multi ? '' : hrsHTML(rid));
 }
@@ -1338,13 +1339,23 @@ function coachSays(D) {
   D.rows.forEach((r) => { const n = Object.keys(r.osaDays).length, tm = num(r.c.travelMin); if (D.per !== 'day' && n >= 2 && tm) out.push(['b', esc(r.c.name) + ' の往査が ' + n + ' 回（往復 約' + tm + '分ずつ）', '移動だけで約 ' + h(n * tm) + '。ZOOMで済む回はなかったか、1回にまとめられないか考えてみよう。', 4]); });
   const otTop = D.rows.slice().sort((a, b) => b.ot - a.ot)[0];
   if (D.otTot >= 60 && otTop && otTop.ot >= 60) out.push([otTop.sales && otTop.per < cfg.low ? 'y' : 'b', '残業 ' + hm0(D.otTot) + ' のうち ' + hm0(otTop.ot) + ' が ' + esc(otTop.c.name), otTop.sales && otTop.per < cfg.low ? '1時間あたりの低い仕事で残業している形。優先順位を見直してみよう。' : '決算前などの山なら仕方ない。前倒しできる作業がないか見ておこう。', 5]);
-  /* 🪶 諸葛・ホウレン：日報の書き方と、報告すべきこと */
+  /* いいね */
+  const best = D.rows.filter((r) => r.sales > 0 && r.min >= 60 && r.per >= cfg.good).sort((a, b) => b.per - a.per)[0];
+  if (best) out.push(['g', esc(best.c.name) + ' は1時間あたり ' + yen(best.per) + '円', 'いいペース。ここは自信を持っていい強みだよ。', 1]);
+  if (D.per === 'day' && D.total && !D.gapMin) out.push(['g', '勤務時間をすき間なく記録できていて立派', 'この調子で続けよう。', 0]);
+  if (D.per !== 'day' && D.total && offPct <= cfg.office && D.total >= 600) out.push(['g', '事務所内の時間が ' + offPct + '% に収まっている', '担当先の仕事にしっかり時間を使えているね。', 2]);
+  const ord = { y: 0, b: 1, g: 2 };
+  return out.sort((a, b) => ord[a[0]] - ord[b[0]]);
+}
+/* 🪶 諸葛・ホウレン：日報チェック（日誌郎の入力画面に表示。表示中の日・期間の記録を見る） */
+function horenSays(ents, isDay, blankDay) {
+  const out = [];
   const md = (d) => d.slice(5).replace('-', '/'), cn = (e) => { const c = e.clientId && e.clientId !== OFFICE.id && S.clients.find((x) => x.id === e.clientId); return c ? c.name : '事務所内'; };
   const short = (m) => m.length > 22 ? m.slice(0, 22) + '…' : m;
   const VAGUE = ['対応', '作業', '確認', '打合せ', '打ち合わせ', 'その他', '色々', 'いろいろ', '諸々', '雑務', '事務', '済', '済み', '業務', '仕事', '.', '-', '―', 'ー'];
   const CASUAL = /[wｗ]{2,}|（笑）|\(笑\)|笑$|やばい|ヤバい|めんど|だる[いか]|マジ|まじで|うざ|とりま|っす|！！|!!/;
   const REPORT = /税務調査|調査|指摘|クレーム|苦情|トラブル|ミス|誤り|間違|遅れ|遅延|未着|未提出|催促|督促|延滞|至急|期限|保留|返事待ち|連絡待ち|解約|値下げ|不満|紛失|漏れ/;
-  const E = D.ents.filter((e) => dur(e) >= 15), mm = (e) => String(e.memo || '').trim();
+  const E = ents.filter((e) => dur(e) >= 15), mm = (e) => String(e.memo || '').trim();
   const blank = E.filter((e) => !mm(e) && e.clientId && e.clientId !== OFFICE.id);
   const vague = E.filter((e) => mm(e) && (mm(e).length <= 2 || VAGUE.includes(mm(e))));
   const thin = E.filter((e) => dur(e) >= 180 && mm(e) && mm(e).length < 8 && !vague.includes(e));
@@ -1355,16 +1366,25 @@ function coachSays(D) {
   if (vague.length) out.push(['y', '「対応」「作業」だけのメモが ' + vague.length + ' 件', '例：' + vague.slice(0, 3).map((e) => esc(cn(e)) + '「' + esc(mm(e)) + '」').join('、') + '。「鶏肋」──食べるには肉がなく、捨てるには惜しい。「対応」だけのメモもまた然り。何の対応か・どこまで進んだかを添えれば、読む人が状況を判断できるかと存じます。', 6]);
   if (thin.length) out.push(['b', '3時間以上の記録なのにメモが短いものが ' + thin.length + ' 件', '例：' + thin.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '（' + hm0(dur(e)) + '）「' + esc(mm(e)) + '」').join('、') + '。長く時間を使った所ほど、何に手間取ったかを残しておくと、次の期に同じ苦労をせずに済むかと存じます。', 6]);
   if (casual.length) out.push(['y', 'くだけた言葉づかいのメモが ' + casual.length + ' 件', '例：' + casual.slice(0, 2).map((e) => '「' + esc(short(mm(e))) + '」').join('、') + '。日報は会社の記録、上司やお客様の目に触れることもございます。ビジネスの言葉に整えてみてはいかがでしょう。「呉下の阿蒙にあらず」と言われる書きぶりを目指したいところです。', 6]);
-  if (D.per === 'day' && !D.total && !isOffDay(D.ents.length ? D.ents[0].date : today())) out.push(['b', '本日の日報がまだ白紙のようでございます', '記憶の新しいうちに書き留めておくと、あとが楽かと存じます。', 6]);
-  if (D.total) out.push(['b', '日報の報告はございませんか？', '伝えるべきことは本当にないか、今一度振り返ってみてはいかがでしょう。お客様の様子の変化、頼まれごと、気がかりなこと──小さなことでも共有すれば、事務所全体の力になります。', 6]);
-  if (E.length >= (D.per === 'day' ? 3 : 15) && !blank.length && !vague.length && !casual.length) out.push(['g', 'メモがきちんと書けております', '中身の分かる日報は、それだけで立派な報告。まさに「白眉」でございます。これで口うるさい相澤も黙ることでしょう。', 6]);
-  /* いいね */
-  const best = D.rows.filter((r) => r.sales > 0 && r.min >= 60 && r.per >= cfg.good).sort((a, b) => b.per - a.per)[0];
-  if (best) out.push(['g', esc(best.c.name) + ' は1時間あたり ' + yen(best.per) + '円', 'いいペース。ここは自信を持っていい強みだよ。', 1]);
-  if (D.per === 'day' && D.total && !D.gapMin) out.push(['g', '勤務時間をすき間なく記録できていて立派', 'この調子で続けよう。', 0]);
-  if (D.per !== 'day' && D.total && offPct <= cfg.office && D.total >= 600) out.push(['g', '事務所内の時間が ' + offPct + '% に収まっている', '担当先の仕事にしっかり時間を使えているね。', 2]);
-  const ord = { y: 0, b: 1, g: 2 };
-  return out.sort((a, b) => ord[a[0]] - ord[b[0]]);
+  if (blankDay) out.push(['b', '本日の日報がまだ白紙のようでございます', '記憶の新しいうちに書き留めておくと、あとが楽かと存じます。', 6]);
+  if (ents.length) out.push(['b', '日報の報告はございませんか？', '伝えるべきことは本当にないか、今一度振り返ってみてはいかがでしょう。お客様の様子の変化、頼まれごと、気がかりなこと──小さなことでも共有すれば、事務所全体の力になります。', 6]);
+  if (E.length >= (isDay ? 3 : 15) && !blank.length && !vague.length && !casual.length) out.push(['g', 'メモがきちんと書けております', '中身の分かる日報は、それだけで立派な報告。まさに「白眉」でございます。これで口うるさい相澤も黙ることでしょう。', 6]);
+  return out;
+}
+function horenHTML(rid, days, list) {
+  const t = today(), past = days.filter((d) => d <= t);
+  if (!past.length) return '';
+  const ents = list.filter((e) => e.date <= t), isDay = days.length === 1;
+  const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
+  const all = horenSays(ents, isDay, blankDay).sort((a, b) => ({ y: 0, b: 1, g: 2 })[a[0]] - ({ y: 0, b: 1, g: 2 })[b[0]]);
+  if (!all.length) return '';
+  const c = COACHES[COACHES.length - 1];
+  const L = { y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
+  return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
+    '<div style="display:flex;gap:10px;align-items:center"><div style="width:38px;height:38px;border-radius:50%;background:' + c.bg + ';display:flex;align-items:center;justify-content:center;font-size:19px;flex:none">' + c.ic + '</div>' +
+    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + c.tag + '・' + c.focus + '</span></div><div style="font-size:12px;color:#5c6270">' + (isDay ? 'この日' : 'この期間') + 'の' + c.open + '</div></div></div>' +
+    all.map(([k, tt, p]) => '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div></div>').join('') +
+    '<div style="font-size:11px;color:#9aa0ac;margin-top:4px">※名前はジョークです。実在の人物とは関係ありません。</div></div>';
 }
 function coachHTML() {
   const per = S.coachPer || 'month', rid = (isAdmin() && S.coachWho) || S.me, r = resById(rid) || {};
@@ -1382,8 +1402,8 @@ function coachHTML() {
       '<div style="display:flex;gap:10px;align-items:center"><div style="width:' + (big ? 48 : 38) + 'px;height:' + (big ? 48 : 38) + 'px;border-radius:50%;background:' + c.bg + ';display:flex;align-items:center;justify-content:center;font-size:' + (big ? 24 : 19) + 'px;flex:none">' + c.ic + '</div>' +
       '<div><div style="font-size:' + (big ? 15.5 : 14) + 'px;font-weight:800">' + c.nm + (big ? '<span style="font-size:11px;font-weight:800;background:#e0ebff;color:#1a46d8;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px">今日の相談役</span>' : '') + '</div><div style="font-size:12px;color:#5c6270">担当：' + c.focus + '</div></div></div>' +
       '<div style="margin-top:6px">' + (mine.length ? mine.map(item).join('') : '<div style="padding:8px 0;border-top:1px solid #eef0f4;font-size:12.5px;color:#5c6270">' + (D.total ? '私の担当の所では、気になる点はなかったよ。' : '記録が増えたら見てみるね。') + '</div>') + '</div></div>'; };
-  /* 日替わりの相談役1人＋日報担当の諸葛・ホウレン（毎日） */
-  const says = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-top:4px">' + card(idx, true) + card(COACHES.length - 1, false) + '</div>' +
+  /* 日替わりの相談役1人（諸葛・ホウレンは日誌郎の入力画面に表示） */
+  const says = '<div style="margin-top:4px">' + card(idx, true) + '</div>' +
     '<div style="margin-top:8px;text-align:right"><button class="btn sm" data-act="coachnext">🔄 別の相談役にも聞く</button></div>';
   const tbl = per === 'day' || !D.rows.length ? '' : '<table class="tbl" style="margin-top:6px"><thead><tr><th>担当先</th><th>役割</th><th class="num">時間</th><th class="num">売上</th><th class="num">1時間あたり</th></tr></thead><tbody>' +
     D.rows.slice(0, 12).map((x) => '<tr><td>' + esc(x.c.name) + '</td><td style="font-size:12px;color:#5c6270">' + esc(roleText(x.c, rid)) + '</td><td class="num">' + hrs(x.min) + '</td><td class="num">' + (x.sales ? yen(x.sales) + '円' : '—') + '</td><td class="num"><b style="color:' + (!x.sales ? '#8a8f9c' : x.per < cfg.low ? '#dc2626' : x.per >= cfg.good ? '#15803d' : '#141826') + '">' + (x.sales ? yen(x.per) + '円' : '—') + '</b></td></tr>').join('') + '</tbody></table>';
@@ -1393,7 +1413,7 @@ function coachHTML() {
     [['low', '「見直そう」：1時間あたりがこの金額未満', '円'], ['good', '「いいね」：1時間あたりがこの金額以上', '円'], ['office', '事務所内の割合がこれを超えたら', '%'], ['inputH', '担当外の入力作業が月この時間以上', '時間']].map(([k, l, u]) => '<label style="display:flex;flex-direction:column;gap:3px">' + l + '<span><input class="input" data-coachcfg="' + k + '" value="' + cfg[k] + '" style="width:100px;text-align:right;display:inline-block"> ' + u + '</span></label>').join('') + '</div></details>' : '';
   return '<div class="panel" style="padding:16px 18px">' +
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + segs + '<span class="grow"></span>' + staffSel + '</div>' +
-    '<div style="font-size:13px;color:#5c6270;margin:12px 0 10px">今日の相談役は <b>' + cc.ic + ' ' + cc.nm + '</b>（' + cc.tag + '）。「' + cc.open + '」 日報の書き方は毎日、軍師 🪶 諸葛・ホウレンが拝見いたします。</div>' +
+    '<div style="font-size:13px;color:#5c6270;margin:12px 0 10px">今日の相談役は <b>' + cc.ic + ' ' + cc.nm + '</b>（' + cc.tag + '）。「' + cc.open + '」</div>' +
     '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px">' + mt.map(([l, v]) => '<div style="background:#f4f6fa;border-radius:10px;padding:9px 11px"><div style="font-size:11.5px;color:#5c6270">' + l + '</div><b style="font-size:17px">' + v + '</b></div>').join('') + '</div>' +
     says + tbl +
     '<div style="font-size:11px;color:#9aa0ac;margin-top:6px">※名前はジョークです。実在の人物とは関係ありません。' + (per === 'year' ? '1年＝直近12か月。' : '') + '1時間あたり＝その会社の売上（自分が時間を使った月の分）÷ 自分がその会社に使った時間。</div>' +
