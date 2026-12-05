@@ -170,8 +170,8 @@ document.addEventListener('focusout', () => setTimeout(() => { if (S.pending) { 
 
 /* ---------- 画面 ---------- */
 function render() {
-  /* 検索欄で日本語を変換中は画面を作り直さない（変換が切れるため）。確定したときに作り直す */
-  const ae = document.activeElement; if (ae && ae._composing) { S.renderLater = true; return; }
+  /* 検索欄で日本語を変換中は画面を作り直さない（変換が切れるため） */
+  const ae = document.activeElement; if (ae && ae.dataset && ae.dataset.act === 'q' && S.qComposing) { S.renderLater = true; return; }
   S.renderLater = false;
   const app = $('#app');
   if (!(S.ready.pin && S.ready.res && S.ready.master)) { app.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
@@ -532,11 +532,19 @@ document.addEventListener('change', (ev) => {
     saveFields(k, arr);
   }
 });
-/* 会社名検索：日本語入力（変換中）の途中では画面を作り直さない。確定したときに絞り込む */
-function qApply(t) { S.q = t.value; const pos = t.selectionStart; render(); const q = document.querySelector('[data-act="q"]'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (_) {} } }
-document.addEventListener('input', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; if (ev.isComposing || t._composing) return; qApply(t); });
-document.addEventListener('compositionstart', (ev) => { const t = ev.target; if (t.dataset && t.dataset.act === 'q') t._composing = true; });
-document.addEventListener('compositionend', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; t._composing = false; setTimeout(() => qApply(t), 0); });
+/* 会社名検索：入力欄そのものは作り直さず、一覧（表の中身）と件数だけ入れ替える。
+   入力欄を作り直すと日本語の変換が途中で切れて「rあ」のようになるため */
+function qApply(t) {
+  S.q = t.value;
+  const tmp = document.createElement('div'); tmp.innerHTML = clientsHTML();
+  const nb = tmp.querySelector('table.t tbody'), ob = document.querySelector('#app .wrap table.t tbody');
+  if (nb && ob) ob.replaceWith(nb);
+  const nc = tmp.querySelector('.row .chip'), oc = document.querySelector('#app .wrap .row .chip');
+  if (nc && oc) oc.textContent = nc.textContent;
+}
+document.addEventListener('input', (ev) => { const t = ev.target; if (t.dataset && t.dataset.act === 'q') qApply(t); });
+document.addEventListener('compositionstart', (ev) => { const t = ev.target; if (t.dataset && t.dataset.act === 'q') S.qComposing = true; });
+document.addEventListener('compositionend', (ev) => { const t = ev.target; if (!(t.dataset && t.dataset.act === 'q')) return; S.qComposing = false; setTimeout(() => { qApply(t); if (S.renderLater) render(); }, 0); });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'pin') document.querySelector('[data-act="login"]').click(); });
 
 boot();
