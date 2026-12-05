@@ -1282,7 +1282,7 @@ const COACHES = [
 ];
 const COACH_DEF = { low: 5000, good: 10000, office: 25, spike: 1.5, inputH: 8 };
 const coachCfg = () => ({ ...COACH_DEF, ...(((S.settings || {}).coach) || {}) });
-function coachIdx() { const d = today(); let h = 0; for (const ch of d) h = (h * 31 + ch.charCodeAt(0)) % 9973; return (h + (S.coachShift || 0)) % (COACHES.length - 1); }  /* 日替わりは最後の諸葛・ホウレン以外から。ホウレンは毎日必ず出る */
+function coachIdx() { const d = today(); let h = 0; for (const ch of d) h = (h * 31 + ch.charCodeAt(0)) % 9973; return h % (COACHES.length - 1); }  /* 日替わりは最後の諸葛・ホウレン以外から。ホウレンは毎日必ず出る */
 /* その会社のその月の売上（顧問料＋決算月なら決算料など＋1月なら年末調整関連） */
 function monthSalesOf(c, ym) {
   const cy = cycleAt(c, ym), sv = salesOf(c, cy.end);
@@ -1399,14 +1399,13 @@ function coachHTML() {
   /* 相談役それぞれの担当分野ごとに一言を分ける */
   const all = coachSays(D), idx = coachIdx();
   const item = ([k, t, p]) => '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #eef0f4"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div><b style="display:block;font-size:14px;margin-bottom:2px">' + t + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div></div>';
-  const card = (i, big) => { const c = COACHES[i], mine = all.filter((x) => x[3] === i);
+  const card = (i, big) => { const c = COACHES[i], mine = all.filter((x) => x[3] !== 6);  /* 日替わりの1人が、この期間で分かったことを全部伝える */
     return '<div style="border:1px solid ' + (big ? '#9db4f0' : '#e3e6ee') + ';border-radius:12px;padding:12px 14px;background:#fff' + (big ? ';grid-column:1/-1' : '') + '">' +
       '<div style="display:flex;gap:10px;align-items:center"><div style="width:' + (big ? 48 : 38) + 'px;height:' + (big ? 48 : 38) + 'px;border-radius:50%;background:' + c.bg + ';display:flex;align-items:center;justify-content:center;font-size:' + (big ? 24 : 19) + 'px;flex:none">' + c.ic + '</div>' +
-      '<div><div style="font-size:' + (big ? 15.5 : 14) + 'px;font-weight:800">' + c.nm + (big ? '<span style="font-size:11px;font-weight:800;background:#e0ebff;color:#1a46d8;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px">今日の相談役</span>' : '') + '</div><div style="font-size:12px;color:#5c6270">担当：' + c.focus + '</div></div></div>' +
-      '<div style="margin-top:6px">' + (mine.length ? mine.map(item).join('') : '<div style="padding:8px 0;border-top:1px solid #eef0f4;font-size:12.5px;color:#5c6270">' + (D.total ? '私の担当の所では、気になる点はなかったよ。' : '記録が増えたら見てみるね。') + '</div>') + '</div></div>'; };
+      '<div><div style="font-size:' + (big ? 15.5 : 14) + 'px;font-weight:800">' + c.nm + (big ? '<span style="font-size:11px;font-weight:800;background:#e0ebff;color:#1a46d8;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:2px">今日の相談役</span>' : '') + '</div><div style="font-size:12px;color:#5c6270">' + c.tag + '</div></div></div>' +
+      '<div style="margin-top:6px">' + (mine.length ? mine.map(item).join('') : '<div style="padding:8px 0;border-top:1px solid #eef0f4;font-size:12.5px;color:#5c6270">' + (D.total ? 'この期間は、特に気になる点はなかったよ。この調子でいこう。' : '記録が増えたら見てみるね。') + '</div>') + '</div></div>'; };
   /* 日替わりの相談役1人（諸葛・ホウレンは日誌郎の入力画面に表示） */
-  const says = '<div style="margin-top:4px">' + card(idx, true) + '</div>' +
-    '<div style="margin-top:8px;text-align:right"><button class="btn sm" data-act="coachnext">🔄 別の相談役にも聞く</button></div>';
+  const says = '<div style="margin-top:4px">' + card(idx, true) + '</div>';
   const tbl = per === 'day' || !D.rows.length ? '' : '<table class="tbl" style="margin-top:6px"><thead><tr><th>担当先</th><th>役割</th><th class="num">時間</th><th class="num">売上</th><th class="num">1時間あたり</th></tr></thead><tbody>' +
     D.rows.slice(0, 12).map((x) => '<tr><td>' + esc(x.c.name) + '</td><td style="font-size:12px;color:#5c6270">' + esc(roleText(x.c, rid)) + '</td><td class="num">' + hrs(x.min) + '</td><td class="num">' + (x.sales ? yen(x.sales) + '円' : '—') + '</td><td class="num"><b style="color:' + (!x.sales ? '#8a8f9c' : x.per < cfg.low ? '#dc2626' : x.per >= cfg.good ? '#15803d' : '#141826') + '">' + (x.sales ? yen(x.per) + '円' : '—') + '</b></td></tr>').join('') + '</tbody></table>';
   const staffSel = isAdmin() ? '<select class="input" data-act="coachwho" style="width:auto;padding:4px 8px">' + staffList().map((s) => '<option value="' + esc(s.id) + '"' + (s.id === rid ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select>' : '<span class="chip">' + esc(r.name || '') + '</span>';
