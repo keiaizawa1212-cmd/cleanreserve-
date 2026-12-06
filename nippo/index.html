@@ -1564,14 +1564,20 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   if (repOk.length) out.push(['g', pick('rok0', ['報告が行き届いております', '文武両道の報告でございます', '知らせが確かでございます']),
     repOk.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('、') + '。' + pick('rok', HOREN_BUSHO), 6]);
   /* その人への献策（人ごとの方針） */
-  /* 我が君の教え（相澤が「ひとこと」タブで書きためた考え）を、合う場面で引用する */
-  const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid));
-  if (TEACH.length && (ents.length || blankDay)) {
-    const fl = { any: 1, report: 1, memo: vague.length || thin.length || wrote.length, manner: casual.length, time: otNoWhy.length || longDays.length || fragDays.length, good: out.some((x) => x[0] === 'g') };
-    const cand = TEACH.filter((x) => fl[x.scene || 'any']), tc = cand.length ? pick('kt', cand) : null;
-    if (tc) out.push(['b', pick('kt0', ['我が君の教え', '我が君のお言葉', '我が君より賜った教え']), pick('kt1', ['我が君は常々「' + esc(tc.t) + '」と仰せでございます。', '「' + esc(tc.t) + '」──我が君のお言葉でございます。', '我が君より、「' + esc(tc.t) + '」との教えを賜っております。']) + pick('kt2', ['今日の日報も、この教えに照らして見直してみてはいかがでしょう。', '胸に留めておかれれば、我が君の覚えもいっそうめでたくなりましょう。', 'わたくしも肝に銘じております。今日の仕事にも生かしてまいりましょう。', '我が君のお考えを知る者として、お伝えせずにはおれませぬ。']), 6]);
-  }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
+  /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
+  const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid));
+  if (TEACH.length) {
+    const SC = { report: /報告|伝える|尋ね|返事|待って|気がかり|要所/, memo: /メモ|はて|一筆/, manner: /言葉づかい/, time: /勤務時間後|残業|10時間|長陣|細切れ|30分未満|6社|陣を行き来|空白/, any: /献策|に一言|軍師より/ };
+    const used = new Set();
+    const tgt = (sc) => { if (sc === 'good') return out.findIndex((x, i) => !used.has(i) && x[0] === 'g'); const i = out.findIndex((x, j) => !used.has(j) && x[0] !== 'g' && SC[sc].test(x[1])); return i >= 0 || sc !== 'any' ? i : out.findIndex((x, j) => !used.has(j) && x[0] !== 'g'); };
+    ['manner', 'memo', 'time', 'report', 'good', 'any'].forEach((sc) => {
+      const cand = TEACH.filter((x) => (x.scene || 'any') === sc); if (!cand.length) return;
+      const i = tgt(sc); if (i < 0) return; used.add(i);
+      const q = '「' + esc(pick('kt' + sc, cand).t) + '」';
+      out[i][2] += sc === 'good' ? pick('ktg', ['我が君が常々仰る' + q + 'を、まさに体現されておりますな。', 'これぞ我が君の申される' + q + 'そのもの。お見事でございます。', '我が君の教え' + q + '、しかと身についておられますな。']) : pick('ktb' + sc, ['我が君も常々' + q + 'と仰せでございます。', q + '──我が君のお言葉を、今一度思い出してみてはいかがでしょう。', '我が君より' + q + 'との教えを賜っております。']);
+    });
+  }
   out.forEach((x, i) => { if (x[0] === 'g' && rid && pick('kimi' + i, [1, 0, 0])) x[2] += nm(pick('kimiw' + i, HOREN_KIMI_PRAISE)); });
   if (P.boss) out.forEach((x) => { x[1] = x[1].replace(/上官|我が君/g, P.boss); x[2] = x[2].replace(/上官|我が君/g, P.boss); });
   return out;
@@ -1625,7 +1631,7 @@ function coachHTML() {
     [['low', '「見直そう」：1時間あたりがこの金額未満', '円'], ['good', '「いいね」：1時間あたりがこの金額以上', '円'], ['office', '事務所内の割合がこれを超えたら', '%'], ['inputH', '担当外の入力作業が月この時間以上', '時間']].map(([k, l, u]) => '<label style="display:flex;flex-direction:column;gap:3px">' + l + '<span><input class="input" data-coachcfg="' + k + '" value="' + cfg[k] + '" style="width:100px;text-align:right;display:inline-block"> ' + u + '</span></label>').join('') + '</div>' +
     '<div style="margin-top:14px;font-size:13px;font-weight:700">🪶 秘書軍師の献策方針（人ごと）</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 12px;margin-top:6px;font-size:13px">' +
     staffList().map((r) => { const cur = horenPersonaOf(r.id).key; return '<label style="display:flex;align-items:center;gap:6px"><span style="min-width:6em">' + esc(r.name) + '</span><select class="input" data-horen="' + r.id + '" style="flex:1">' + Object.entries(HOREN_PERSONA).map(([k, v]) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + v.label + '</option>').join('') + '</select></label>'; }).join('') + '</div>' +
-    '<div style="margin-top:16px;font-size:13px;font-weight:700">📜 我が君の教え（秘書軍師が献策で引用します）</div>' +
+    '<div style="margin-top:16px;font-size:13px;font-weight:700">📜 我が君の教え（秘書軍師が、合う場面のご提案・お見事のコメントに織り込みます）</div>' +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;font-size:13px"><input class="input" id="ktText" placeholder="例：報告は結論から先に" style="flex:1;min-width:240px"><select class="input" id="ktWho"><option value="all">全員</option>' + staffList().map((r) => '<option value="' + r.id + '">' + esc(r.name) + '</option>').join('') + '</select><select class="input" id="ktScene">' + KT_SCENES.map(([k, l]) => '<option value="' + k + '">' + l + '</option>').join('') + '</select><button class="btn sm" data-act="ktadd">追加</button></div>' +
     '<div style="margin-top:6px;font-size:13px">' + (Object.entries((S.settings && S.settings.kimiTeach) || {}).map(([id, x]) => '<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px solid #eef0f4"><span style="flex:1">「' + esc(x.t) + '」</span><span style="color:#5c6270;font-size:12px">' + (x.who && x.who !== 'all' ? esc((resById(x.who) || {}).name || '') : '全員') + '・' + ((KT_SCENES.find((s) => s[0] === (x.scene || 'any')) || [])[1] || '') + '</span><button class="btn sm" data-act="ktdel" data-id="' + id + '">削除</button></div>').join('') || '<div style="color:#9aa0ac">まだありません</div>') + '</div></details>' : '';
   return '<div class="panel" style="padding:16px 18px">' +
