@@ -645,7 +645,12 @@ function openNew(startMin, endMin, date) {
   const e = { start: fromMin(startMin), end: fromMin(Math.min(endMin, H1 * 60)), clientId: '', catCode: '', memo: '', date: date || S.date };
   S.dlg = { isNew: true, e }; render(); setTimeout(() => { const x = $('#dClient'); if (x) x.focus(); }, 30);
 }
+/* 保存ボタンの二度押し・連打で同じ記録が何件もできないよう、保存中は受け付けない */
 async function saveDlg() {
+  if (S.saving) return; S.saving = true; const sb = document.querySelector('[data-act="save"]'); if (sb) sb.disabled = true;
+  try { await saveDlgBody(); } finally { S.saving = false; if (sb && sb.isConnected) sb.disabled = false; }
+}
+async function saveDlgBody() {
   const d = S.dlg, err = (m) => { $('#dErr').textContent = m; };
   const start = $('#dStart').value, end = $('#dEnd').value, cname = $('#dClient').value.trim(), cat = $('#dCat').value, memo = $('#dMemo').value.trim();
   if (!/^\d\d:\d\d$/.test(start) || !/^\d\d:\d\d$/.test(end)) return err('開始と終了の時刻を入れてください。');
