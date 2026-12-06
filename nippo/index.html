@@ -1669,6 +1669,13 @@ function horenRadar(names) { const n = names.length; if (n < 3) return ''; const
   s += names.map((nm, i) => { const p = pt(i, R + 14), c = Math.cos(-Math.PI / 2 + i * 2 * Math.PI / n), an = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle'; return '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] + 4).toFixed(1) + '" font-size="12" fill="#5c6270" text-anchor="' + an + '">' + esc(nm) + '</text>'; }).join('');
   return s + '</svg>'; }
 /* 相澤（我が君）の画面では、各将の日報を総括して「奏上」する（北村さんの画面はこれまでどおり） */
+/* 「相澤秘書AIと同期済み」の時刻：相澤が教え・方針・基準を最後に直した時刻と、毎朝6:00のうち新しいほう */
+function horenSyncLabel() {
+  const now = new Date(), m6 = new Date(now); m6.setHours(6, 0, 0, 0); if (now < m6) m6.setDate(m6.getDate() - 1);
+  const st = S.settings || {}, ed = Math.max(num(st.syncAt) || 0, ...Object.values(st.kimiTeach || {}).map((x) => num(x && x.at) || 0));
+  const d = new Date(Math.min(Math.max(ed, m6.getTime()), now.getTime())), p2 = (n) => String(n).padStart(2, '0');
+  return '🔄 相澤秘書AIと同期済み（' + p2(d.getMonth() + 1) + '/' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + '）';
+}
 const isBossRid = (rid) => norm(String((resById(rid) || {}).name || '')) === ADMIN;
 function horenSumSays(days) {
   const out = [], t = today(), D = days.filter((d) => d <= t), md = (d) => d.slice(5).replace('-', '/');
@@ -1718,7 +1725,7 @@ function horenHTML(rid, days, list) {
   const L = { r: 'ご忠告', p: 'ご報告', y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { p: '#ede9fe;color:#6d28d9', r: '#fee2e2;color:#b42318', y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
-    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + fx(c.tag) + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) +
+    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) +
     '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
       (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
@@ -1881,6 +1888,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'otpay') { S.otPay = t.value; render(); return; }
   if (t.dataset.minashi !== undefined && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')) || 0; await set(ref(db, ROOT + '/settings/minashi/' + t.dataset.minashi), v || null); toast('みなし残業を' + (v ? v + '時間に' : 'なしに') + 'しました'); return; }
   if (t.dataset.act === 'coachwho') { S.coachWho = t.value; render(); return; }
+  if (isAdmin() && (t.dataset.kt || t.dataset.horen || t.dataset.coachcfg)) update(ref(db, ROOT + '/settings'), { syncAt: Date.now() }).catch(() => {});
   if (t.dataset.kt && isAdmin()) { const v = String(t.value).trim(); if (t.dataset.ktf === 't' && !v) { toast('空にはできません（消すときは「削除」）'); render(); return; } await update(ref(db, ROOT + '/settings/kimiTeach/' + t.dataset.kt), { [t.dataset.ktf]: t.dataset.ktf === 't' ? v.replace(/：/g, '。') : v }); toast('教えを直しました'); return; }
   if (t.dataset.horen && isAdmin()) { await set(ref(db, ROOT + '/settings/horen/' + t.dataset.horen), t.value); toast('献策方針を変えました'); return; }
   if (t.dataset.coachcfg && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')); if (!(v > 0)) { toast('数字を入れてください'); render(); return; } await set(ref(db, ROOT + '/settings/coach/' + t.dataset.coachcfg), v); toast('基準を変えました'); return; }
