@@ -662,6 +662,7 @@ async function saveDlgBody() {
   const hit = dayEntries(S.who, d.e.date || S.date).find((x) => (d.isNew || x.id !== d.e.id) && toMin(x.start) < toMin(end) && toMin(start) < toMin(x.end));
   if (hit) { const hc = clientById(hit.clientId); return err('ほかの記録（' + hit.start + '〜' + hit.end + ' ' + (hc ? (hc.id === OFFICE.id ? '事務所内' : hc.name) : '') + '）と時間がかぶっています。時間を直してください。'); }
   const rec = { start, end, clientId: client.id, clientName: client.id === OFFICE.id ? '事務所内' : client.name, catCode: cat, memo, by: S.me, updatedAt: Date.now() };
+  rec.createdAt = d.e.createdAt || (d.isNew || d.e.tentative ? Date.now() : (d.e.updatedAt || Date.now())); /* 最初に記録した時刻（記録のタイミングを見るため） */
   if (d.e.srcResv) rec.srcResv = d.e.srcResv;
   if (($('#dNoOt') || {}).checked) rec.noOt = true;
   const id = d.isNew ? uid() : d.e.id;
@@ -1220,10 +1221,28 @@ async function plSave() {
 }
 
 /* ----- 作業区分・設定（管理者） ----- */
+/* 日報をタイムリーに記録しているか：その日の記録を、翌営業日の10:00までに付けていれば「期限内」 */
+const TL_START = '2026-12-01';
+const nextBiz = (d) => { let x = addDays(d, 1); for (let i = 0; i < 14 && isOffDay(x); i++) x = addDays(x, 1); return x; };
+function bizDaysBack(n) { const out = []; let x = addDays(today(), -1); for (let i = 0; i < 60 && out.length < n && x >= TL_START; i++) { if (!isOffDay(x)) out.push(x); x = addDays(x, -1); } return out; }
+function timeliness(rid, d) {
+  const ents = dayEntries(rid, d).filter((e) => !e.tentative);
+  if (!ents.length) return { d, st: 'none' };
+  const first = Math.min(...ents.map((e) => e.createdAt || e.updatedAt || Infinity)); if (!isFinite(first)) return { d, st: 'ok' };
+  if (first <= new Date(nextBiz(d) + 'T10:00:00').getTime()) return { d, st: 'ok' };
+  const rd = ymd(new Date(first)); let n = 0, x = d; while (x < rd && n < 60) { x = nextBiz(x); n++; }
+  return { d, st: 'late', lag: Math.max(1, n), at: first };
+}
+function timelyHTML() {
+  const days = bizDaysBack(20); if (!days.length) return '';
+  const rows = staffList().map((r) => { const L = days.map((d) => timeliness(r.id, d)), ok = L.filter((x) => x.st === 'ok').length, late = L.filter((x) => x.st === 'late'), none = L.filter((x) => x.st === 'none').length, avg = late.length ? (late.reduce((s, x) => s + x.lag, 0) / late.length).toFixed(1) : '−';
+    return '<tr><td><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + '</td><td class="num">' + ok + '</td><td class="num" style="' + (late.length ? 'color:#b42318;font-weight:700' : '') + '">' + late.length + '</td><td class="num">' + avg + '</td><td class="num" style="color:#8a8f9c">' + none + '</td><td style="font-size:12px;color:#5c6270">' + late.slice(0, 5).map((x) => shortDate(x.d) + '（' + x.lag + '日後）').join('、') + '</td></tr>'; }).join('');
+  return '<div class="panel pad"><h2>日報の記録タイミング（直近' + days.length + '営業日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>期限内</th><th>遅れ</th><th>平均の遅れ（日）</th><th>記録なし</th><th>遅れた日</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="hint" style="margin-top:8px">その日の記録を、翌営業日の朝10:00までに付けていれば「期限内」です。最初に記録した時刻で判定します（12/1以降が対象）。「記録なし」は休み・有給の日も含みます。Re三郎から取り込んだ（仮）のままの記録は、まだ記録していない扱いです。</p></div>';
+}
 function adminHTML() {
   const rows = catsSorted().map((x) => '<tr><td><input class="input" style="width:90px" data-cat="' + x.key + '" data-f="code" value="' + esc(x.code) + '"></td><td><input class="input" style="width:100%" data-cat="' + x.key + '" data-f="name" value="' + esc(x.name) + '"></td><td><button class="btn sm danger" data-act="catdel" data-k="' + x.key + '">削除</button></td></tr>').join('');
   const pins = staffList().map((r) => '<tr><td><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + '</td><td>' + (S.pins[r.id] ? '設定済み' : '<span style="color:#8a8f9c">未設定</span>') + '</td><td>' + (S.pins[r.id] ? '<button class="btn sm" data-act="pinreset" data-id="' + esc(r.id) + '">初期化</button>' : '') + '</td></tr>').join('');
-  return '<h1>作業区分・設定</h1>' +
+  return '<h1>作業区分・設定</h1>' + timelyHTML() +
     '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">作業区分</h2><button class="btn sm" data-act="catadd">＋ 区分を追加</button></div>' +
     '<div class="scroll"><table class="t"><thead><tr><th>番号</th><th>名前</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<p class="hint" style="margin-top:8px">番号や名前を書き換えると、入力欄から離れたときに保存されます。削除しても、すでに記録した日誌の番号は残ります。</p></div>' +
@@ -1452,6 +1471,8 @@ const HOREN_KIMI_PRAISE = ['流石は、我が君がおっしゃっていた通�
 /* 「〇〇とは、△△である」型の教えを、言葉（〇〇）と定義（△△）に分ける */
 const KT_DEF = (t) => { const m = String(t || '').match(/^(.{1,8}?)とは、?(.+?)(である|です)?。?$/); return m ? [m[1], m[2]] : null; };
 const KT_SCENES = [['any', 'いつでも'], ['report', '報告・相談'], ['memo', 'メモの書き方'], ['manner', '言葉づかい・礼儀'], ['time', '時間・残業'], ['good', 'よくできた時']];
+/* 日報を後回しにしている時の言葉（はっきりと） */
+const HOREN_LATE = ['はっきり申し上げます。数日まとめての記録では、我が君への報告になりませぬ。その日の戦果は、その日のうちに。', '日報は、記憶の新しいうちに書いてこそ値打ちがございます。後からまとめて書いた日報は、もはや報告ではなく「思い出」でございます。', '「後で書く」は、軍中でもっとも当てにならぬ約束。今日の分は、今日のうちに片付けてしまいましょう。', '遅れて書いた日報は、時間も中身も曖昧になりがち。お客様ごとの損得の数字まで狂ってしまいます。これではなりませぬ。', '我が君は、日々の記録が遅れることを何より嫌われます。せっかくの働きが、記録の遅れで霞んでしまうのは惜しいことでございます。', '孔明は出師の表に「夙夜憂歎」──朝早くから夜遅くまで国を思うと記しました。その孔明に倣い申し上げます。日報は毎日、その日のうちに。', '遅れた記録は、我が君の判断も遅らせます。報・連・相の第一歩は、日報をその日のうちに書くことでございます。', '定時の前に五分、日報を書く時間を取っておくのが得策。習慣にしてしまえば、苦にもなりませぬ。', 'このままでは、我が君に「日報をまとめ書きする将」と覚えられてしまいます。明日からは、その日のうちに参りましょう。', '戦の報告が三日遅れれば、軍は三日分の判断を誤ります。日報の遅れもまた然り。今日からは、その日のうちに記すのが軍の掟でございます。'];
 const HOREN_DEFAULT = (name) => { const n = String(name || ''); if (/岡本/.test(n)) return 'shibai'; if (/田中/.test(n)) return 'chohi'; if (/木村/.test(n)) return 'junik'; if (/水谷/.test(n)) return 'shoen'; if (/北村/.test(n)) return 'gokokuta'; if (/岡村/.test(n) && /由樹|ゆき|ユキ/.test(n)) return 'getsuei'; if (/岡村/.test(n)) return 'kochu'; return 'none'; };
 function horenPersonaOf(rid) { const r = resById(rid); const k = (S.settings.horen && S.settings.horen[rid]) || HOREN_DEFAULT(r && r.name); return Object.assign({ key: k }, HOREN_PERSONA[k] || HOREN_PERSONA.none); }
 function horenCall(rid, key) { const n = String((resById(rid) || {}).name || '').replace(/\s/g, ''); if (!n) return 'あなた'; if (key === 'getsuei' && n.length > 2) return n.slice(2) + '殿'; return n.slice(0, 2) + '殿'; }
@@ -1575,6 +1596,10 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   if (repOk.length) out.push(['g', pick('rok0', ['報告が行き届いております', '文武両道の報告でございます', '知らせが確かでございます']),
     repOk.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('、') + '。' + pick('rok', HOREN_BUSHO), 6]);
   /* その人への献策（人ごとの方針） */
+  /* 日報をタイムリーに付けていない（直近10営業日で、翌営業日10時を過ぎて記録した日がある） */
+  if (rid) { const late = bizDaysBack(10).map((d) => timeliness(rid, d)).filter((x) => x.st === 'late');
+    if (late.length) out.push(['y', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']),
+      late.slice(0, 4).map((x) => md(x.d) + '（' + x.lag + '営業日後に記録）').join('、') + '。' + pick('tl', HOREN_LATE), 6]); }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
   const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
@@ -1929,7 +1954,7 @@ function afterRender() {
         blk.classList.remove('rzing'); S.rzAt = Date.now();
         const ns = fromMin(s0), ne = fromMin(e0);
         if (ns === e.start && ne === e.end) return;
-        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, tentative: null, by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
+        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, tentative: null, createdAt: e.createdAt || (e.tentative ? Date.now() : (e.updatedAt || Date.now())), by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
         catch (err) { toast('保存できませんでした：' + err.message); render(); }
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
