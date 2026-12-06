@@ -1638,16 +1638,16 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   /* ★特に重要な教え（素直さ・守破離など）は、毎日ひとつ必ず伝える */
   /* ★整理整頓の教えは、毎日ひとつ必ず「ご提案」として出す */
   { const SEI = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && x.scene === 'seiri' && (!x.who || x.who === 'all' || x.who === rid));
-    if (SEI.length) { const q = '「' + esc(pick('ktsei', SEI).t) + '」'; out.push(['b', pick('ktsei0', ['整理整頓のご提案', '身の回りから整えましょう', '机とデスクトップは頭の中の鏡']), pick('ktsei1', [q + '──我が君が、きっと目を光らせそうなところでございます。言われる前に、今日のうちに整えておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。まずはひとつだけでも、手を付けてみましょう。', q + '。整った陣からこそ、良い策が生まれるものでございます。']), 6]); } }
+    if (SEI.length) { const q = '「' + esc(pick('ktsei', SEI).t) + '」'; out.push(['k', pick('ktsei0', ['整理整頓のご提案', '身の回りから整えましょう', '机とデスクトップは頭の中の鏡']), pick('ktsei1', [q + '──我が君が、きっと目を光らせそうなところでございます。言われる前に、今日のうちに整えておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。まずはひとつだけでも、手を付けてみましょう。', q + '。整った陣からこそ、良い策が生まれるものでございます。']), 6]); } }
   { const CORE = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && x.scene === 'core' && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
-    if (CORE.length) { const q = '「' + esc(pick('ktcore', CORE).t) + '」'; out.push(['b', pick('ktcore0', ['我が君が特に重んじておられそうなこと', '我が君が何度でも念を押されそうなこと', '我が君の根っこにありそうなお考え']), pick('ktcore1', [q + '──我が君が、何度でも念を押されそうなお言葉でございます。言われる前に、肝に銘じておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。ここを守れる将こそ、一番伸びるものでございます。', q + '。我が君の教えの根っこは、ここにありそうでございます。まずは言われた通りに、やり切ってみましょう。']), 6]); } }
+    if (CORE.length) { const q = '「' + esc(pick('ktcore', CORE).t) + '」'; out.push(['k', pick('ktcore0', ['我が君が特に重んじておられそうなこと', '我が君が何度でも念を押されそうなこと', '我が君の根っこにありそうなお考え']), pick('ktcore1', [q + '──我が君が、何度でも念を押されそうなお言葉でございます。言われる前に、肝に銘じておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。ここを守れる将こそ、一番伸びるものでございます。', q + '。我が君の教えの根っこは、ここにありそうでございます。まずは言われた通りに、やり切ってみましょう。']), 6]); } }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
   const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
   if (TEACH.length) {
     const SC = { report: /報告|伝える|尋ね|返事|待って|気がかり|要所/, memo: /メモ|はて|一筆/, manner: /言葉づかい/, time: /勤務時間後|残業|10時間|長陣|細切れ|30分未満|6社|陣を行き来|空白/, any: /献策|に一言|軍師より/ };
     const used = new Set();
-    const tgt = (sc) => { if (sc === 'good') return out.findIndex((x, i) => !used.has(i) && x[0] === 'g'); const i = out.findIndex((x, j) => !used.has(j) && x[0] !== 'g' && SC[sc].test(x[1])); return i >= 0 || sc !== 'any' ? i : out.findIndex((x, j) => !used.has(j) && x[0] !== 'g'); };
+    const tgt = (sc) => { if (sc === 'good') return out.findIndex((x, i) => !used.has(i) && x[0] === 'g'); const i = out.findIndex((x, j) => !used.has(j) && x[0] !== 'g' && x[0] !== 'k' && SC[sc].test(x[1])); return i >= 0 || sc !== 'any' ? i : out.findIndex((x, j) => !used.has(j) && x[0] !== 'g' && x[0] !== 'k'); };
     ['manner', 'memo', 'time', 'report', 'good', 'any'].forEach((sc) => {
       const cand = TEACH.filter((x) => (x.scene || 'any') === sc); if (!cand.length) return;
       const i = tgt(sc); if (i < 0) return; used.add(i);
@@ -1709,7 +1709,7 @@ function horenSumSays(days) {
   /* 献策の既読状況 */
   const pk = days[0] + '_' + days.length, isDay = days.length === 1;
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
-  const rdL = staff.map((r) => { const ents = EN[r.id]; const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t; const a = horenSays(ents, isDay, blankDay, r.id, days); const rd = (((S.hread || {})[r.id] || {})[pk]) || {}; return [r, a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length, a.length]; }).filter(([, , n]) => n);
+  const rdL = staff.map((r) => { const ents = EN[r.id]; const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t; const a = horenSays(ents, isDay, blankDay, r.id, days).filter((x) => x[0] !== 'k'); const rd = (((S.hread || {})[r.id] || {})[pk]) || {}; return [r, a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length, a.length]; }).filter(([, , n]) => n);
   if (rdL.length) out.push(['p', '献策の既読状況', rdL.map(([r, k, n]) => nmOf(r) + ' ' + k + '/' + n).join('・') + '。', 6]);
   if (!out.length) out.push(['p', '特に奏上すべきことはございませぬ', '各将、滞りなく務めております。', 6]);
   return out;
@@ -1719,8 +1719,10 @@ function horenHTML(rid, days, list) {
   if (!past.length) return '';
   const ents = list.filter((e) => e.date <= t), isDay = days.length === 1;
   const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
-  const BOSS = isBossRid(rid), all = (BOSS ? (() => { try { return horenSumSays(days); } catch (er) { console.error(er); return [['p', '総括の作成でつまずきました', esc(String(er)), 6]]; } })() : horenSays(ents, isDay, blankDay, rid, days)).sort((a, b) => ({ r: -1, p: 0, y: 0, b: 1, g: 2 })[a[0]] - ({ r: -1, p: 0, y: 0, b: 1, g: 2 })[b[0]]);
-  if (!all.length) return '';
+  const BOSS = isBossRid(rid), allK = (BOSS ? (() => { try { return horenSumSays(days); } catch (er) { console.error(er); return [['p', '総括の作成でつまずきました', esc(String(er)), 6]]; } })() : horenSays(ents, isDay, blankDay, rid, days)).sort((a, b) => ({ r: -1, p: 0, y: 0, b: 1, g: 2, k: 3 })[a[0]] - ({ r: -1, p: 0, y: 0, b: 1, g: 2, k: 3 })[b[0]]);
+  /* 毎日の教え（素直さ・整理整頓）は「錦嚢の計」として、開くと出てくる袋に入れる */
+  const KIN = allK.filter((x) => x[0] === 'k'), all = allK.filter((x) => x[0] !== 'k');
+  if (!all.length && !KIN.length) return '';
   /* 本人が「読んだ」を付けた献策はグレーにして覚えておく（文章ごとに記録。日報が変わって文章が変われば、新しい献策として未読に戻る） */
   const pk = days[0] + '_' + days.length, own = S.me === rid, rd = (((S.hread || {})[rid] || {})[pk]) || {};
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
@@ -1729,7 +1731,7 @@ function horenHTML(rid, days, list) {
   const L = { r: 'ご忠告', p: 'ご報告', y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { p: '#ede9fe;color:#6d28d9', r: '#fee2e2;color:#b42318', y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
-    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) +
+    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) + (KIN.length ? (() => { const kk = 'nippo.kinno.' + rid + '.' + days[0] + '_' + days.length, op = (S.kinOpen || {})[kk] || LS.get(kk, false); return '<div style="margin:10px 0 2px;padding:10px 12px;border:1px dashed #c9a227;border-radius:12px;background:#fff8e1">' + (op ? '<div style="font-weight:800;color:#8a6d00">🧧 錦嚢の計</div>' + KIN.map(([, tt, p]) => '<div style="margin-top:6px"><b style="font-size:13.5px">' + fx(tt) + '</b><div style="font-size:13px;color:#5c4400;line-height:1.7">' + fx(p) + '</div></div>').join('') : '<button class="btn sm" data-act="kinno" data-k="' + kk + '">🎁 本日の錦嚢を開く</button><span style="font-size:11.5px;color:#8a7a2e;margin-left:8px">諸葛亮が趙雲に授けた錦の袋のごとく、本日の策を忍ばせております</span>') + '</div>'; })() : '') +
     '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
       (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
@@ -1873,6 +1875,7 @@ document.addEventListener('click', async (ev) => {
     case 'catadd': { const codes = catsSorted().map((x) => +x.code).filter((n) => isFinite(n)); const next = pad4((codes.length ? Math.max(...codes) : 0) + 1); await set(ref(db, ROOT + '/categories/' + uid()), { code: next, name: '新しい区分' }); toast('追加しました。名前を書き換えてください'); break; }
     case 'catdel': { const x = S.cats[t.dataset.k]; if (x && confirm(x.code + ' ' + x.name + ' を削除しますか？')) { await remove(ref(db, ROOT + '/categories/' + t.dataset.k)); toast('削除しました'); } break; }
     case 'ktadd': { if (!isAdmin()) break; const tx = $('#ktText').value.trim(); if (!tx) { toast('教えを入力してください'); break; } await push(ref(db, ROOT + '/settings/kimiTeach'), { t: tx.replace(/：/g, '。'), who: $('#ktWho').value, scene: $('#ktScene').value, at: Date.now() }); toast('教えを追加しました'); break; }
+    case 'kinno': { S.kinOpen = Object.assign(S.kinOpen || {}, { [t.dataset.k]: true }); LS.set(t.dataset.k, true); render(); break; }
     case 'ktcolon': { if (!isAdmin()) break; const ch = {}; Object.entries((S.settings && S.settings.kimiTeach) || {}).forEach(([id, x]) => { if (x && /：/.test(x.t || '')) ch[id + '/t'] = x.t.replace(/：/g, '。'); }); if (Object.keys(ch).length) { await update(ref(db, ROOT + '/settings/kimiTeach'), ch); toast(Object.keys(ch).length + '件の「：」を「。」に直しました'); } break; }
     case 'ktdel': { if (!isAdmin()) break; if (confirm('この教えを削除しますか？')) { await remove(ref(db, ROOT + '/settings/kimiTeach/' + t.dataset.id)); toast('削除しました'); } break; }
     case 'hread': { if (!S.me) break; const r = ref(db, ROOT + '/horenRead/' + S.me + '/' + t.dataset.p + '/' + t.dataset.k); if ((((S.hread || {})[S.me] || {})[t.dataset.p] || {})[t.dataset.k]) await remove(r); else await set(r, Date.now()); break; }
