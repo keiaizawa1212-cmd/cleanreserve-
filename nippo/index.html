@@ -1600,7 +1600,7 @@ function horenHTML(rid, days, list) {
   const pk = days[0] + '_' + days.length, own = S.me === rid, rd = (((S.hread || {})[rid] || {})[pk]) || {};
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
   const nRead = all.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length;
-  const c = COACHES[COACHES.length - 1], PP = horenPersonaOf(rid), PB = PP.boss, CALL = horenCall(rid, PP.key), fx = (s) => (PB ? s.replace(/我が君/g, PB) : s).replace(/\{n\}/g, CALL).replace(PP.skipPow ? '・' + PP.skipPow : '\u0000', '');
+  const c = COACHES[COACHES.length - 1], PP = horenPersonaOf(rid), PB = PP.boss, CALL = horenCall(rid, PP.key), fx = (s) => (PB ? s.replace(/我が君/g, PB) : s).replace(/\{n\}/g, CALL);
   const L = { y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
