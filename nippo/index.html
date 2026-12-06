@@ -1666,7 +1666,7 @@ function horenSays(ents, isDay, blankDay, rid, days) {
     let thLb = ''; if (thPool.length && pick('ktvth', [1, 1, 0])) { cand = thPool; const to0 = pick('ktv', cand); thLb = (TH.find((th) => th[2].test(to0.t)) || TH[0])[1]; }
     if (cand.length) { const to = pick('ktv', cand), dm = KT_DEF(to.t);
       const q = dm ? '「' + esc(dm[0]) + '」とは、' + esc(to.s || KT_SHORT[dm[0]] || dm[1]) : '「' + esc(to.t) + '」';
-      out.push(['v', '我が君が言いそうなこと', (thLb ? nm('わたくしの見立てでは、{n}がさらに伸びるのは「' + thLb + '」。') : '') + q + '──' + pick('ktvc', ['わたくしの読みでは、近いうちに我が君の口から出るはず。言われる前に、心に留めておきましょう。', '軍師の勘が申しております。この言葉、そう遠くないうちに耳にすることになりましょう。', '予言いたします。我が君はいずれ、このようなことを仰せになります。先手を打っておくが吉でございます。', 'この予言が当たる前に動けば、我が君もきっと驚かれることでしょう。']), 6]); }
+      out.push(['v', '我が君が言いそうなこと', (thLb ? nm(pick('ktvlead', ['わたくしの見立てでは、{n}がさらに伸びるのは「' + thLb + '」。', '{n}に我が君が期待しておられそうな「' + thLb + '」について。', '我が君が{n}に、とりわけ望んでおられそうな「' + thLb + '」の話でございます。'])) : '') + q + '──' + pick('ktvc', ['わたくしの読みでは、近いうちに我が君の口から出るはず。言われる前に、心に留めておきましょう。', '軍師の勘が申しております。この言葉、そう遠くないうちに耳にすることになりましょう。', '予言いたします。我が君はいずれ、このようなことを仰せになります。先手を打っておくが吉でございます。', 'この予言が当たる前に動けば、我が君もきっと驚かれることでしょう。']), 6]); }
   }
   out.forEach((x, i) => { if (x[0] === 'g' && rid && !/data-addon/.test(x[2]) && pick('kimi' + i, [1, 0, 0])) x[2] += nm(pick('kimiw' + i, HOREN_KIMI_PRAISE)); });
   { const gi = out.map((x, i) => x[0] === 'g' ? i : -1).filter((i) => i >= 0), bi = out.map((x, i) => x[0] === 'b' ? i : -1).filter((i) => i >= 0);
