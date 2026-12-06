@@ -1636,11 +1636,14 @@ function horenSays(ents, isDay, blankDay, rid, days) {
       else out.push(['r', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']), head + pick('tl', HOREN_LATE), 6]);
     } }
   /* ★特に重要な教え（素直さ・守破離など）は、毎日ひとつ必ず伝える */
-  /* ★整理整頓の教えは、毎日ひとつ必ず「ご提案」として出す */
+  /* ★の教え（素直さ・守破離、整理整頓）は、まとめて一週間にひとつだけ。週ごとに曜日と教えを決めて「ご提案」で出す */
+  const WK = (() => { const L = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (x.scene === 'core' || x.scene === 'seiri') && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t))).sort((a, b) => (num(a.at) - num(b.at)) || String(a.t).localeCompare(String(b.t))); if (!L.length || !days || !days.length) return null;
+    const d0 = days[0], dw = (new Date(d0 + 'T00:00:00').getDay() + 6) % 7, mon = addDays(d0, -dw); let h = 11; for (const ch of mon + (rid || '')) h = (h * 31 + ch.charCodeAt(0)) % 1000003;
+    if (days.length === 1 && dw !== h % 5) return null; return L[Math.floor(h / 5) % L.length]; })();
   { const SEI = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && x.scene === 'seiri' && (!x.who || x.who === 'all' || x.who === rid));
-    if (SEI.length) { const q = '「' + esc(pick('ktsei', SEI).t) + '」'; out.push(['b', pick('ktsei0', ['整理整頓のご提案', '身の回りから整えましょう', '机とデスクトップは頭の中の鏡']), pick('ktsei1', [q + '──我が君が、きっと目を光らせそうなところでございます。言われる前に、今日のうちに整えておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。まずはひとつだけでも、手を付けてみましょう。', q + '。整った陣からこそ、良い策が生まれるものでございます。']), 6]); } }
+    if (WK && WK.scene === 'seiri') { const q = '「' + esc(WK.t) + '」'; out.push(['b', pick('ktsei0', ['整理整頓のご提案', '身の回りから整えましょう', '机とデスクトップは頭の中の鏡']), pick('ktsei1', [q + '──我が君が、きっと目を光らせそうなところでございます。言われる前に、今日のうちに整えておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。まずはひとつだけでも、手を付けてみましょう。', q + '。整った陣からこそ、良い策が生まれるものでございます。']), 6]); } }
   { const CORE = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && x.scene === 'core' && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
-    if (CORE.length) { const q = '「' + esc(pick('ktcore', CORE).t) + '」'; out.push(['b', pick('ktcore0', ['我が君が特に重んじておられそうなこと', '我が君が何度でも念を押されそうなこと', '我が君の根っこにありそうなお考え']), pick('ktcore1', [q + '──我が君が、何度でも念を押されそうなお言葉でございます。言われる前に、肝に銘じておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。ここを守れる将こそ、一番伸びるものでございます。', q + '。我が君の教えの根っこは、ここにありそうでございます。まずは言われた通りに、やり切ってみましょう。']), 6]); } }
+    if (WK && WK.scene === 'core') { const q = '「' + esc(WK.t) + '」'; out.push(['b', pick('ktcore0', ['我が君が特に重んじておられそうなこと', '我が君が何度でも念を押されそうなこと', '我が君の根っこにありそうなお考え']), pick('ktcore1', [q + '──我が君が、何度でも念を押されそうなお言葉でございます。言われる前に、肝に銘じておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。ここを守れる将こそ、一番伸びるものでございます。', q + '。我が君の教えの根っこは、ここにありそうでございます。まずは言われた通りに、やり切ってみましょう。']), 6]); } }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
   const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
