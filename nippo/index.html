@@ -74,6 +74,7 @@ table.t .num{text-align:right;white-space:nowrap}
 .blk:hover{box-shadow:0 3px 8px rgba(31,35,46,.22);z-index:3}
 .blk b{display:block;font-size:13px;font-weight:800;color:#141826;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk span{display:block;font-weight:700;color:#191d2c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.blk.ovl{outline:2px solid #dc2626;outline-offset:-2px}
 .rz{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2;touch-action:none}
 .rz-l{left:-3px}.rz-r{right:0}
 .rz::after{content:"";position:absolute;top:25%;bottom:25%;left:3px;width:3px;border-radius:2px;background:var(--c,#1a46d8);opacity:0;transition:opacity .12s}
@@ -447,8 +448,9 @@ function blocksHTML(rid, list) {
   return list.map((e) => {
     const L = (toMin(e.start) - H0 * 60) / ((H1 - H0) * 60) * 100, W = rawDur(e) / ((H1 - H0) * 60) * 100;
     const c = clientById(e.clientId), col = (e.clientId && e.clientId !== OFFICE.id) ? colorOf(rid) : '#9ca3af', fix = !e.clientId || !e.catCode;
-    return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="--c:' + col + ';left:' + L + '%;width:calc(' + W + '% - 3px)" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
-      '<b>' + (e.tentative ? '<span style="color:#b45309">（仮）</span>' : '') + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
+    const ovl = list.some((x) => x.id !== e.id && x.date === e.date && toMin(x.start) < toMin(e.end) && toMin(e.start) < toMin(x.end)); /* ほかの記録と時間がかぶっている */
+    return '<div class="blk' + (fix ? ' fix' : '') + (e.tentative ? ' tent' : '') + (ovl ? ' ovl' : '') + '" data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="--c:' + col + ';left:' + L + '%;width:calc(' + W + '% - 3px)" title="' + esc(shortDate(e.date) + ' ' + (c ? c.name : '会社未入力') + ' / ' + (e.catCode ? e.catCode + ' ' + catName(e.catCode) : '区分未入力') + ' / ' + e.start + '〜' + e.end + (e.memo ? ' / ' + e.memo : '')) + '">' +
+      '<b>' + (ovl ? '<span style="color:#dc2626">⚠時間かぶり </span>' : '') + (e.tentative ? '<span style="color:#b45309">（仮）</span>' : '') + esc(c ? (c.id === OFFICE.id ? (e.memo ? e.memo : '事務所内') : c.name) : '要入力：会社') + '</b>' +
       '<span>' + esc(e.catCode ? e.catCode + ' ' + catName(e.catCode) : '要入力：作業区分') + '</span><span class="blk-t">' + (e.noOt ? '🍽️' : '') + e.start + '〜' + e.end + (lunchCut(e) ? '（昼休み' + lunchCut(e) + '分除く）' : '') + '</span>' +
       '<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i></div>';
   }).join('');
@@ -652,6 +654,8 @@ async function saveDlg() {
   if (cname === OFFICE.name || cname === '事務所内') client = OFFICE; else client = S.clients.find((c) => c.name === cname);
   if (!client) return err('クライアントは一覧から選んでください（会社名の一部を入れると候補が出ます）。');
   if (!cat) return err('作業区分を選んでください。');
+  const hit = dayEntries(S.who, d.e.date || S.date).find((x) => (d.isNew || x.id !== d.e.id) && toMin(x.start) < toMin(end) && toMin(start) < toMin(x.end));
+  if (hit) { const hc = clientById(hit.clientId); return err('ほかの記録（' + hit.start + '〜' + hit.end + ' ' + (hc ? (hc.id === OFFICE.id ? '事務所内' : hc.name) : '') + '）と時間がかぶっています。時間を直してください。'); }
   const rec = { start, end, clientId: client.id, clientName: client.id === OFFICE.id ? '事務所内' : client.name, catCode: cat, memo, by: S.me, updatedAt: Date.now() };
   if (d.e.srcResv) rec.srcResv = d.e.srcResv;
   if (($('#dNoOt') || {}).checked) rec.noOt = true;
