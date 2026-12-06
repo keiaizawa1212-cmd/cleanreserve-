@@ -355,6 +355,7 @@ function render() {
   else if (S.view === 'coach') body = coachHTML();
   else if (S.view === 'admin') body = adminHTML();
   if (S.view === 'agg' || S.view === 'tacct' || (S.view === 'pl' && !S.plClient)) body = kindBarHTML() + body;
+  const keepOpen = S._lastView === S.view ? [...document.querySelectorAll('#app details[open]>summary')].map((x) => x.textContent) : []; const keepY = S._lastView === S.view ? window.scrollY : 0; S._lastView = S.view;
   $('#app').innerHTML =
     '<nav class="tabbar"><div class="tabs">' +
     tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
@@ -362,7 +363,9 @@ function render() {
     '<span class="chip"><i class="dot" style="background:' + colorOf(r.id) + '"></i>' + esc(r.name) + (isAdmin() ? '（管理者）' : '') + ' で入室中</span>' +
     '<button class="btn sm" data-act="logout">退室</button></nav>' +
     '<div class="wrap">' + body + '</div>' + (S.dlg ? dlgHTML() : '');
+  if (keepOpen.length) document.querySelectorAll('#app details>summary').forEach((x) => { if (keepOpen.includes(x.textContent)) x.parentElement.open = true; });
   afterRender();
+  if (keepY) window.scrollTo(0, keepY);
 }
 
 /* ----- 入室 ----- */
