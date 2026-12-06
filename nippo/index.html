@@ -341,6 +341,7 @@ function render() {
   if (!S.ready.res || !S.ready.nippo) return;
   if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
   if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
+  if (isAdmin()) ktSeed();
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   if (S.view === 'ot' && !canOt()) S.view = 'day';
@@ -366,6 +367,14 @@ function render() {
   if (keepOpen.length) document.querySelectorAll('#app details>summary').forEach((x) => { if (keepOpen.includes(x.textContent)) x.parentElement.open = true; });
   afterRender();
   if (keepY) window.scrollTo(0, keepY);
+}
+
+/* 相澤から預かった「素直さ・守破離」の教えを、一度だけ教えの一覧に登録する（あとは一覧で編集・削除できる） */
+function ktSeed() {
+  if (S._ktSeeding || !S.settings || (S.settings.ktSeed || {}).sunao1) return; S._ktSeeding = true;
+  const T = ["まずは「守破離」の「守」を徹底する。自己流のアレンジは型を身につけてから。最初は言われた通りの型を100%忠実にコピーすることが、結果的に一番の近道になる", "「素直さ」は最大の才能である。自分の過去のやり方やプライドを一度脇に置き、言われたことをスポンジのように吸収してまずやってみる人が一番伸びる", "アレンジは「言われた通りやってから」にする。最初から自分なりのやり方を混ぜると、うまくいかなかった時に原因が分からなくなる。まずは指示通りにやり切り、改善はその後に考える", "考える前にまず「実験」としてやってみる。納得してから動こうとすると時間がかかる。「まずは1週間だけ言われた通りに試してみる」という実験感覚で動いてみる", "「騙されたと思って」一度そのままやってみる。頭の中で「本当に意味があるのかな？」とブレーキをかけるより、まず手を動かして景色を見てから判断する", "指示の裏にある「意図」をやりながら掴む。なぜこのやり方を指示されたのかは、実際にその通り動いてみて初めて腹落ちすることが多い", "「徹底する力」もプロの実力のうち。難しいことを考えるだけでなく、決まったことや指示されたことをブレずにやり切る「愚直さ」が周囲からの信頼を作る", "まずは「100%再現すること」を目指す。言われたことに対して「自分なりの80%」ではなく、「言われた通りの100%」をそのまま再現することに全力を注ぐ"], up = { 'ktSeed/sunao1': true };
+  T.forEach((t, i) => { const k = push(ref(db, ROOT + '/settings/kimiTeach')).key; up['kimiTeach/' + k] = { t, who: 'all', scene: 'core', at: Date.now() + i }; });
+  update(ref(db, ROOT + '/settings'), up).catch(() => { S._ktSeeding = false; });
 }
 
 /* ----- 入室 ----- */
@@ -1482,7 +1491,7 @@ const HOREN_KIMI_PRAISE = ['流石は、我が君がおっしゃっていた通�
 /* 定義型の教え（〇〇とは、△△）をコメントに織り込むときの短い要約。教えごとに編集欄で上書きできる */
 const KT_SHORT = { '統率': '進み具合を掴み、段取りし、後輩を育てる', '武力': 'プロとしての専門知識', '知力': '工夫と先読みで、最適な策を組み立てる', '政治': '仕組みを整え、連携して採算を意識する', '魅力': '信頼を集める人間力' };
 const KT_DEF = (t) => { const m = String(t || '').match(/^(.{1,8}?)とは、?(.+?)(である|です)?。?$/); return m ? [m[1], m[2]] : null; };
-const KT_SCENES = [['any', 'いつでも'], ['report', '報告・相談'], ['memo', 'メモの書き方'], ['manner', '言葉づかい・礼儀'], ['time', '時間・残業'], ['good', 'よくできた時']];
+const KT_SCENES = [['any', 'いつでも'], ['report', '報告・相談'], ['memo', 'メモの書き方'], ['manner', '言葉づかい・礼儀'], ['time', '時間・残業'], ['good', 'よくできた時'], ['core', '★毎日伝える（特に重要）']];
 /* 日報を後回しにしている時の言葉（はっきりと） */
 const HOREN_LATE = ['はっきり申し上げます。数日まとめての記録では、我が君への報告になりませぬ。その日の戦果は、その日のうちに。', '日報は、記憶の新しいうちに書いてこそ値打ちがございます。後からまとめて書いた日報は、もはや報告ではなく「思い出」でございます。', '「後で書く」は、軍中でもっとも当てにならぬ約束。今日の分は、今日のうちに片付けてしまいましょう。', '遅れて書いた日報は、時間も中身も曖昧になりがち。お客様ごとの損得の数字まで狂ってしまいます。これではなりませぬ。', '我が君は、日々の記録が遅れることを何より嫌われます。せっかくの働きが、記録の遅れで霞んでしまうのは惜しいことでございます。', '孔明は出師の表に「夙夜憂歎」──朝早くから夜遅くまで国を思うと記しました。その孔明に倣い申し上げます。日報は毎日、その日のうちに。', '遅れた記録は、我が君の判断も遅らせます。報・連・相の第一歩は、日報をその日のうちに書くことでございます。', '定時の前に五分、日報を書く時間を取っておくのが得策。習慣にしてしまえば、苦にもなりませぬ。', 'このままでは、我が君に「日報をまとめ書きする将」と覚えられてしまいます。明日からは、その日のうちに参りましょう。', '戦の報告が三日遅れれば、軍は三日分の判断を誤ります。日報の遅れもまた然り。今日からは、その日のうちに記すのが軍の掟でございます。'];
 /* 日報が遅れているのが本人1人だけの時に、こっそり伝える言葉 */
@@ -1620,6 +1629,9 @@ function horenSays(ents, isDay, blankDay, rid, days) {
       else if (nLate <= 3) out.push(['r', pick('tl0f', ['ここだけの話でございますが……', 'そっとお耳に入れます']), head + '遅れている将は、' + call + 'を含めてわずか数名。今のうちに抜け出しておきましょう。', 6]);
       else out.push(['r', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']), head + pick('tl', HOREN_LATE), 6]);
     } }
+  /* ★特に重要な教え（素直さ・守破離など）は、毎日ひとつ必ず伝える */
+  { const CORE = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && x.scene === 'core' && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
+    if (CORE.length) { const q = '「' + esc(pick('ktcore', CORE).t) + '」'; out.push(['b', pick('ktcore0', ['我が君が特に重んじておられそうなこと', '我が君が何度でも念を押されそうなこと', '我が君の根っこにありそうなお考え']), pick('ktcore1', [q + '──我が君が、何度でも念を押されそうなお言葉でございます。言われる前に、肝に銘じておきましょう。', '我が君なら、きっと' + q + 'とお考えになるはず。ここを守れる将こそ、一番伸びるものでございます。', q + '。我が君の教えの根っこは、ここにありそうでございます。まずは言われた通りに、やり切ってみましょう。']), 6]); } }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
   const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
