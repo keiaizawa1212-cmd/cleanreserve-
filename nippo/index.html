@@ -1438,6 +1438,8 @@ const HOREN_LYOFU = ['この日報、天下無双の呂布も恐れおののく�
 const HOREN_BUSHO = ['『春秋』を読み、義を重んじた関羽のごとき文武両道。見事な報告でございます。', '武勇に優れ、主君からの信も厚かった趙雲のよう。報告を欠かさぬ将は、軍に欠かせませぬ。', '武一辺倒から学を積み、「刮目して相待すべし」と言われた呂蒙のごとき成長ぶりでございます。', '書生と侮られながら、大軍を率いて勝った陸遜のように、知と武を兼ね備えた報告でございます。', '孔明が「涼州の上士」と見込んだ姜維のごとく、武と知が揃った報告でございます。', '約束を守り抜いた太史慈のように、信義のある報告。上官の信頼も厚くなりましょう。', '報告・相談を欠かさぬ将こそ、まことの名将。関羽・張飛に並ぶ働きでございます。', '知らせが早く確かな軍は負けませぬ。この報告こそ、勝利の礎でございます。', '報告を好まれる我が君のこと、このような将こそ重く用いられましょう。', '知らせを欠かさぬこの働き、我が君の覚えもいっそうめでたくなることでしょう。'];
 /* メモを書き添えた時のほめ言葉（メモは空欄でもよいが、書けば素晴らしい） */
 const HOREN_MEMO_GOOD = ['メモまで書き添えてあるとは、恐れ入りました。読む者への心配り、まさに名将の器でございます。', '時間だけでなく中身まで記してある。この一手間が、日報を「報告」に変えるのでございます。', 'わざわざ書き添えられたメモ、軍師として嬉しく拝見いたしました。我が君もきっとお喜びになりましょう。', '書かずとも済むところに一言添える──その心がけこそ、報・連・相の極意でございます。', 'このメモがあれば、半年後の自分も、仲間も迷いませぬ。見事な備えでございます。', '中身の分かるメモは、読む者の時間を守ります。軍全体への良き贈り物でございます。', '孔明も、細かな記録を欠かさなかったと伝わります。このメモには、孔明も頷くことでしょう。', '一言のメモに、仕事ぶりの確かさがにじみ出ております。お見事でございます。', 'メモが書かれているだけで、上官は安心して任せられるもの。信頼を積み上げる一筆でございます。', 'これほど丁寧に書き添えてあれば、手厳しい我が君も黙って頷かれることでしょう。'];
+/* お見事の時に、ときどき添える「我が君の見立て通り」の一言 */
+const HOREN_KIMI_PRAISE = ['流石は、我が君がおっしゃっていた通りのお方でございますな。', '我が君が「{n}は頼りになる」と申されていたのも、うなずけます。', '我が君の目に狂いはございませなんだ。', '我が君が{n}を高く買っておられる理由が、よく分かります。', 'この日報を見れば、我が君もさぞ鼻が高いことでしょう。', '「{n}なら大丈夫だ」──我が君のお言葉、まことでございました。', '我が君が日頃おっしゃる通りの働きぶりでございますな。', '流石、我が君が見込まれた将でございます。'];
 const HOREN_DEFAULT = (name) => { const n = String(name || ''); if (/岡本/.test(n)) return 'shibai'; if (/田中/.test(n)) return 'chohi'; if (/木村/.test(n)) return 'junik'; if (/水谷/.test(n)) return 'shoen'; if (/北村/.test(n)) return 'gokokuta'; if (/岡村/.test(n) && /由樹|ゆき|ユキ/.test(n)) return 'getsuei'; if (/岡村/.test(n)) return 'kochu'; return 'none'; };
 function horenPersonaOf(rid) { const r = resById(rid); const k = (S.settings.horen && S.settings.horen[rid]) || HOREN_DEFAULT(r && r.name); return Object.assign({ key: k }, HOREN_PERSONA[k] || HOREN_PERSONA.none); }
 function horenCall(rid, key) { const n = String((resById(rid) || {}).name || '').replace(/\s/g, ''); if (!n) return 'あなた'; if (key === 'getsuei' && n.length > 2) return n.slice(2) + '殿'; return n.slice(0, 2) + '殿'; }
@@ -1562,6 +1564,7 @@ function horenSays(ents, isDay, blankDay, rid, days) {
     repOk.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('、') + '。' + pick('rok', HOREN_BUSHO), 6]);
   /* その人への献策（人ごとの方針） */
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
+  out.forEach((x, i) => { if (x[0] === 'g' && rid && pick('kimi' + i, [1, 0, 0])) x[2] += nm(pick('kimiw' + i, HOREN_KIMI_PRAISE)); });
   if (P.boss) out.forEach((x) => { x[1] = x[1].replace(/上官|我が君/g, P.boss); x[2] = x[2].replace(/上官|我が君/g, P.boss); });
   return out;
 }
