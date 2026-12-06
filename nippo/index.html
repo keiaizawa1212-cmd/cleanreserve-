@@ -1476,6 +1476,8 @@ const KT_DEF = (t) => { const m = String(t || '').match(/^(.{1,8}?)とは、?(.+
 const KT_SCENES = [['any', 'いつでも'], ['report', '報告・相談'], ['memo', 'メモの書き方'], ['manner', '言葉づかい・礼儀'], ['time', '時間・残業'], ['good', 'よくできた時']];
 /* 日報を後回しにしている時の言葉（はっきりと） */
 const HOREN_LATE = ['はっきり申し上げます。数日まとめての記録では、我が君への報告になりませぬ。その日の戦果は、その日のうちに。', '日報は、記憶の新しいうちに書いてこそ値打ちがございます。後からまとめて書いた日報は、もはや報告ではなく「思い出」でございます。', '「後で書く」は、軍中でもっとも当てにならぬ約束。今日の分は、今日のうちに片付けてしまいましょう。', '遅れて書いた日報は、時間も中身も曖昧になりがち。お客様ごとの損得の数字まで狂ってしまいます。これではなりませぬ。', '我が君は、日々の記録が遅れることを何より嫌われます。せっかくの働きが、記録の遅れで霞んでしまうのは惜しいことでございます。', '孔明は出師の表に「夙夜憂歎」──朝早くから夜遅くまで国を思うと記しました。その孔明に倣い申し上げます。日報は毎日、その日のうちに。', '遅れた記録は、我が君の判断も遅らせます。報・連・相の第一歩は、日報をその日のうちに書くことでございます。', '定時の前に五分、日報を書く時間を取っておくのが得策。習慣にしてしまえば、苦にもなりませぬ。', 'このままでは、我が君に「日報をまとめ書きする将」と覚えられてしまいます。明日からは、その日のうちに参りましょう。', '戦の報告が三日遅れれば、軍は三日分の判断を誤ります。日報の遅れもまた然り。今日からは、その日のうちに記すのが軍の掟でございます。'];
+/* 日報が遅れているのが本人1人だけの時に、こっそり伝える言葉 */
+const HOREN_LATE_SOLO = ['実は今、日報が遅れているのは{n}だけでございます。ほかの将は皆、その日のうちに記しておられます。我が君のお耳に入る前に、そっと片付けてしまいましょう。', '声をひそめて申し上げます。軍中で記録が滞っておるのは、{n}おひとりのみ。わたくしが黙っておるうちに、どうか。', '他の将の陣はすでに記録が整っております。残るは{n}の陣のみ……。我が君が気づかれる前に、今のうちでございます。', 'こっそりお伝えいたします。遅れているのは{n}だけ。このままでは目立ってしまいますゆえ、今日のうちに埋めておきましょう。'];
 const HOREN_DEFAULT = (name) => { const n = String(name || ''); if (/岡本/.test(n)) return 'shibai'; if (/田中/.test(n)) return 'chohi'; if (/木村/.test(n)) return 'junik'; if (/水谷/.test(n)) return 'shoen'; if (/北村/.test(n)) return 'gokokuta'; if (/岡村/.test(n) && /由樹|ゆき|ユキ/.test(n)) return 'getsuei'; if (/岡村/.test(n)) return 'kochu'; return 'none'; };
 function horenPersonaOf(rid) { const r = resById(rid); const k = (S.settings.horen && S.settings.horen[rid]) || HOREN_DEFAULT(r && r.name); return Object.assign({ key: k }, HOREN_PERSONA[k] || HOREN_PERSONA.none); }
 function horenCall(rid, key) { const n = String((resById(rid) || {}).name || '').replace(/\s/g, ''); if (!n) return 'あなた'; if (key === 'getsuei' && n.length > 2) return n.slice(2) + '殿'; return n.slice(0, 2) + '殿'; }
@@ -1601,8 +1603,14 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   /* その人への献策（人ごとの方針） */
   /* 日報をタイムリーに付けていない（直近10営業日で、翌々日になっても未入力だった日がある）。岡村由樹子さんは対象外 */
   if (rid && !tlExempt(rid)) { const late = bizDaysBack(10).map((d) => timeliness(rid, d)).filter((x) => x.st === 'late');
-    if (late.length) out.push(['y', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']),
-      late.slice(0, 4).map((x) => md(x.d) + '（' + tlLabel(x) + '）').join('、') + '。' + pick('tl', HOREN_LATE), 6]); }
+    if (late.length) {
+      /* 遅れている人数（対象外の人を除く）。1人だけなら「〇〇殿だけ」、2〜3人なら「わずか数名」とこっそり伝える */
+      const nLate = staffList().filter((r) => !tlExempt(r.id) && bizDaysBack(10).some((d) => timeliness(r.id, d).st === 'late')).length;
+      const head = late.slice(0, 4).map((x) => md(x.d) + '（' + tlLabel(x) + '）').join('、') + '。';
+      if (nLate === 1) out.push(['y', pick('tl0s', ['ここだけの話でございますが……', 'そっとお耳に入れます', '内密に申し上げます']), head + nm(pick('tls', HOREN_LATE_SOLO)), 6]);
+      else if (nLate <= 3) out.push(['y', pick('tl0f', ['ここだけの話でございますが……', 'そっとお耳に入れます']), head + '遅れている将は、' + call + 'を含めてわずか数名。今のうちに抜け出しておきましょう。', 6]);
+      else out.push(['y', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']), head + pick('tl', HOREN_LATE), 6]);
+    } }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
   const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
