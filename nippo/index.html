@@ -307,7 +307,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -1577,12 +1577,18 @@ function horenHTML(rid, days, list) {
   const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
   const all = horenSays(ents, isDay, blankDay, rid, days).sort((a, b) => ({ y: 0, b: 1, g: 2 })[a[0]] - ({ y: 0, b: 1, g: 2 })[b[0]]);
   if (!all.length) return '';
+  /* 本人が「読んだ」を付けた献策はグレーにして覚えておく（文章ごとに記録。日報が変わって文章が変われば、新しい献策として未読に戻る） */
+  const pk = days[0] + '_' + days.length, own = S.me === rid, rd = (((S.hread || {})[rid] || {})[pk]) || {};
+  const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+  const nRead = all.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length;
   const c = COACHES[COACHES.length - 1], PP = horenPersonaOf(rid), PB = PP.boss, CALL = horenCall(rid, PP.key), fx = (s) => (PB ? s.replace(/我が君/g, PB) : s).replace(/\{n\}/g, CALL);
   const L = { y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
     '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + fx(c.tag) + '</span></div><div style="font-size:12px;color:#5c6270">' + (isDay ? 'この日' : 'この期間') + 'の' + fx(c.open) + '</div></div></div>' +
-    all.map(([k, tt, p]) => '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div></div>').join('') +
+    '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
+    all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
+      (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
     '<div style="font-size:11px;color:#9aa0ac;margin-top:4px">※名前はジョークです。実在の人物とは関係ありません。</div></div>';
 }
 function coachHTML() {
@@ -1719,6 +1725,7 @@ document.addEventListener('click', async (ev) => {
     case 'plfill': { let last = ''; for (let i = 0; i < 12; i++) { const x = $('#pm' + i); if (x.value.trim()) last = x.value; else if (last) x.value = last; } toast('空いた月に入れました（保存を押すと確定）'); break; }
     case 'catadd': { const codes = catsSorted().map((x) => +x.code).filter((n) => isFinite(n)); const next = pad4((codes.length ? Math.max(...codes) : 0) + 1); await set(ref(db, ROOT + '/categories/' + uid()), { code: next, name: '新しい区分' }); toast('追加しました。名前を書き換えてください'); break; }
     case 'catdel': { const x = S.cats[t.dataset.k]; if (x && confirm(x.code + ' ' + x.name + ' を削除しますか？')) { await remove(ref(db, ROOT + '/categories/' + t.dataset.k)); toast('削除しました'); } break; }
+    case 'hread': { if (!S.me) break; const r = ref(db, ROOT + '/horenRead/' + S.me + '/' + t.dataset.p + '/' + t.dataset.k); if ((((S.hread || {})[S.me] || {})[t.dataset.p] || {})[t.dataset.k]) await remove(r); else await set(r, Date.now()); break; }
     case 'ratesave': { const v = num($('#rate').value); if (!v) return toast('単価を入れてください'); await update(ref(db, ROOT + '/settings'), { rate: v }); toast('単価を保存しました'); break; }
     case 'pinreset': { const r = resById(t.dataset.id); if (r && confirm(r.name + ' さんの暗証番号を初期化しますか？')) { await remove(ref(db, ROOT + '/pins/' + r.id)); toast('初期化しました'); } break; }
   }
