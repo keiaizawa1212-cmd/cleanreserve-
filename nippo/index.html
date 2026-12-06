@@ -1668,22 +1668,57 @@ function horenRadar(names) { const n = names.length; if (n < 3) return ''; const
   s += '<polygon points="' + poly(R * 0.8) + '" fill="rgba(138,122,46,0.2)" stroke="#8a7a2e" stroke-width="1.5"/>';
   s += names.map((nm, i) => { const p = pt(i, R + 14), c = Math.cos(-Math.PI / 2 + i * 2 * Math.PI / n), an = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle'; return '<text x="' + p[0].toFixed(1) + '" y="' + (p[1] + 4).toFixed(1) + '" font-size="12" fill="#5c6270" text-anchor="' + an + '">' + esc(nm) + '</text>'; }).join('');
   return s + '</svg>'; }
+/* 相澤（我が君）の画面では、各将の日報を総括して「奏上」する（北村さんの画面はこれまでどおり） */
+const isBossRid = (rid) => norm(String((resById(rid) || {}).name || '')) === ADMIN;
+function horenSumSays(days) {
+  const out = [], t = today(), D = days.filter((d) => d <= t), md = (d) => d.slice(5).replace('-', '/');
+  const staff = staffList().filter((r) => !isBossRid(r.id));
+  const nmOf = (r) => esc(horenCall(r.id, horenPersonaOf(r.id).key));
+  const cn = (e) => { const c = e.clientId && e.clientId !== OFFICE.id && S.clients.find((x) => x.id === e.clientId); return c ? c.name : '事務所内'; };
+  const short = (m) => m.length > 24 ? m.slice(0, 24) + '…' : m, mm = (e) => String(e.memo || '').trim();
+  const ln = (r, e) => nmOf(r) + ' ' + (D.length > 1 ? md(e.date) + ' ' : '') + esc(cn(e)) + '「' + esc(short(mm(e))) + '」';
+  const EN = {}; staff.forEach((r) => { EN[r.id] = D.flatMap((d) => dayEntries(r.id, d)).filter((e) => !e.tentative); });
+  /* 日報の遅れ・未入力 */
+  const lateL = staff.filter((r) => !tlExempt(r.id)).map((r) => [r, bizDaysBack(10).map((d) => timeliness(r.id, d)).filter((x) => x.st === 'late')]).filter(([, l]) => l.length);
+  if (lateL.length) out.push(['r', '日報の遅れ・未入力（' + lateL.length + '名）', lateL.map(([r, l]) => nmOf(r) + '：' + l.slice(0, 4).map((x) => md(x.d) + '（' + tlLabel(x) + '）').join('、')).join('<br>') + '<br>ほかの将は、期限内でございます。', 6]);
+  /* 報告・相談の記述 */
+  const REPOK = /報告|共有|相談|連絡|提案|伝達|申し送り|ご案内|説明|完了|提出|納品|申告済|送付済|発送|終了|完成|承認/;
+  const repL = staff.flatMap((r) => EN[r.id].filter((e) => REPOK.test(mm(e))).map((e) => [r, e]));
+  if (repL.length) out.push(['p', '報告・相談の記述（' + repL.length + '件）', repL.slice(0, 8).map(([r, e]) => ln(r, e)).join('<br>') + (repL.length > 8 ? '<br>ほか ' + (repL.length - 8) + ' 件' : ''), 6]);
+  /* 気がかりな記述 */
+  const WORRY = /税務調査|調査|指摘|クレーム|苦情|トラブル|ミス|誤り|間違|遅れ|遅延|未着|未提出|催促|督促|延滞|至急|期限|保留|解約|値下げ|不満|紛失|漏れ|待ち|待って|未回収|依頼中|問い合わせ中|返信なし|返事なし|連絡つかず/;
+  const worL = staff.flatMap((r) => EN[r.id].filter((e) => WORRY.test(mm(e))).map((e) => [r, e]));
+  if (worL.length) out.push(['p', '気がかりな記述（' + worL.length + '件）', worL.slice(0, 8).map(([r, e]) => ln(r, e)).join('<br>') + '<br>念のため、我が君のお耳に入れておきます。', 6]);
+  /* 残業・長陣 */
+  const otL = staff.map((r) => { const H = hoursOf(r.id); let m = 0; const by = {}; EN[r.id].forEach((e) => { if (e.noOt) return; const x = isOffDay(e.date) ? dur(e) : Math.max(0, Math.min(dur(e), toMin(e.end) - H.e)); if (x > 0) { m += x; by[cn(e)] = (by[cn(e)] || 0) + x; } }); const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0]; return [r, m, top]; }).filter(([, m]) => m >= 30).sort((a, b) => b[1] - a[1]);
+  if (otL.length) out.push(['p', '残業・長陣（' + otL.length + '名）', otL.map(([r, m, top]) => nmOf(r) + ' ' + hm0(m) + (top ? '（主に' + esc(top[0]) + '）' : '')).join('、') + '。', 6]);
+  /* 本日の殊勲：メモがいちばん充実していた将 */
+  const memoR = staff.map((r) => { const l = EN[r.id].filter((e) => dur(e) >= 15); const ok = l.filter((e) => mm(e).length >= 8).length; return [r, l.length, l.length ? ok / l.length : 0]; }).filter(([, n]) => n >= 3).sort((a, b) => b[2] - a[2] || b[1] - a[1]);
+  if (memoR.length && memoR[0][2] >= 0.5) out.push(['g', (D.length > 1 ? 'この期間' : 'この日') + 'の殊勲', 'メモが最も充実していたのは' + nmOf(memoR[0][0]) + '（' + memoR[0][1] + '件中 ' + Math.round(memoR[0][2] * 100) + '% 記入）。お褒めの言葉をかけてやれば、ますます励むことでしょう。', 6]);
+  /* 献策の既読状況 */
+  const pk = days[0] + '_' + days.length, isDay = days.length === 1;
+  const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
+  const rdL = staff.map((r) => { const ents = EN[r.id]; const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t; const a = horenSays(ents, isDay, blankDay, r.id, days); const rd = (((S.hread || {})[r.id] || {})[pk]) || {}; return [r, a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length, a.length]; }).filter(([, , n]) => n);
+  if (rdL.length) out.push(['p', '献策の既読状況', rdL.map(([r, k, n]) => nmOf(r) + ' ' + k + '/' + n).join('・') + '。', 6]);
+  if (!out.length) out.push(['p', '特に奏上すべきことはございませぬ', '各将、滞りなく務めております。', 6]);
+  return out;
+}
 function horenHTML(rid, days, list) {
   const t = today(), past = days.filter((d) => d <= t);
   if (!past.length) return '';
   const ents = list.filter((e) => e.date <= t), isDay = days.length === 1;
   const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
-  const all = horenSays(ents, isDay, blankDay, rid, days).sort((a, b) => ({ r: -1, y: 0, b: 1, g: 2 })[a[0]] - ({ r: -1, y: 0, b: 1, g: 2 })[b[0]]);
+  const BOSS = isBossRid(rid), all = (BOSS ? (() => { try { return horenSumSays(days); } catch (er) { console.error(er); return [['p', '総括の作成でつまずきました', esc(String(er)), 6]]; } })() : horenSays(ents, isDay, blankDay, rid, days)).sort((a, b) => ({ r: -1, p: 0, y: 0, b: 1, g: 2 })[a[0]] - ({ r: -1, p: 0, y: 0, b: 1, g: 2 })[b[0]]);
   if (!all.length) return '';
   /* 本人が「読んだ」を付けた献策はグレーにして覚えておく（文章ごとに記録。日報が変わって文章が変われば、新しい献策として未読に戻る） */
   const pk = days[0] + '_' + days.length, own = S.me === rid, rd = (((S.hread || {})[rid] || {})[pk]) || {};
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
   const nRead = all.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length;
   const c = COACHES[COACHES.length - 1], PP = horenPersonaOf(rid), PB = PP.boss, CALL = horenCall(rid, PP.key), fx = (s) => (PB ? s.replace(/我が君/g, PB) : s).replace(/\{n\}/g, CALL);
-  const L = { r: 'ご忠告', y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { r: '#fee2e2;color:#b42318', y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
+  const L = { r: 'ご忠告', p: 'ご報告', y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { p: '#ede9fe;color:#6d28d9', r: '#fee2e2;color:#b42318', y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
-    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + fx(c.tag) + '</span></div><div style="font-size:12px;color:#5c6270">' + (isDay ? 'この日' : 'この期間') + 'の' + fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1]) + '</div></div></div>' + horenDefsHTML(rid) +
+    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + fx(c.tag) + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) +
     '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
       (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
