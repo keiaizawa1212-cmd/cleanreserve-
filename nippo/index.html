@@ -319,6 +319,7 @@ async function boot() {
     S.clients = Object.entries(S.mclients || {}).map(([id, c]) => ({ ...c, id, staff: (S.kapStaff || {})[id] || '' }))
       .filter((c) => c.name && !(c.apps && c.apps.nippo === false)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
   };
+  onValue(ref(db, 'reservations'), (s) => { S.resvLeave = Object.values(s.val() || {}).filter((x) => x && x.type === '休暇' && x.date).map((x) => ({ rid: String(x.resourceId), date: x.date, start: x.start || '', end: x.end || '', purpose: String(x.purpose || '') })); dataRender(); }, () => {});
   onValue(ref(db, 'yukyu/dayreqs'), (s) => { S.ydays = s.val() || {}; dataRender(); }, () => {});
   onValue(ref(db, 'yukyu/reqs'), (s) => { S.yhours = s.val() || {}; dataRender(); }, () => {});
   onValue(ref(db, 'master/clients'), (s) => { S.mclients = s.val() || {}; rebuild(); S.ready.clients = true; dataRender(); }, () => { S.ready.clients = true; toast('会社一覧を読み込めませんでした'); dataRender(); });
@@ -489,7 +490,7 @@ function dayHTML() {
       ? '<b style="font-size:' + (rowH < 34 ? 12 : 13.5) + 'px">' + shortDate(d) + '</b><span style="margin-left:auto;color:#5c6270;font-size:12px">' + (dt ? hm(dt) : '') + '</span>'
       : '<i class="dot" style="width:12px;height:12px;background:' + colorOf(rid) + '"></i><b style="font-size:15px">' + esc(r.name || '') + '</b>';
     return '<div class="tl-row' + rowCls + (multi && wd === 6 ? ' sat' : '') + (multi && wd === 0 ? ' sun' : '') + (multi && d === today() ? ' today' : '') + '" style="' + (multi ? 'height:' + rowH + 'px' : '') + '">' +
-      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + (multi && otDay(rid, d).late ? '<span title="遅刻 ' + otDay(rid, d).late + '分" style="margin-left:4px">⏰</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
+      '<div class="tl-lab">' + lab + (multi && dayGaps(rid, d).miss.length ? '<span title="勤務時間に未入力があります" style="color:#dc2626;font-weight:800;margin-left:4px">⚠</span>' : '') + (multi && otDay(rid, d).late ? '<span title="遅刻 ' + otDay(rid, d).late + '分" style="margin-left:4px">⏰</span>' : '') + '</div><div class="track" data-date="' + d + '">' + slots + lunchHTML(rid, d) + leaveHTML(rid, d) + gapsHTML(rid, d) + blocksHTML(rid, l) + '<div class="sel" style="display:none"></div></div></div>';
   }).join('');
   const tableRows = list.map((e) => { const c = clientById(e.clientId); return '<tr data-act="edit" data-id="' + e.id + '" data-date="' + e.date + '" style="cursor:pointer">' + (multi ? '<td style="white-space:nowrap">' + shortDate(e.date) + '</td>' : '') + '<td>' + (e.tentative ? '<span style="color:#b45309;font-weight:700">（仮）</span>' : '') + e.start + '〜' + e.end + '</td><td>' + (c ? esc(c.name) : '<span class="err">未入力</span>') + '</td><td>' + (e.catCode ? esc(e.catCode + ' ' + catName(e.catCode)) : '<span class="err">未入力</span>') + '</td><td style="color:#5c6270">' + esc(e.memo || '') + '</td><td class="num"><b>' + hrs(dur(e)) + '</b>' + (lunchCut(e) ? '<div style="font-size:11px;color:#8a7a2e;font-weight:600">昼休み' + lunchCut(e) + '分除く</div>' : '') + '</td></tr>'; }).join('');
   const title = multi ? dateLabel(days[0]) + ' 〜 ' + dateLabel(days[days.length - 1]) : dateLabel(S.date);
@@ -538,12 +539,20 @@ function jpHolidays(y) {
 const isOffDay = (d) => { const w = new Date(d + 'T00:00:00').getDay(), md = d.slice(5); return w === 0 || w === 6 || jpHolidays(+d.slice(0, 4)).has(d) || md >= '12-29' || md <= '01-04'; };   /* 年末年始：12/29〜1/4（仕事始めは1/5） */
 /* 区間の引き算 */
 const ivSub = (base, cut) => { let out = base.slice(); cut.forEach(([a, b]) => { const n = []; out.forEach(([x, y]) => { if (b <= x || a >= y) n.push([x, y]); else { if (a > x) n.push([x, a]); if (b < y) n.push([b, y]); } }); out = n; }); return out; };
-function leaveIv(rid, d) {
+/* 申一郎の有給（1日・半休）と時間有休（申請中・承認済み） */
+function shinLeaveIv(rid, d) {
   const out = [];
   Object.values(S.ydays || {}).forEach((r) => { if (r.rid !== rid || !['pending', 'approved'].includes(r.status)) return; const to = r.kind === 'full' ? (r.to || r.from) : r.from; if (d < r.from || d > to) return; out.push(r.kind === 'am' ? [9 * 60, 12 * 60] : r.kind === 'pm' ? [13 * 60, 17 * 60] : [0, 24 * 60]); });
   Object.values(S.yhours || {}).forEach((r) => { if (r.rid === rid && r.date === d && ['pending', 'approved'].includes(r.status)) out.push([(+r.start) * 60, (+r.end) * 60]); });
   return out;
 }
+/* Re三郎の「休暇」の予定（時間がなければ勤務時間まるごと） */
+const resvLeaveList = (rid, d) => (S.resvLeave || []).filter((x) => x.rid === String(rid) && x.date === d);
+const resvLeaveIv = (rid, d) => resvLeaveList(rid, d).map((x) => [x.start ? toMin(x.start) : 0, x.end ? toMin(x.end) : 24 * 60]);
+/* 休み（Re三郎の休暇＋申一郎の有給・時間休） */
+const leaveIv = (rid, d) => resvLeaveIv(rid, d).concat(shinLeaveIv(rid, d));
+/* 勤務時間がまるごと休みの日（1日休み） */
+const fullLeave = (rid, d) => { const lv = leaveIv(rid, d); return lv.length > 0 && ivSub(workIvOf(rid), lv).length === 0; };
 /* その日の未入力（勤務時間内）と、記録と記録の間の空き（勤務時間外） */
 function dayGaps(rid, d) {
   const ents = dayEntries(rid, d).map((e) => [toMin(e.start), toMin(e.end)]);
@@ -592,6 +601,13 @@ function dayStatusHTML(rid, days) {
   return out;
 }
 /* 昼休み（12:00〜13:00）は平日に自動で表示（記録ではないので工数には入らない）。その時間に記録があれば出さない */
+/* 休暇（Re三郎の休暇・申一郎の有給／時間休）をタイムラインに表示（記録ではないので工数には入らない） */
+function leaveHTML(rid, d) {
+  const span = (H1 - H0) * 60, h = hoursOf(rid), clip = ([a, b]) => [Math.max(a, H0 * 60, h.s), Math.min(b, H1 * 60, h.e)];
+  const R = resvLeaveList(rid, d).map((x) => [...clip([x.start ? toMin(x.start) : 0, x.end ? toMin(x.end) : 24 * 60]), '休暇' + (x.purpose ? '：' + x.purpose : '') + '（Re三郎）']);
+  const Sh = ivSub(shinLeaveIv(rid, d).map(clip), R.map(([a, b]) => [a, b])).map(([a, b]) => [a, b, '有給・時間休（申一郎）']);
+  return R.concat(Sh).filter(([a, b]) => b > a).map(([a, b, t]) => '<div class="lunch" style="left:' + ((a - H0 * 60) / span * 100) + '%;width:' + ((b - a) / span * 100) + '%;background:#ecfdf5;border-color:#6ee7b7;color:#047857" title="' + esc(t) + '"><span>🌴 休暇</span></div>').join('');
+}
 function lunchHTML(rid, d) {
   if (isOffDay(d) || noLunchOf(rid)) return '';
   const L0 = 12 * 60, L1 = 13 * 60;
@@ -1245,6 +1261,7 @@ const nextBiz = (d) => { let x = addDays(d, 1); for (let i = 0; i < 20 && isOffD
 const tlDue = (d) => nextBiz(nextBiz(d)); /* この日の0:00を過ぎても未入力なら遅れ */
 function bizDaysBack(n) { const out = []; let x = addDays(today(), -1); for (let i = 0; i < 60 && out.length < n && x >= TL_START; i++) { if (!isOffDay(x) && tlDue(x) <= today()) out.push(x); x = addDays(x, -1); } return out; }
 function timeliness(rid, d) {
+  if (fullLeave(rid, d)) return { d, st: 'leave' };
   const dl = new Date(tlDue(d) + 'T00:00:00').getTime(), ents = dayEntries(rid, d).filter((e) => !e.tentative);
   if (!ents.length) return { d, st: 'late', none: true };
   const first = Math.min(...ents.map((e) => e.createdAt || e.updatedAt || Infinity));
@@ -1721,7 +1738,7 @@ function horenSumSays(days) {
   /* 献策の既読状況 */
   const pk = days[0] + '_' + days.length, isDay = days.length === 1;
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
-  const rdL = staff.map((r) => { const ents = EN[r.id]; const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t; const a = horenSays(ents, isDay, blankDay, r.id, days); const rd = (((S.hread || {})[r.id] || {})[pk]) || {}; return [r, a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length, a.length]; }).filter(([, , n]) => n);
+  const rdL = staff.map((r) => { const ents = EN[r.id]; const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t && !fullLeave(r.id, days[0]); const a = horenSays(ents, isDay, blankDay, r.id, days); const rd = (((S.hread || {})[r.id] || {})[pk]) || {}; return [r, a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length, a.length]; }).filter(([, , n]) => n);
   if (rdL.length) out.push(['p', '献策の既読状況', rdL.map(([r, k, n]) => nmOf(r) + ' ' + k + '/' + n).join('・') + '。', 6]);
   if (!out.length) out.push(['p', '特に奏上すべきことはございませぬ', '各将、滞りなく務めております。', 6]);
   return out;
@@ -1730,7 +1747,7 @@ function horenHTML(rid, days, list) {
   const t = today(), past = days.filter((d) => d <= t);
   if (!past.length) return '';
   const ents = list.filter((e) => e.date <= t), isDay = days.length === 1;
-  const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
+  const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t && !fullLeave(rid, days[0]);
   const BOSS = isBossRid(rid), all = (BOSS ? (() => { try { return horenSumSays(days); } catch (er) { console.error(er); return [['p', '総括の作成でつまずきました', esc(String(er)), 6]]; } })() : horenSays(ents, isDay, blankDay, rid, days)).sort((a, b) => ({ r: -1, p: 0, y: 0, b: 1, g: 2, v: 3 })[a[0]] - ({ r: -1, p: 0, y: 0, b: 1, g: 2, v: 3 })[b[0]]);
   if (!all.length) return '';
   /* 本人が「読んだ」を付けた献策はグレーにして覚えておく（文章ごとに記録。日報が変わって文章が変われば、新しい献策として未読に戻る） */
