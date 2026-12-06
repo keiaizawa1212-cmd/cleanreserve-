@@ -1614,9 +1614,9 @@ function horenSays(ents, isDay, blankDay, rid, days) {
       /* 遅れている人数（対象外の人を除く）。1人だけなら「〇〇殿だけ」、2〜3人なら「わずか数名」とこっそり伝える */
       const nLate = staffList().filter((r) => !tlExempt(r.id) && bizDaysBack(10).some((d) => timeliness(r.id, d).st === 'late')).length;
       const head = late.slice(0, 4).map((x) => md(x.d) + '（' + tlLabel(x) + '）').join('、') + '。';
-      if (nLate === 1) out.push(['y', pick('tl0s', ['ここだけの話でございますが……', 'そっとお耳に入れます', '内密に申し上げます']), head + nm(pick('tls', HOREN_LATE_SOLO)), 6]);
-      else if (nLate <= 3) out.push(['y', pick('tl0f', ['ここだけの話でございますが……', 'そっとお耳に入れます']), head + '遅れている将は、' + call + 'を含めてわずか数名。今のうちに抜け出しておきましょう。', 6]);
-      else out.push(['y', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']), head + pick('tl', HOREN_LATE), 6]);
+      if (nLate === 1) out.push(['r', pick('tl0s', ['ここだけの話でございますが……', 'そっとお耳に入れます', '内密に申し上げます']), head + nm(pick('tls', HOREN_LATE_SOLO)), 6]);
+      else if (nLate <= 3) out.push(['r', pick('tl0f', ['ここだけの話でございますが……', 'そっとお耳に入れます']), head + '遅れている将は、' + call + 'を含めてわずか数名。今のうちに抜け出しておきましょう。', 6]);
+      else out.push(['r', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']), head + pick('tl', HOREN_LATE), 6]);
     } }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
@@ -1652,14 +1652,14 @@ function horenHTML(rid, days, list) {
   if (!past.length) return '';
   const ents = list.filter((e) => e.date <= t), isDay = days.length === 1;
   const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t;
-  const all = horenSays(ents, isDay, blankDay, rid, days).sort((a, b) => ({ y: 0, b: 1, g: 2 })[a[0]] - ({ y: 0, b: 1, g: 2 })[b[0]]);
+  const all = horenSays(ents, isDay, blankDay, rid, days).sort((a, b) => ({ r: -1, y: 0, b: 1, g: 2 })[a[0]] - ({ r: -1, y: 0, b: 1, g: 2 })[b[0]]);
   if (!all.length) return '';
   /* 本人が「読んだ」を付けた献策はグレーにして覚えておく（文章ごとに記録。日報が変わって文章が変われば、新しい献策として未読に戻る） */
   const pk = days[0] + '_' + days.length, own = S.me === rid, rd = (((S.hread || {})[rid] || {})[pk]) || {};
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
   const nRead = all.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length;
   const c = COACHES[COACHES.length - 1], PP = horenPersonaOf(rid), PB = PP.boss, CALL = horenCall(rid, PP.key), fx = (s) => (PB ? s.replace(/我が君/g, PB) : s).replace(/\{n\}/g, CALL);
-  const L = { y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
+  const L = { r: 'ご忠告', y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { r: '#fee2e2;color:#b42318', y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
     '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + fx(c.tag) + '</span></div><div style="font-size:12px;color:#5c6270">' + (isDay ? 'この日' : 'この期間') + 'の' + fx(c.open) + '</div></div></div>' + horenDefsHTML(rid) +
