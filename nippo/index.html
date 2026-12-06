@@ -1221,23 +1221,26 @@ async function plSave() {
 }
 
 /* ----- 作業区分・設定（管理者） ----- */
-/* 日報をタイムリーに記録しているか：その日の記録を、翌営業日の10:00までに付けていれば「期限内」 */
+/* 日報をタイムリーに記録しているか：その日の分を、2日後（翌々日）になるまでに付けていれば「期限内」。
+   例：6日の分は、8日の0:00になっても未入力なら「遅れ」。出社が不定期の岡村由樹子さんは対象外 */
 const TL_START = '2026-12-01';
-const nextBiz = (d) => { let x = addDays(d, 1); for (let i = 0; i < 14 && isOffDay(x); i++) x = addDays(x, 1); return x; };
-function bizDaysBack(n) { const out = []; let x = addDays(today(), -1); for (let i = 0; i < 60 && out.length < n && x >= TL_START; i++) { if (!isOffDay(x)) out.push(x); x = addDays(x, -1); } return out; }
+const tlExempt = (rid) => { const n = String((resById(rid) || {}).name || ''); return /岡村/.test(n) && /由樹|ゆき|ユキ/.test(n); };
+function bizDaysBack(n) { const out = []; let x = addDays(today(), -2); for (let i = 0; i < 60 && out.length < n && x >= TL_START; i++) { if (!isOffDay(x)) out.push(x); x = addDays(x, -1); } return out; }
 function timeliness(rid, d) {
-  const ents = dayEntries(rid, d).filter((e) => !e.tentative);
-  if (!ents.length) return { d, st: 'none' };
-  const first = Math.min(...ents.map((e) => e.createdAt || e.updatedAt || Infinity)); if (!isFinite(first)) return { d, st: 'ok' };
-  if (first <= new Date(nextBiz(d) + 'T10:00:00').getTime()) return { d, st: 'ok' };
-  const rd = ymd(new Date(first)); let n = 0, x = d; while (x < rd && n < 60) { x = nextBiz(x); n++; }
-  return { d, st: 'late', lag: Math.max(1, n), at: first };
+  const dl = new Date(addDays(d, 2) + 'T00:00:00').getTime(), ents = dayEntries(rid, d).filter((e) => !e.tentative);
+  if (!ents.length) return { d, st: 'late', none: true };
+  const first = Math.min(...ents.map((e) => e.createdAt || e.updatedAt || Infinity));
+  if (!isFinite(first) || first < dl) return { d, st: 'ok' };
+  return { d, st: 'late', lag: Math.max(2, Math.floor((first - new Date(d + 'T00:00:00').getTime()) / 86400000)), at: first };
 }
+const tlLabel = (x) => x.none ? '未入力' : x.lag + '日後に記録';
 function timelyHTML() {
   const days = bizDaysBack(20); if (!days.length) return '';
-  const rows = staffList().map((r) => { const L = days.map((d) => timeliness(r.id, d)), ok = L.filter((x) => x.st === 'ok').length, late = L.filter((x) => x.st === 'late'), none = L.filter((x) => x.st === 'none').length, avg = late.length ? (late.reduce((s, x) => s + x.lag, 0) / late.length).toFixed(1) : '−';
-    return '<tr><td><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + '</td><td class="num">' + ok + '</td><td class="num" style="' + (late.length ? 'color:#b42318;font-weight:700' : '') + '">' + late.length + '</td><td class="num">' + avg + '</td><td class="num" style="color:#8a8f9c">' + none + '</td><td style="font-size:12px;color:#5c6270">' + late.slice(0, 5).map((x) => shortDate(x.d) + '（' + x.lag + '日後）').join('、') + '</td></tr>'; }).join('');
-  return '<div class="panel pad"><h2>日報の記録タイミング（直近' + days.length + '営業日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>期限内</th><th>遅れ</th><th>平均の遅れ（日）</th><th>記録なし</th><th>遅れた日</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="hint" style="margin-top:8px">その日の記録を、翌営業日の朝10:00までに付けていれば「期限内」です。最初に記録した時刻で判定します（12/1以降が対象）。「記録なし」は休み・有給の日も含みます。Re三郎から取り込んだ（仮）のままの記録は、まだ記録していない扱いです。</p></div>';
+  const rows = staffList().map((r) => { const dot = '<td><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + '</td>';
+    if (tlExempt(r.id)) return '<tr>' + dot + '<td colspan="4" style="color:#8a8f9c">対象外（出社が不定期のため）</td></tr>';
+    const L = days.map((d) => timeliness(r.id, d)), ok = L.filter((x) => x.st === 'ok').length, late = L.filter((x) => x.st === 'late'), nn = late.filter((x) => x.none).length;
+    return '<tr>' + dot + '<td class="num">' + ok + '</td><td class="num" style="' + (late.length ? 'color:#b42318;font-weight:700' : '') + '">' + late.length + '</td><td class="num">' + nn + '</td><td style="font-size:12px;color:#5c6270">' + late.slice(0, 6).map((x) => shortDate(x.d) + '（' + tlLabel(x) + '）').join('、') + '</td></tr>'; }).join('');
+  return '<div class="panel pad"><h2>日報の記録タイミング（直近' + days.length + '営業日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>期限内</th><th>遅れ</th><th>うち未入力</th><th>遅れた日</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="hint" style="margin-top:8px">その日の分を、翌々日の0:00までに付けていれば「期限内」です（例：6日の分は、8日になっても未入力なら「遅れ」）。最初に記録した時刻で判定し、12/1以降の営業日が対象です。Re三郎から取り込んだ（仮）のままの記録は未入力の扱いです。休み・有給の日も未入力として数えるので、日付を見て確認してください。岡村由樹子さんは出社が不定期のため対象外です。</p></div>';
 }
 function adminHTML() {
   const rows = catsSorted().map((x) => '<tr><td><input class="input" style="width:90px" data-cat="' + x.key + '" data-f="code" value="' + esc(x.code) + '"></td><td><input class="input" style="width:100%" data-cat="' + x.key + '" data-f="name" value="' + esc(x.name) + '"></td><td><button class="btn sm danger" data-act="catdel" data-k="' + x.key + '">削除</button></td></tr>').join('');
@@ -1596,10 +1599,10 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   if (repOk.length) out.push(['g', pick('rok0', ['報告が行き届いております', '文武両道の報告でございます', '知らせが確かでございます']),
     repOk.slice(0, 2).map((e) => md(e.date) + ' ' + esc(cn(e)) + '「' + esc(short(mm(e))) + '」').join('、') + '。' + pick('rok', HOREN_BUSHO), 6]);
   /* その人への献策（人ごとの方針） */
-  /* 日報をタイムリーに付けていない（直近10営業日で、翌営業日10時を過ぎて記録した日がある） */
-  if (rid) { const late = bizDaysBack(10).map((d) => timeliness(rid, d)).filter((x) => x.st === 'late');
+  /* 日報をタイムリーに付けていない（直近10営業日で、翌々日になっても未入力だった日がある）。岡村由樹子さんは対象外 */
+  if (rid && !tlExempt(rid)) { const late = bizDaysBack(10).map((d) => timeliness(rid, d)).filter((x) => x.st === 'late');
     if (late.length) out.push(['y', pick('tl0', ['日報が後回しになっております（直近10日で ' + late.length + ' 日）', '記録が遅れている日がございます（' + late.length + ' 日）', '日報は、その日のうちに']),
-      late.slice(0, 4).map((x) => md(x.d) + '（' + x.lag + '営業日後に記録）').join('、') + '。' + pick('tl', HOREN_LATE), 6]); }
+      late.slice(0, 4).map((x) => md(x.d) + '（' + tlLabel(x) + '）').join('、') + '。' + pick('tl', HOREN_LATE), 6]); }
   if (P.focus.length && (ents.length || blankDay)) out.push(['b', pick('pt0', [call + 'への献策', call + 'に一言', '軍師より' + call + 'へ']), nm(pick('pf', P.focus)), 6]);
   /* 我が君の教え（相澤が書きためた考え）を、合う場面の「ご提案」「お見事」のコメントに織り込む */
   const TEACH = Object.values((S.settings && S.settings.kimiTeach) || {}).filter((x) => x && x.t && (!x.who || x.who === 'all' || x.who === rid) && !(P.skipTeach && P.skipTeach.test(x.t)));
