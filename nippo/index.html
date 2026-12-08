@@ -338,7 +338,7 @@ function dataRender() {
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pending && !S.dlg) { const a = document.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) { S.pending = false; render(); } } }, 50));
 function render() {
-  S.pending = false;
+  S.pending = false; S._kc = {};
   if (!S.ready.res || !S.ready.nippo) return;
   if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
   if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
@@ -364,7 +364,7 @@ function render() {
     '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span>' +
     '<span class="chip"><i class="dot" style="background:' + colorOf(r.id) + '"></i>' + esc(r.name) + (isAdmin() ? '（管理者）' : '') + ' で入室中</span>' +
     '<button class="btn sm" data-act="logout">退室</button></nav>' +
-    '<div class="wrap">' + body + '</div>' + (S.dlg ? dlgHTML() : '');
+    '<div class="wrap">' + body + '</div>' + (S.dlg ? dlgHTML() : '') + (S.kseki && isAdmin() ? ksekiMonthHTML() : '');
   if (keepOpen.length) document.querySelectorAll('#app details>summary').forEach((x) => { if (keepOpen.includes(x.textContent)) x.parentElement.open = true; });
   afterRender();
   if (keepY) window.scrollTo(0, keepY);
@@ -1775,8 +1775,141 @@ function horenSumSays(days) {
   const hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); };
   const rdL = staff.map((r) => { const ents = EN[r.id]; const blankDay = isDay && !ents.length && !isOffDay(days[0]) && days[0] === t && !fullLeave(r.id, days[0]); const a = horenSays(ents, isDay, blankDay, r.id, days); const rd = (((S.hread || {})[r.id] || {})[pk]) || {}, ra = days[days.length - 1] <= HREAD_UPTO; return [r, a.filter(([, tt, p]) => ra || rd[hk(tt + '|' + p)]).length, a.length]; }).filter(([, , n]) => n);
   if (rdL.length) out.push(['p', '献策の既読状況', rdL.map(([r, k, n]) => nmOf(r) + ' ' + k + '/' + n).join('・') + '。', 6]);
+  { const pv = ymAdd(ymOf(days[0]), -1); if (+days[0].slice(8, 10) <= 5 && pv >= ymOf(K_START)) out.push(['p', '先月の功績録が揃いました', ymLabel(pv) + '分の月次功績録が確定いたしました。下の「📜 功績録」の一覧の「📋 月次」から、各将の一枚をご覧くださいませ。', 6]); }
   if (!out.length) out.push(['p', '特に奏上すべきことはございませぬ', '各将、滞りなく務めております。', 6]);
   return out;
+}
+/* ===== 功績録（日誌の通信簿）：12/9から集計。本人は秘書軍師の欄の一番下（その日を終業時刻まで付けたら開く）、相澤は総括に全員の一覧と月次功績録 ===== */
+const K_START = '2026-12-09';
+const K_KW = /請求|郵送|発送|給与|給料|電話|来客|受付|備品|入金|振込|支払|経理|銀行|書類|ファイル|整理|印刷|スキャン|コピー|社保|保険|年末調整|源泉|総務|伝票|領収|切手|宅配|手続|届出|会計|記帳|労務/;
+const kSupport = (rid) => /木村/.test(String((resById(rid) || {}).name || ''));
+const kTargets = () => staffList().filter((r) => norm(r.name) !== ADMIN && Object.keys(S.entries[r.id] || {}).length);
+const kIvLen = (iv) => iv.reduce((s, [a, b]) => s + Math.max(0, b - a), 0);
+const kOver = (e, a, b) => Math.max(0, Math.min(toMin(e.end), b) - Math.max(toMin(e.start), a));
+/* 1日分の材料（その日の終わりまでの記録） */
+function kDay(rid, d) {
+  const ck = rid + '|' + d; S._kc = S._kc || {}; if (S._kc[ck]) return S._kc[ck];
+  const t = today(), off = d < K_START || d > t || isOffDay(d) || fullLeave(rid, d);
+  const E = dayEntries(rid, d).filter((e) => !e.tentative), mm = (e) => String(e.memo || '').trim();
+  let need = ivSub(workIvOf(rid), leaveIv(rid, d)); if (d === t) { const n = new Date(); need = ivSub(need, [[n.getHours() * 60 + n.getMinutes(), 24 * 60]]); }
+  const oe = hoursOf(rid).e, isOff = (e) => !e.clientId || e.clientId === OFFICE.id;
+  const x = { d, off, need: off ? 0 : kIvLen(need), rec: 0, cli: 0, ofc: 0, recIn: 0, cliIn: 0, ofcIn: 0, ot: 0, otCli: 0, otMemo: 0, n: E.length, memo: 0, kw: 0, m15: 0, m15m: 0, same: false, rdN: 0, rdK: 0 };
+  E.forEach((e) => { const m = dur(e), o = kOver(e, oe, 24 * 60), mi = off ? 0 : need.reduce((q, [a, b]) => q + kOver(e, a, b), 0); x.recIn += mi; if (isOff(e)) x.ofcIn += mi; else x.cliIn += mi; x.rec += m; if (isOff(e)) x.ofc += m; else x.cli += m; x.ot += o; if (!isOff(e)) x.otCli += o; if (mm(e)) { x.otMemo += o; x.memo++; if (K_KW.test(mm(e))) x.kw++; } if (m >= 15) { x.m15++; if (mm(e)) x.m15m++; } if (e.createdAt && ymd(new Date(e.createdAt)) === d) x.same = true; });
+  if (!off && d < t) { try { const blank = false, a = horenSays(E, true, blank, rid, [d]), rd = (((S.hread || {})[rid] || {})[d + '_1']) || {}, hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); }; x.rdN = a.length; x.rdK = d <= HREAD_UPTO ? a.length : a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length; } catch (er) { console.error(er); } }
+  return (S._kc[ck] = x);
+}
+/* 当日入力の連続日数（その日まで。まだ付けていない今日は数えずに前日から） */
+function kStreak(rid, d) {
+  let n = 0, x = d;
+  for (let i = 0; i < 120 && x >= K_START; i++, x = addDays(x, -1)) { const k = kDay(rid, x); if (k.off) continue; if (k.same) n++; else if (x === today()) continue; else break; }
+  return n;
+}
+const kClamp = (v) => Math.max(0, Math.min(10, Math.round(v)));
+const kHi = (r, top, step) => r >= top ? 10 : kClamp(10 - Math.ceil((top - r) / step - 1e-9));   /* topで★10、stepごとに★-1 */
+const kLo = (r, top, step) => r <= top ? 10 : kClamp(10 - Math.ceil((r - top) / step - 1e-9));
+const pct = (r) => Math.round(r * 100) + '%';
+/* 期間の材料をまとめて★にする。戻り値：[[軸名, [[項目, ★ or null, 中身], …]], …] */
+function kScore(rid, ds, asOf) {
+  const L = ds.map((d) => kDay(rid, d)).filter((k) => !k.off), sum = (f) => L.reduce((s, k) => s + f(k), 0);
+  const need = sum((k) => k.need), rec = sum((k) => k.rec), cli = sum((k) => k.cli), recIn = sum((k) => k.recIn), cliIn = sum((k) => k.cliIn), ofc = sum((k) => k.ofcIn), ot = sum((k) => k.ot), n = sum((k) => k.n);
+  const wd = L.filter((k) => !(k.d === today() && !k.same)), same = wd.filter((k) => k.same).length, m15 = sum((k) => k.m15), rdN = sum((k) => k.rdN), st = kStreak(rid, asOf);
+  const A = kSupport(rid)
+    ? ['事務所を支える度', [
+      ['支え稼働率', need ? kHi(recIn / need, 0.8, 0.08) : null, need ? '勤務の ' + pct(recIn / need) : '—'],
+      ['雑務のメモ', n ? kHi(sum((k) => k.memo) / n, 0.9, 0.09) : null, n ? pct(sum((k) => k.memo) / n) : '—'],
+      ['内訳の分かりやすさ', n ? kHi(sum((k) => k.kw) / n, 0.8, 0.08) : null, n ? pct(sum((k) => k.kw) / n) : '—'],
+      ['残業の説明', ot ? kClamp(sum((k) => k.otMemo) / ot * 10) : (L.length ? 10 : null), ot ? '残業の ' + pct(sum((k) => k.otMemo) / ot) + 'に中身' : '残業なし']]]
+    : ['損益直結度', [
+      ['稼働率', need ? kHi(cliIn / need, 0.8, 0.08) : null, need ? '顧客の仕事 ' + pct(cliIn / need) : '—'],
+      ['顧客ひも付け', rec ? kClamp(cli / rec * 10) : null, rec ? '記録の ' + pct(cli / rec) : '—'],
+      ['雑務の少なさ', need ? kLo(ofc / need, 0.05, 0.05) : null, need ? '雑務 ' + pct(ofc / need) : '—'],
+      ['残業の説明', ot ? kClamp(sum((k) => k.otCli) / ot * 10) : (L.length ? 10 : null), ot ? '残業の ' + pct(sum((k) => k.otCli) / ot) + 'が顧客' : '残業なし']]];
+  const B = ['習慣・姿勢', [
+    ['当日入力', wd.length ? kClamp(same / wd.length * 10) : null, wd.length ? wd.length + '日中 ' + same + '日' : '—'],
+    ['連続記録', L.length ? Math.min(10, Math.floor(st / 2)) : null, '🔥 ' + st + '日連続'],
+    ['メモ記入', m15 ? kClamp(sum((k) => k.m15m) / m15 * 10) : null, m15 ? pct(sum((k) => k.m15m) / m15) : '—'],
+    ['献策の既読', rdN ? kClamp(sum((k) => k.rdK) / rdN * 10) : null, rdN ? pct(sum((k) => k.rdK) / rdN) : '—']]];
+  return [A, B];
+}
+/* 1日だけの★（月次の色マス用） */
+function kDayStars(rid, d) { const k = kDay(rid, d); if (k.off) return null; return kScore(rid, [d], d).map(([, it]) => it.map(([nm, s]) => (nm === '残業の説明' && !k.ot) ? null : s)); }
+const kWin = (d) => { const out = []; for (let i = 29; i >= 0; i--) { const x = addDays(d, -i); if (x >= K_START) out.push(x); } return out; };
+const kStarStr = (s) => s == null ? '<span style="color:#b6b9c2">ー</span>' : '<span style="color:#c9a227;letter-spacing:1px">' + '★'.repeat(s) + '</span><span style="color:#e3e5ea;letter-spacing:1px">' + '★'.repeat(10 - s) + '</span>';
+/* その日の日誌を終業時刻（休暇の分は除く）まで付けたか */
+function kUnlocked(rid, d) {
+  if (isOffDay(d)) return true;
+  const need = ivSub(workIvOf(rid), leaveIv(rid, d)); if (!need.length) return true;
+  const endReq = Math.max(...need.map(([, b]) => b)), E = dayEntries(rid, d).filter((e) => !e.tentative);
+  return E.some((e) => toMin(e.end) >= endReq);
+}
+function kAdvice(rid, sc) {
+  const all = [].concat(...sc.map(([, it]) => it)).filter(([, s]) => s != null), low = all.slice().sort((a, b) => a[1] - b[1])[0];
+  const head = kSupport(rid) ? '木村殿の記録があればこそ、事務所の裏側が見えまする。' : '';
+  if (!low) return head || '記録が揃えば、ここに★が並びまする。';
+  if (low[1] >= 9) return head + 'いずれの項目も見事。この調子で参りましょう。';
+  return head + '「' + low[0] + '」をもう一歩伸ばせば、★がもう一つ増えまする。';
+}
+/* 本人の画面：秘書軍師の欄の一番下 */
+function ksekiSelfHTML(rid, d) {
+  if (d < K_START || d > today()) return '';
+  const own = rid === S.me; if (!own && !isAdmin()) return '';
+  const end = fromMin(Math.max(...(ivSub(workIvOf(rid), leaveIv(rid, d)).map(([, b]) => b)), hoursOf(rid).e));
+  const ok = !own || kUnlocked(rid, d), lab = d.slice(5).replace('-', '/');
+  if (!ok) return '<div style="margin-top:10px;border-top:1px solid #f0ead8;padding-top:8px;font-size:13px;color:#8a7a2e">📜 功績録（' + lab + '時点・直近30日）<span style="margin-left:8px;color:#9aa0ac">🔒 ' + (d === today() ? '今日' : 'この日') + 'の日誌を' + end + 'まで付けると開きます</span></div>';
+  const sc = kScore(rid, kWin(d), d);
+  return '<details style="margin-top:10px;border-top:1px solid #f0ead8;padding-top:8px"><summary style="cursor:pointer;font-size:13.5px;font-weight:800;color:#6b5a1e">📜 功績録（' + lab + '時点・直近30日）</summary>' +
+    sc.map(([ax, it]) => '<div style="margin-top:8px;font-size:12.5px;font-weight:800;color:#5c6270">【' + ax + '】</div>' + it.map(([nm, s, v]) => '<div style="display:grid;grid-template-columns:8.5em auto 1fr;gap:10px;align-items:center;font-size:13px;padding:2px 0"><span>' + nm + '</span><span style="font-size:14px">' + kStarStr(s) + '</span><span style="color:#6b7280;font-size:12px">' + esc(v) + '</span></div>').join('')).join('') +
+    '<div style="margin-top:8px;font-size:12.5px;color:#6b5a1e;border-left:3px solid #c9a227;padding:4px 8px;background:#fffaeb">軍師より：' + kAdvice(rid, sc) + '</div></details>';
+}
+/* 相澤の総括：全員の★一覧 */
+function ksekiBossHTML(d) {
+  if (d < K_START) return '';
+  const T = kTargets(); if (!T.length) return '';
+  const lab = d.slice(5).replace('-', '/'), prev = ymAdd(ymOf(d), -1), note = (+d.slice(8, 10) <= 7 && prev >= ymOf(K_START)) ? '<div style="font-size:12.5px;color:#6d28d9;margin-top:4px">📋 ' + ymLabel(prev) + 'の月次功績録が揃いました。</div>' : '';
+  const cell = (s) => '<td style="text-align:center;padding:3px 6px;font-weight:700;color:' + (s == null ? '#b6b9c2' : s >= 8 ? '#15803d' : s >= 5 ? '#92400e' : '#b42318') + '">' + (s == null ? 'ー' : '★' + s) + '</td>';
+  return '<details style="margin-top:10px;border-top:1px solid #f0ead8;padding-top:8px"' + (note ? ' open' : '') + '><summary style="cursor:pointer;font-size:13.5px;font-weight:800;color:#6b5a1e">📜 功績録（' + lab + '時点・直近30日）</summary>' + note +
+    '<div class="scroll"><table class="t" style="font-size:12.5px;margin-top:6px"><thead><tr><th>将</th><th>稼働</th><th>ひも付け</th><th>雑務</th><th>残業</th><th style="border-left:2px solid #e6dcc0">当日</th><th>連続</th><th>メモ</th><th>既読</th><th></th></tr></thead><tbody>' +
+    T.map((r) => { const sc = kScore(r.id, kWin(d), d); return '<tr><td style="white-space:nowrap">' + esc(shortName(r)) + (kSupport(r.id) ? '<span style="font-size:10.5px;color:#8a7a2e">（支え）</span>' : '') + '</td>' + sc[0][1].map(([, s]) => cell(s)).join('') + sc[1][1].map(([, s], i) => cell(s).replace('<td style="', i ? '<td style="' : '<td style="border-left:2px solid #e6dcc0;')).join('') + '<td><button class="btn sm" data-act="kopen" data-rid="' + esc(r.id) + '" data-ym="' + (note ? prev : ymOf(d)) + '">📋 月次</button></td></tr>'; }).join('') +
+    '</tbody></table></div><div class="hint" style="margin-top:4px">木村さん（支え）は、左の4項目が「支え稼働率・雑務のメモ・内訳の分かりやすさ・残業の説明」です。</div></details>';
+}
+/* 月次功績録（相澤だけ）：一人1枚 */
+function kMonthDays(ym) { const out = []; let x = ym + '-01'; while (x.slice(0, 7) === ym) { if (x >= K_START && x <= today()) out.push(x); x = addDays(x, 1); } return out; }
+function kMonthData(rid, ym) {
+  const ds = kMonthDays(ym); if (!ds.length) return null;
+  const daily = ds.map((d) => [d, kDayStars(rid, d)]), sc = kScore(rid, ds, ds[ds.length - 1]);
+  const avg = sc.map(([ax, it], a) => [ax, it.map(([nm], i) => { const v = daily.map(([, s]) => s && s[a][i]).filter((x) => x != null); return [nm, v.length ? v.reduce((p, q) => p + q, 0) / v.length : null]; })]);
+  const axAvg = avg.map(([, it]) => { const v = it.map(([, s]) => s).filter((x) => x != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; });
+  return { ds, daily, sc, avg, axAvg };
+}
+function ksekiMonthHTML(print) {
+  const { rid, ym } = S.kseki, r = resById(rid) || {}, M = kMonthData(rid, ym), P = kMonthData(rid, ymAdd(ym, -1)), done = ymAdd(ym, 1) + '-01' <= today();
+  const f1 = (v) => v == null ? '—' : v.toFixed(1), diff = (a, b) => (a == null || b == null) ? '' : '（先月比 ' + (a - b >= 0 ? '+' : '') + (a - b).toFixed(1) + '）';
+  let body;
+  if (!M) body = '<p class="hint">この月の記録はまだありません（功績録は' + K_START.replace(/-/g, '/') + 'から集計しています）。</p>';
+  else {
+    const all = [].concat(...M.avg.map(([, it]) => it)).filter(([, s]) => s != null), srt = all.slice().sort((a, b) => b[1] - a[1]), best = srt[0], worst = srt[srt.length - 1];
+    const miss = M.daily.filter(([d, s]) => s && s[1][0] === 0).map(([d]) => +d.slice(8));
+    const box = (bg) => 'background:' + bg + ';width:20px;height:20px;border-radius:3px;font-size:10px;text-align:center;line-height:20px';
+    const grid = '<div class="scroll"><table style="border-collapse:separate;border-spacing:2px;font-size:11.5px"><thead><tr><th></th>' + M.ds.map((d) => '<th style="font-weight:600;color:#6b7280;width:20px">' + (+d.slice(8)) + '</th>').join('') + '</tr></thead><tbody>' +
+      M.sc.map(([ax, it], a) => '<tr><td colspan="' + (M.ds.length + 1) + '" style="font-weight:800;color:#5c6270;padding-top:6px">【' + ax + '】</td></tr>' + it.map(([nm], i) => '<tr><td style="white-space:nowrap;padding-right:8px">' + nm + '</td>' + M.daily.map(([, s]) => { const v = s && s[a][i]; return '<td><div style="' + box(v == null ? '#f3f4f6' : 'rgba(26,70,216,' + (0.08 + v / 10 * 0.82).toFixed(2) + ')') + ';color:' + (v != null && v >= 6 ? '#fff' : '#6b7280') + '">' + (v == null ? 'ー' : v) + '</div></td>'; }).join('') + '</tr>').join('')).join('') + '</tbody></table></div>';
+    const avgT = M.avg.map(([ax, it], a) => '<div style="margin-top:8px;font-size:12.5px;font-weight:800;color:#5c6270">【' + ax + '】</div>' + it.map(([nm, v], i) => { const pv = P && P.avg[a][1][i][1]; return '<div style="display:grid;grid-template-columns:8.5em auto 1fr;gap:10px;align-items:center;font-size:13px;padding:2px 0"><span>' + nm + '</span><span>' + kStarStr(v == null ? null : Math.round(v)) + '</span><span style="color:#6b7280;font-size:12px">平均 ' + f1(v) + (pv != null ? '　先月 ' + f1(pv) : '') + '</span></div>'; }).join('')).join('');
+    const good = best ? '「' + best[0] + '」が平均★' + f1(best[1]) + 'と、この月いちばんの出来。' : '—';
+    const bad = worst && worst[1] < 9 ? '「' + worst[0] + '」が平均★' + f1(worst[1]) + 'と伸びしろ。' + (miss.length ? '当日入力が抜けた日：' + miss.join('・') + '日。' : '') : (miss.length ? '当日入力が抜けた日：' + miss.join('・') + '日。' : '大きな崩れはございませぬ。');
+    const next = worst && worst[1] < 9 ? '「' + worst[0] + '」を★' + Math.min(10, Math.floor(worst[1]) + 1) + 'に。' : 'この水準を保つこと。';
+    body = '<div style="font-size:14px;font-weight:800;margin:4px 0 10px">総合　' + (kSupport(rid) ? '支え' : '損益') + ' ★' + f1(M.axAvg[0]) + diff(M.axAvg[0], P && P.axAvg[0]) + '　／　姿勢 ★' + f1(M.axAvg[1]) + diff(M.axAvg[1], P && P.axAvg[1]) + '</div>' +
+      '<div style="font-weight:800;margin-top:6px">■ 毎日の★（色が濃いほど高い／休暇・土日祝は ー）</div>' + grid +
+      '<div style="font-weight:800;margin-top:12px">■ 項目別の月平均</div>' + avgT +
+      '<div style="font-weight:800;margin-top:12px">■ 軍師の見立て</div><div style="font-size:13px;line-height:1.8;border-left:3px solid #c9a227;padding:4px 10px;background:#fffaeb">よかった点：' + good + '<br>改善点　　：' + bad + '<br>来月の一手：' + next + '</div>';
+  }
+  const head = '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:17px">📋 月次功績録　' + esc(r.name || '') + '殿　' + ymLabel(ym) + (done ? '' : '<span style="font-size:12px;color:#92400e;margin-left:6px">（集計中・翌月1日に確定）</span>') + '</b>' +
+    (print ? '' : '<span style="flex:1"></span><button class="btn sm" data-act="kmon" data-n="-1">◀ 前月</button><button class="btn sm" data-act="kmon" data-n="1">次月 ▶</button><select class="input" data-act="kwho" style="max-width:150px">' + kTargets().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === rid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><button class="btn sm" data-act="kprint">🖨 印刷</button><button class="btn sm" data-act="kclose">閉じる</button>') + '</div>';
+  if (print) return head + body;
+  return '<div style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px" data-act="kbg"><div class="panel pad" style="max-width:980px;width:100%;background:#fff">' + head + body + '</div></div>';
+}
+function ksekiPrint() {
+  const w = window.open('', '_blank'); if (!w) { toast('印刷画面を開けませんでした（ポップアップを許可してください）'); return; }
+  w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>月次功績録</title><style>body{font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;padding:16px;color:#1f2937}.scroll{overflow:visible}@page{size:A4 landscape;margin:10mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>' + ksekiMonthHTML(true) + '</body></html>');
+  w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 300);
 }
 /* 予言の締めの一言（毎日どれか一つ） */
 const KT_YOGEN = ["予言いたします。我が君はこういう話が大好きゆえ、常々言うタイミングを見計らっておられます。先手を打ち、言わせぬようにしてやりましょう。", "予言いたします。我が君はこの手の話が大好物にて、虎視眈々と切り出す機をうかがっておられます。先に済ませて、出番をなくして差し上げましょう。", "予言いたします。我が君、この話をしたくてうずうずしておられます。言われる前にやってしまえば、我らの勝ちにございます。", "予言いたします。我が君はこういう話が大好きで、いつ言おうかと機をうかがっておられます。言われる前に片付けて、黙らせてやりましょう。", "予言いたします。この話、我が君の十八番にございます。口を開かれる前に、こちらで片付けてしまいましょう。", "予言いたします。我が君はこの一言を言いたくて、ずっと温めておられます。温めたまま終わらせて差し上げましょう。", "予言いたします。我が君、この話になると急に饒舌になられます。長話になる前に、先回りしておくが吉にございます。", "予言いたします。我が君の「言いたいことリスト」の上位に、この話がございます。リストから消して差し上げましょう。", "予言いたします。我が君は、この話をする隙を常に探しておられます。隙を見せなければ、我らの勝ちにございます。", "予言いたします。この話、我が君が言うと長うございます。言われる前にやっておけば、皆の時間も守れまする。", "予言いたします。我が君、そろそろこの話をしたそうな顔をしておられます。先に動いて、肩透かしを食らわせてやりましょう。", "予言いたします。我が君はこの話で一席ぶつ機会を狙っておられます。先手を打ち、その機会ごと奪ってしまいましょう。", "予言いたします。我が君の口から、この言葉が出かかっております。出る前に、こちらで蓋をしてしまいましょう。", "予言いたします。この話、我が君は何度でも言いたいお方。一度も言わせずに済めば、天晴れにございます。", "予言いたします。我が君はこの話の「前振り」をすでに考えておられます。振られる前に、オチまでつけておきましょう。", "予言いたします。我が君はこの話をするとき、少し得意げなお顔をなさいます。そのお顔、見ずに済ませましょう。", "予言いたします。この話、我が君の大好物にございます。お出しする前に、こちらで平らげてしまいましょう。", "予言いたします。我が君は、この話をいつ切り出そうかと間合いを計っておられます。間合いに入られる前に、決着をつけましょう。", "予言いたします。我が君の頭の中では、もうこの話の台本ができております。上演の機会を与えずにおきましょう。", "予言いたします。我が君、この話になると止まりませぬ。始まる前に終わらせるが上策にございます。", "予言いたします。我が君はこの一言を言うために、今日も機をうかがっておられます。空振りに終わらせて差し上げましょう。", "予言いたします。この話、我が君が言いたくてたまらぬ話の筆頭にございます。先手必勝にございます。", "予言いたします。我が君は「ほら、言ったでしょ」と言う日を楽しみにしておられます。その日が来ぬよう、手を打っておきましょう。", "予言いたします。我が君、この話をする口実を探しておられます。口実を与えなければ、それで勝ちにございます。", "予言いたします。この話、我が君は少なくとも三度は言うおつもりです。一度目から封じてしまいましょう。", "予言いたします。我が君の「待ってました」の話にございます。待ちぼうけにして差し上げましょう。", "予言いたします。我が君はこの話を、いちばん効く場面で出そうと狙っておられます。その場面が来る前に、片を付けましょう。", "予言いたします。この話、我が君の持ちネタにございます。ネタを披露する場を、そっと片付けておきましょう。", "予言いたします。我が君、この話のときだけ目が輝かれます。輝く前に、こちらで済ませておきましょう。", "予言いたします。我が君は今日も、この話を言うきっかけを探して事務所を見回しておられます。きっかけ、隠しておきましょう。", "予言いたします。この話、我が君が言い出すと「そもそも論」から始まります。そもそも言わせないのが一番にございます。", "予言いたします。我が君はこの話をするとき、少しだけ声が大きくなられます。その声を聞かずに済むよう、手を打ちましょう。", "予言いたします。この話、我が君の「一度言ってみたかった」系にございます。一度も言わせずにおくのが粋というもの。", "予言いたします。我が君はこの話を、さりげなく言うつもりでおられます。さりげなく先回りして差し上げましょう。", "予言いたします。我が君、この話を言うときの決め台詞まで用意しておられます。決め台詞、お蔵入りにいたしましょう。", "予言いたします。この話、我が君は朝礼で言うか、ふとした時に言うか迷っておられます。どちらの機会も、先に潰しておきましょう。", "予言いたします。我が君はこの話をするために、湯呑みを片手に近づいてこられます。湯呑みが空になる前に、片付けておきましょう。", "予言いたします。我が君、この話になると話が三倍に膨らみます。膨らむ前に、しぼませておくが吉にございます。", "予言いたします。我が君はこの話の出番を、まだかまだかと待っておられます。永遠に「まだ」にして差し上げましょう。", "予言いたします。我が君、この話をしたいがために、わざと話題を寄せてこられます。寄せられる前に、話を終わらせておきましょう。", "予言いたします。この話、我が君の口癖の一歩手前にございます。口癖になる前に、こちらで手を打ちましょう。", "予言いたします。我が君は「前にも言ったけど」と切り出す準備をしておられます。前にも今後も、言わせずにおきましょう。", "予言いたします。この話、我が君が言うと必ず例え話がつきます。例え話が始まる前に、済ませてしまいましょう。", "予言いたします。我が君、この話をするチャンスを今か今かと狙っておられます。チャンスごと、先にいただいてしまいましょう。", "予言いたします。この話、我が君にとっては鉄板ネタにございます。鉄板が温まる前に、火を止めておきましょう。", "予言いたします。我が君の「ちょっといい？」の後に続くのは、たぶんこの話にございます。呼ばれる前に、済ませておきましょう。"];
@@ -1803,6 +1936,7 @@ function horenHTML(rid, days, list) {
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = rAll || !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
       (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
     (ZI ? '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:#e0f2fe;color:#0369a1">雑談</span><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">' + ZI[0] + '</div><div style="font-size:13px;color:#4b5563;line-height:1.7">' + fx(ZI[1]) + '</div></div></div>' : '') +
+    (BOSS ? ksekiBossHTML(days[0]) : (isDay ? ksekiSelfHTML(rid, days[0]) : '')) +
     '</div>';
 }
 /* 雑談（毎日1件、秘書軍師の欄の最後に）。くじ引きではなく日付で順番に回すので、近い日にかぶらない。事務所の実際の様子に触れる話は、相澤から頼まれたものだけ入れる */
@@ -1905,6 +2039,7 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
+  if (a === 'kbg') { if (ev.target === t) { S.kseki = null; render(); } return; }
   if (['plopen', 'plback', 'tgoto'].includes(a)) ev.preventDefault();
   switch (a) {
     case 'view': S.view = t.dataset.v; S.plClient = null; S.plFrom = ''; render(); break;
@@ -1970,6 +2105,10 @@ document.addEventListener('click', async (ev) => {
     case 'ktadd': { if (!isAdmin()) break; const tx = $('#ktText').value.trim(); if (!tx) { toast('教えを入力してください'); break; } await push(ref(db, ROOT + '/settings/kimiTeach'), { t: tx.replace(/：/g, '。'), who: $('#ktWho').value, scene: $('#ktScene').value, at: Date.now() }); toast('教えを追加しました'); break; }
     case 'ktcolon': { if (!isAdmin()) break; const ch = {}; Object.entries((S.settings && S.settings.kimiTeach) || {}).forEach(([id, x]) => { if (x && /：/.test(x.t || '')) ch[id + '/t'] = x.t.replace(/：/g, '。'); }); if (Object.keys(ch).length) { await update(ref(db, ROOT + '/settings/kimiTeach'), ch); toast(Object.keys(ch).length + '件の「：」を「。」に直しました'); } break; }
     case 'ktdel': { if (!isAdmin()) break; if (confirm('この教えを削除しますか？')) { await remove(ref(db, ROOT + '/settings/kimiTeach/' + t.dataset.id)); toast('削除しました'); } break; }
+    case 'kopen': S.kseki = { rid: t.dataset.rid, ym: t.dataset.ym }; render(); break;
+    case 'kclose': S.kseki = null; render(); break;
+    case 'kmon': if (S.kseki) { S.kseki.ym = ymAdd(S.kseki.ym, +t.dataset.n); render(); } break;
+    case 'kprint': ksekiPrint(); break;
     case 'hread': { if (!S.me) break; const r = ref(db, ROOT + '/horenRead/' + S.me + '/' + t.dataset.p + '/' + t.dataset.k); if ((((S.hread || {})[S.me] || {})[t.dataset.p] || {})[t.dataset.k]) await remove(r); else await set(r, Date.now()); break; }
     case 'ratesave': { const v = num($('#rate').value); if (!v) return toast('単価を入れてください'); await update(ref(db, ROOT + '/settings'), { rate: v }); toast('単価を保存しました'); break; }
     case 'pinreset': { const r = resById(t.dataset.id); if (r && confirm(r.name + ' さんの暗証番号を初期化しますか？')) { await remove(ref(db, ROOT + '/pins/' + r.id)); toast('初期化しました'); } break; }
@@ -1986,6 +2125,7 @@ document.addEventListener('change', async (ev) => {
   const t = ev.target;
   if (t.dataset.act === 'otpay') { S.otPay = t.value; render(); return; }
   if (t.dataset.minashi !== undefined && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')) || 0; await set(ref(db, ROOT + '/settings/minashi/' + t.dataset.minashi), v || null); toast('みなし残業を' + (v ? v + '時間に' : 'なしに') + 'しました'); return; }
+  if (t.dataset.act === 'kwho') { if (S.kseki) { S.kseki.rid = t.value; render(); } return; }
   if (t.dataset.act === 'coachwho') { S.coachWho = t.value; render(); return; }
   if (t.dataset.theme && isAdmin()) { const cur = new Set(themesOf(t.dataset.theme)); if (t.checked) cur.add(t.dataset.tk); else cur.delete(t.dataset.tk); const o = { _none: true }; cur.forEach((k) => { o[k] = true; }); await set(ref(db, ROOT + '/settings/themes/' + t.dataset.theme), o); update(ref(db, ROOT + '/settings'), { syncAt: Date.now() }).catch(() => {}); toast('伸ばしたいテーマを変えました'); return; }
   if (isAdmin() && (t.dataset.kt || t.dataset.horen || t.dataset.coachcfg)) update(ref(db, ROOT + '/settings'), { syncAt: Date.now() }).catch(() => {});
