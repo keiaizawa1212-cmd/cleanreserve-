@@ -1723,6 +1723,8 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   out.forEach((x, i) => { if (x[0] === 'g' && rid && !/data-addon/.test(x[2]) && pick('kimi' + i, [1, 0, 0])) x[2] += nm(pick('kimiw' + i, HOREN_KIMI_PRAISE)); });
   { const gi = out.map((x, i) => x[0] === 'g' ? i : -1).filter((i) => i >= 0), bi = out.map((x, i) => x[0] === 'b' ? i : -1).filter((i) => i >= 0);
     const gf = gi.filter((i) => !/data-addon/.test(out[i][2])); if (gf.length) out[pick('famgi', gf)][2] += ADDON('⚔', '名将のひとこと', pick('famg', HOREN_FAMOUS_G)); void bi; }
+  /* 功績録を始めた日だけのお知らせ */
+  if (isDay && days && days[0] === '2026-12-09' && rid) out.unshift(['p', '功績録を登用いたしました', '本日、新たに「功績録」を登用いたしました。兵法に曰く、「彼を知り己を知れば百戦殆うからず」。事務所の粗利も、次の一手も、すべては皆さまの日誌から読み解くものにございます。数で測れる功と、言葉に残る功。その両輪が揃ってこそ、我が軍は強くなりまする。日誌を17時まで付けた日には、功績録の封が解かれます。なお、この功績録は我が君にもしかとご報告いたしますゆえ、ゆめゆめ油断めされるな。', 0]);
   if (P.boss) out.forEach((x) => { x[1] = x[1].replace(/上官|我が君/g, P.boss); x[2] = x[2].replace(/上官|我が君/g, P.boss); });
   return out;
 }
