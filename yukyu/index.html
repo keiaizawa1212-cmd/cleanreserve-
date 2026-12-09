@@ -14,7 +14,7 @@
   ・有給（日単位・半休）は yukyu/dayreqs（申請）と yukyu/dayadj（付与・修正の記録）。時間有休とは別枠。
     残り＝付与・修正の合計−（申請中＋承認済み）。付与・修正は管理（相澤・木村）が手入力、理由付きで記録が残る。
   ・福利厚生（勤続チケット）は yukyu/tickets。入所日（源五郎 master/staff の ext.joined）から3・5・10年で付与。
-    使ったら、その使った日から数え直して、また3・5・10年で次のチケットを付与。期限なし。承認は相澤だけ。
+    各手当は1回きり（使ったら使用済みで終わり）。期限なし。承認は相澤だけ。
   ・各種申請（夏季休暇・開拓手当・保険代理店手数料手当・相続税申告手当・相続税紹介特別手当・その他）は yukyu/apps に保存。
     承認は相澤だけ。夏季休暇は日数の上限なし・Re三郎に「休暇」として入る。金額は申請する人が入力。
 -->
@@ -158,7 +158,8 @@ function ticketState(rid, k) {
   const pend = ticketList().find((r) => r.rid === rid && tgrp(r.type) === tgrp(k) && r.status === 'pending');
   if (!joined && !used) return { none: true, tk };
   const base = used ? used.usedOn : joined, from = addYears(base, tk.y);
-  return { tk, base, from, fromUse: !!used, last: used, pend, ready: from <= today() };
+  if (used) return { tk, done: true, last: used, pend: null, ready: false };   /* 各手当は1回きり */
+  return { tk, base, from, fromUse: false, last: null, pend, ready: from <= today() };
 }
 const typeOf = (k) => APP_TYPES.find((x) => x.k === k) || { k, l: k, ic: '📝' };
 
@@ -539,7 +540,7 @@ const RULES_HTML = '<div class="rules">' +
   '<li><b>勤続5年手当</b>：勤続5年以上在籍し、人間ドックを受診した者には、受診費用のうち5万円を補助する（受診費用が5万円以下の場合はその金額）。</li>' +
   '<li><b>勤続10年手当</b>：勤続10年以上在籍し、人間ドックを受診した者には、受診費用のうち5万円を補助する（受診費用が5万円以下の場合はその金額）と共に金一封を交付する。</li>' +
   '<li><b>勤続30年手当</b>：勤続30年以上在籍した者には、マスターオブ三村スペシャルトロフィーを授与する。</li></ul>' +
-  '<p class="hint">チケットは入所日から3・5・10・30年で届きます。使うと、その使った日から数え直して、また3・5・10年たつと次のチケットが届きます。使える期限はありません。</p></div>';
+  '<p class="hint">チケットは入所日から3・5・10・30年で届きます。各手当は1回きりで、使うと使用済みになります。使える期限はありません。</p></div>';
 function ticketCard(rid, x, own) {
   const t = ticketState(rid, x.k);
   let st2, btn = '';
@@ -547,6 +548,7 @@ function ticketCard(rid, x, own) {
   else if (t.pend && t.pend.type !== x.k) st2 = '<span class="st cancelled">もう一方を申請中</span><div class="hint">' + esc((ticketOf(t.pend.type) || {}).l || '') + 'を申請中です（どちらか一つ）</div>';
   else if (t.pend) st2 = '<span class="st pending">使用を申請中</span><div class="hint">' + dlabelY(t.pend.usedOn) + (t.pend.amount ? ' 利用・補助 ' + yen(t.pend.amount) : ' 申請') + '</div>';
   else if (t.ready && x.award) st2 = '<span class="st approved">' + (x.gift ? '🎁 受け取れます' : '🏆 授与対象です') + '</span><div class="hint">' + dlabelY(t.from) + 'に在籍' + x.y + '年になりました。' + (x.by || '北村さんから授与されます') + '</div>';
+  else if (t.done) st2 = '<span class="st cancelled">✅ 使用済み</span><div class="hint">' + dlabelY(t.last.usedOn) + (t.last.type !== x.k ? '（' + esc((ticketOf(t.last.type) || {}).sl || '') + 'を選びました）' : '') + '</div>';
   else if (t.ready) { st2 = '<span class="st approved">🎫 使えます</span><div class="hint">' + dlabelY(t.from) + 'に届きました' + (t.fromUse ? '（前回 ' + dlabelY(t.base) + ' に使用）' : '') + '</div>'; if (own) btn = '<button class="btn sm primary" data-act="tkuse" data-k="' + x.k + '" style="margin-top:8px">使う</button>'; }
   else st2 = '<span class="st cancelled">あと ' + ymLeft(t.from) + '</span><div class="hint">' + dlabelY(t.from) + 'に届きます' + (t.fromUse ? '（' + dlabelY(t.base) + ' に使ったので、そこから' + x.y + '年）' : '（入所 ' + dlabelY(t.base) + ' から' + x.y + '年）') + '</div>';
   return '<div class="panel" style="padding:14px 16px' + (t.ready && !t.pend ? ';border-color:#16a34a;box-shadow:0 0 0 2px #bbf7d0' : '') + '"><div class="row" style="gap:10px;flex-wrap:nowrap;align-items:flex-start"><span style="font-size:26px;flex:none">' + x.ic + '</span><div style="min-width:0"><b>' + (x.sl || x.l) + '</b><div class="hint">' + esc(x.what) + '</div></div></div><div style="margin-top:10px">' + st2 + '</div>' + btn + '</div>';
@@ -561,7 +563,7 @@ function ticketUseForm() {
     (np ? '' : '<div class="fld"><label>' + x.paid + ' <span style="color:#b42318">*</span></label><input class="input" id="tkPaid" inputmode="numeric" data-act="tkcalc" value="' + esc(f.paid || '') + '" placeholder="例：140,000"></div>' +
     '<div class="fld"><label>補助額（円）</label><input class="input" id="tkAmt" inputmode="numeric" value="' + esc(f.amt ?? (sub ? sub.toLocaleString('ja-JP') : '')) + '" style="font-weight:800;color:#1a46d8"></div>') +
     '<div class="fld" style="grid-column:1/-1"><label>メモ（任意）</label><input class="input" id="tkMemo" maxlength="80" value="' + esc(f.memo || '') + '" placeholder="例：〇〇クリニックで受診"></div></div>' +
-    '<div class="row" style="margin-top:10px"><span class="hint">' + (np ? '' : '補助の上限 ' + yen(x.cap) + (x.bonus ? '・金一封は相澤さんが承認のときに入れます' : '') + '。') + '相澤さんが承認すると使用済みになり、次のチケットは利用日から' + x.y + '年後に届きます。</span><span class="grow"></span><button class="btn" data-act="tkcancelform">やめる</button><button class="btn primary" data-act="tkapply">申請する</button></div><p class="err">' + esc(S.tkErr || '') + '</p></div>';
+    '<div class="row" style="margin-top:10px"><span class="hint">' + (np ? '' : '補助の上限 ' + yen(x.cap) + (x.bonus ? '・金一封は相澤さんが承認のときに入れます' : '') + '。') + '相澤さんが承認すると使用済みになります（1回きりです）。</span><span class="grow"></span><button class="btn" data-act="tkcancelform">やめる</button><button class="btn primary" data-act="tkapply">申請する</button></div><p class="err">' + esc(S.tkErr || '') + '</p></div>';
 }
 function ticketTable(rows, opt) {
   opt = opt || {};
@@ -587,7 +589,7 @@ function ymLeftFrom(d) { const a = new Date(d + 'T00:00:00'), b = new Date(today
 function perkAdminHTML() {
   const people = staffList().filter((r) => (S.mstaff[r.id] || {}).active !== false);
   const f = S.woForm || {};
-  const cell = (rid, x) => { const t = ticketState(rid, x.k); return '<td>' + (t.none ? '<span class="hint">入所日なし</span>' : t.pend ? '<span class="st pending">申請中</span>' : t.ready ? (x.award ? '<span class="st approved">' + (x.gift ? '🎁 お渡し対象' : '🏆 授与対象') + '</span><div class="hint">' + dlabelY(t.from) + '〜</div>' + (isAppApprover() ? '<button class="btn sm primary" style="margin-top:4px" data-act="tkaward" data-k="' + x.k + '" data-rid="' + esc(rid) + '">' + (x.gift ? 'お渡しした' : '授与した') + '</button>' : '') : '<span class="st approved">🎫 使える</span><div class="hint">' + dlabelY(t.from) + '〜</div>') : '<span class="hint">あと ' + ymLeft(t.from) + '<br>' + dlabelY(t.from) + '</span>') + '</td>'; };
+  const cell = (rid, x) => { const t = ticketState(rid, x.k); return '<td>' + (t.done ? '<span class="st cancelled">使用済み</span><div class="hint">' + dlabelY(t.last.usedOn) + '</div>' : t.none ? '<span class="hint">入所日なし</span>' : t.pend ? '<span class="st pending">申請中</span>' : t.ready ? (x.award ? '<span class="st approved">' + (x.gift ? '🎁 お渡し対象' : '🏆 授与対象') + '</span><div class="hint">' + dlabelY(t.from) + '〜</div>' + (isAppApprover() ? '<button class="btn sm primary" style="margin-top:4px" data-act="tkaward" data-k="' + x.k + '" data-rid="' + esc(rid) + '">' + (x.gift ? 'お渡しした' : '授与した') + '</button>' : '') : '<span class="st approved">🎫 使える</span><div class="hint">' + dlabelY(t.from) + '〜</div>') : '<span class="hint">あと ' + ymLeft(t.from) + '<br>' + dlabelY(t.from) + '</span>') + '</td>'; };
   return '<div class="row" style="margin-top:6px"><h2 style="margin:0;font-size:17px">福利厚生（勤続チケット）</h2></div>' +
     '<div class="panel pad"><h2>全員のチケット</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>入所日・在籍</th>' + TICKETS.map((x) => '<th>' + x.ic + ' ' + x.l + '</th>').join('') + '</tr></thead><tbody>' +
     people.map((r) => { const j = ((S.mstaff[r.id] || {}).ext || {}).joined; return '<tr><td><b>' + esc(r.name) + '</b></td><td style="white-space:nowrap">' + (j ? dlabelY(j) + '<div class="hint">在籍 ' + ymLeftFrom(j) + '</div>' : '<span class="hint">源五郎で入所日を入れてください</span>') + '</td>' + TICKETS.map((x) => cell(r.id, x)).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>' +
@@ -597,7 +599,7 @@ function perkAdminHTML() {
       '<div class="fld"><label>使った日・授与した日（ここから数え直します）</label><input class="input" type="date" id="woDate" value="' + esc(f.date || '') + '"></div>' +
       '<div class="fld"><label>補助額（わかれば）</label><input class="input" id="woAmt" inputmode="numeric" value="' + esc(f.amt || '') + '"></div>' +
       '<div class="fld" style="grid-column:1/-1"><label>メモ</label><input class="input" id="woMemo" maxlength="80" value="' + esc(f.memo || '') + '" placeholder="例：2019年に人間ドック補助済み"></div></div>' +
-      '<div class="row" style="margin-top:10px"><span class="hint">使った日がわからないときは、だいたいの日で入れてください。次のチケットはその日から数えます。</span><span class="grow"></span><button class="btn primary" data-act="wosave">使用済みにする</button></div><p class="err">' + esc(S.woErr || '') + '</p></div>' : '') +
+      '<div class="row" style="margin-top:10px"><span class="hint">使った日がわからないときは、だいたいの日で入れてください。</span><span class="grow"></span><button class="btn primary" data-act="wosave">使用済みにする</button></div><p class="err">' + esc(S.woErr || '') + '</p></div>' : '') +
     '<div class="panel pad"><h2>チケットの記録（全員）</h2>' + ticketTable(ticketList().sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 100), { who: true }) + '</div>';
 }
 
@@ -765,7 +767,7 @@ document.addEventListener('click', async (ev) => {
       if (r.rid === S.me && !confirm('自分の申請です。このまま承認しますか？')) return;
       if (x.bonus) { const b = prompt('金一封の金額（円）を入れてください（あとで決めるなら空欄）', ''); if (b === null) return; if (toNum(b)) upd.bonus = toNum(b); }
     }
-    try { await update(ref(db, ROOT + '/tickets/' + t.dataset.id), upd); toast(a === 'tkok' ? '承認しました（次のチケットは ' + addYears(r.usedOn, x.y) + ' に届きます）' : '却下しました'); } catch (e) { toast('できませんでした：' + e.message); }
+    try { await update(ref(db, ROOT + '/tickets/' + t.dataset.id), upd); toast(a === 'tkok' ? '承認しました（使用済みになりました）' : '却下しました'); } catch (e) { toast('できませんでした：' + e.message); }
     return;
   }
   if (a === 'tkcancel') {
@@ -790,7 +792,7 @@ document.addEventListener('click', async (ev) => {
     if (!rid) return fail('だれの分か選んでください。');
     if (!date) return fail('使った日を入れてください（ここから数え直します）。');
     const x = ticketOf(type);
-    if (!confirm(nameOf(rid) + 'さんの' + x.l + 'を「' + date + ' に使用済み」にします。\n次のチケットは ' + addYears(date, x.y) + ' に届きます。よろしいですか？')) return;
+    if (!confirm(nameOf(rid) + 'さんの' + x.l + 'を「' + date + ' に使用済み」にします。よろしいですか？')) return;
     try { await set(ref(db, ROOT + '/tickets/' + uid()), { rid, type, kind: 'writeoff', usedOn: date, amount: amt || '', memo: memo || '導入前に使用', status: 'approved', by: S.me, at: Date.now(), approvedBy: S.me, approvedAt: Date.now() }); S.woForm = { type }; S.woErr = ''; toast('使用済みにしました'); render(); } catch (e) { fail('保存できませんでした：' + e.message); }
     return;
   }
