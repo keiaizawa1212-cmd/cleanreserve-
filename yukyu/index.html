@@ -140,12 +140,12 @@ const payDay = (fy) => (fy + 1) + '年9月末';
 const calcAmt = (ty, base) => Math.floor(Number(base || 0) * CALC[ty].rate);
 /* ---------- 福利厚生（各種インセンティブ手当取決事項 2017.11.25 の勤続手当） ---------- */
 const TICKETS = [
-  { k: 't3', y: 3, grp: 't3', l: '勤続3年手当（ボディスリー）', ic: '🏋️', what: 'ボディスリージムの3か月プライベートレッスンコースにかかった費用の半額を補助（最高5万円まで）。※化粧品セットとどちらか一つ', cap: 50000, calc: (x) => Math.min(Math.floor(x / 2), 50000), paid: 'かかった費用（円）' },
-  { k: 't3c', y: 3, grp: 't3', l: '勤続3年手当（化粧品セット）', ic: '💄', what: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）を贈呈。※ボディスリーとどちらか一つ', cap: 0, calc: () => 0, paid: '',
+  { k: 't3', y: 3, grp: 't3', sl: 'ボディスリージム', l: '勤続3年手当（ボディスリー）', ic: '🏋️', what: 'ボディスリージムの3か月プライベートレッスンコースにかかった費用の半額を補助（最高5万円まで）。※化粧品セットとどちらか一つ', cap: 50000, calc: (x) => Math.min(Math.floor(x / 2), 50000), paid: 'かかった費用（円）' },
+  { k: 't3c', y: 3, grp: 't3', sl: '化粧品セット', l: '勤続3年手当（化粧品セット）', ic: '💄', what: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）を贈呈。※ボディスリーとどちらか一つ', cap: 0, calc: () => 0, paid: '',
     opts: [{ k: 'cosme', l: '💄 化粧品等セット', memo: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）', noPay: true }] },
-  { k: 't5', y: 5, l: '勤続5年手当', ic: '🩺', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）' },
-  { k: 't10', y: 10, l: '勤続10年手当', ic: '🎁', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）し、あわせて金一封', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）', bonus: true },
-  { k: 't30', y: 30, l: '勤続30年手当', ic: '🏆', what: 'マスターオブ三村スペシャルトロフィーを授与', award: true },
+  { k: 't5', y: 5, sl: '人間ドック', l: '勤続5年手当', ic: '🩺', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）' },
+  { k: 't10', y: 10, sl: '人間ドック＋金一封', l: '勤続10年手当', ic: '🎁', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）し、あわせて金一封', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）', bonus: true },
+  { k: 't30', y: 30, sl: 'スペシャルトロフィー', l: '勤続30年手当', ic: '🏆', what: 'マスターオブ三村スペシャルトロフィーを授与', award: true },
 ];
 const ticketOf = (k) => TICKETS.find((x) => x.k === k);
 const tgrp = (k) => (ticketOf(k) || {}).grp || k;   /* 同じ grp のチケットはどちらか一つ（使うと両方とも次は3年後） */
@@ -549,7 +549,7 @@ function ticketCard(rid, x, own) {
   else if (t.ready && x.award) st2 = '<span class="st approved">' + (x.gift ? '🎁 受け取れます' : '🏆 授与対象です') + '</span><div class="hint">' + dlabelY(t.from) + 'に在籍' + x.y + '年になりました。' + (x.by || '北村さんから授与されます') + '</div>';
   else if (t.ready) { st2 = '<span class="st approved">🎫 使えます</span><div class="hint">' + dlabelY(t.from) + 'に届きました' + (t.fromUse ? '（前回 ' + dlabelY(t.base) + ' に使用）' : '') + '</div>'; if (own) btn = '<button class="btn sm primary" data-act="tkuse" data-k="' + x.k + '" style="margin-top:8px">使う</button>'; }
   else st2 = '<span class="st cancelled">あと ' + ymLeft(t.from) + '</span><div class="hint">' + dlabelY(t.from) + 'に届きます' + (t.fromUse ? '（' + dlabelY(t.base) + ' に使ったので、そこから' + x.y + '年）' : '（入所 ' + dlabelY(t.base) + ' から' + x.y + '年）') + '</div>';
-  return '<div class="panel" style="padding:14px 16px' + (t.ready && !t.pend ? ';border-color:#16a34a;box-shadow:0 0 0 2px #bbf7d0' : '') + '"><div class="row" style="gap:10px;flex-wrap:nowrap;align-items:flex-start"><span style="font-size:26px;flex:none">' + x.ic + '</span><div style="min-width:0"><b>' + x.l + '</b><div class="hint">' + esc(x.what) + '</div></div></div><div style="margin-top:10px">' + st2 + '</div>' + btn + '</div>';
+  return '<div class="panel" style="padding:14px 16px' + (t.ready && !t.pend ? ';border-color:#16a34a;box-shadow:0 0 0 2px #bbf7d0' : '') + '"><div class="row" style="gap:10px;flex-wrap:nowrap;align-items:flex-start"><span style="font-size:26px;flex:none">' + x.ic + '</span><div style="min-width:0"><b>' + (x.sl || x.l) + '</b><div class="hint">' + esc(x.what) + '</div></div></div><div style="margin-top:10px">' + st2 + '</div>' + btn + '</div>';
 }
 function ticketUseForm() {
   const x = ticketOf(S.tkUse), f = S.tkForm || {}, sub = f.paid ? x.calc(toNum(f.paid) || 0) : 0, op = x.opts ? (x.opts.find((o) => o.k === f.opt) || x.opts[0]) : null, np = op && op.noPay;
@@ -578,7 +578,7 @@ function perkHTML() {
   const mine = ticketList().filter((r) => r.rid === S.me).sort((a, b) => (b.at || 0) - (a.at || 0));
   const joined = ((S.mstaff[S.me] || {}).ext || {}).joined;
   return '<div class="row"><h1>福利厚生</h1>' + (joined ? '<span class="chip">入所 ' + dlabelY(joined) + '・在籍 ' + ymLeftFrom(joined) + '</span>' : '') + '</div>' +
-    '<div class="kpi" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' + TICKETS.map((x) => ticketCard(S.me, x, true)).join('') + '</div>' +
+    [...new Set(TICKETS.map((x) => x.y))].map((y) => { const g = TICKETS.filter((x) => x.y === y); return '<div style="margin:14px 0 4px;display:flex;align-items:baseline;gap:8px"><h2 style="margin:0;font-size:17px">勤続' + y + '年</h2>' + (g.length > 1 && g.every((x) => x.grp && x.grp === g[0].grp) ? '<span class="hint">どちらか一つを選べます</span>' : '') + '</div><div class="kpi" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">' + g.map((x) => ticketCard(S.me, x, true)).join('') + '</div>'; }).join('') +
     (S.tkUse ? ticketUseForm() : '') +
     (mine.length ? '<div class="panel pad"><h2>チケットの記録</h2>' + ticketTable(mine) + '</div>' : '') +
     '<div class="panel pad"><h2>各種インセンティブ手当取決事項</h2>' + RULES_HTML + '</div>';
