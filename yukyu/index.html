@@ -140,20 +140,22 @@ const payDay = (fy) => (fy + 1) + '年9月末';
 const calcAmt = (ty, base) => Math.floor(Number(base || 0) * CALC[ty].rate);
 /* ---------- 福利厚生（各種インセンティブ手当取決事項 2017.11.25 の勤続手当） ---------- */
 const TICKETS = [
-  { k: 't3', y: 3, l: '勤続3年手当', ic: '🏋️', what: '次のどちらかを選べます。①ボディスリージムの3か月プライベートレッスンコースにかかった費用の半額を補助（最高5万円まで）②麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）', cap: 50000, calc: (x) => Math.min(Math.floor(x / 2), 50000), paid: 'かかった費用（円）',
-    opts: [{ k: 'gym', l: '🏋️ ボディスリージム（費用の半額・最高5万円）', memo: 'ボディスリージム' }, { k: 'cosme', l: '💄 えむクリ沼尾先生厳選 化粧品等セット（5万円相当）', memo: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）', noPay: true }] },
+  { k: 't3', y: 3, grp: 't3', l: '勤続3年手当（ボディスリー）', ic: '🏋️', what: 'ボディスリージムの3か月プライベートレッスンコースにかかった費用の半額を補助（最高5万円まで）。※化粧品セットとどちらか一つ', cap: 50000, calc: (x) => Math.min(Math.floor(x / 2), 50000), paid: 'かかった費用（円）' },
+  { k: 't3c', y: 3, grp: 't3', l: '勤続3年手当（化粧品セット）', ic: '💄', what: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）を贈呈。※ボディスリーとどちらか一つ', cap: 0, calc: () => 0, paid: '',
+    opts: [{ k: 'cosme', l: '💄 化粧品等セット', memo: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）', noPay: true }] },
   { k: 't5', y: 5, l: '勤続5年手当', ic: '🩺', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）' },
   { k: 't10', y: 10, l: '勤続10年手当', ic: '🎁', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）し、あわせて金一封', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）', bonus: true },
   { k: 't30', y: 30, l: '勤続30年手当', ic: '🏆', what: 'マスターオブ三村スペシャルトロフィーを授与', award: true },
 ];
 const ticketOf = (k) => TICKETS.find((x) => x.k === k);
+const tgrp = (k) => (ticketOf(k) || {}).grp || k;   /* 同じ grp のチケットはどちらか一つ（使うと両方とも次は3年後） */
 const addYears = (d, n) => { const y = +d.slice(0, 4) + n, m = d.slice(5, 7), dd = d.slice(8, 10); const t = new Date(y, +m - 1, +dd); if (t.getMonth() !== +m - 1) t.setDate(0); return ymd(t); };
 function ymLeft(to) { const a = new Date(today() + 'T00:00:00'), b = new Date(to + 'T00:00:00'); let m = (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth()); if (b.getDate() < a.getDate()) m--; if (m < 0) m = 0; const d = Math.round((b - new Date(a.getFullYear(), a.getMonth() + m, a.getDate())) / 864e5); return (m >= 12 ? Math.floor(m / 12) + '年' : '') + (m % 12 ? (m % 12) + 'か月' : '') + (m < 1 ? d + '日' : ''); }
 /* ある人・ある手当の今の状態 */
 function ticketState(rid, k) {
   const tk = ticketOf(k), joined = ((S.mstaff[rid] || {}).ext || {}).joined || '';
-  const used = ticketList().filter((r) => r.rid === rid && r.type === k && r.status === 'approved' && r.usedOn).sort((a, b) => a.usedOn < b.usedOn ? 1 : -1)[0];
-  const pend = ticketList().find((r) => r.rid === rid && r.type === k && r.status === 'pending');
+  const used = ticketList().filter((r) => r.rid === rid && tgrp(r.type) === tgrp(k) && r.status === 'approved' && r.usedOn).sort((a, b) => a.usedOn < b.usedOn ? 1 : -1)[0];
+  const pend = ticketList().find((r) => r.rid === rid && tgrp(r.type) === tgrp(k) && r.status === 'pending');
   if (!joined && !used) return { none: true, tk };
   const base = used ? used.usedOn : joined, from = addYears(base, tk.y);
   return { tk, base, from, fromUse: !!used, last: used, pend, ready: from <= today() };
@@ -315,7 +317,7 @@ function render() {
   if (!(S.ready.res && S.ready.pins && S.ready.data)) { el.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
   if (!S.me) { el.innerHTML = loginHTML(); return; }
   const nPend = reqList().filter((r) => r.status === 'pending').length + dayReqList().filter((r) => r.status === 'pending').length + (isAppApprover() ? appList().filter((r) => r.status === 'pending').length + ticketList().filter((r) => r.status === 'pending').length : 0);
-  const nReady = TICKETS.filter((x) => { const t = ticketState(S.me, x.k); return !x.award && t.ready && !t.pend; }).length;
+  const nReady = new Set(TICKETS.filter((x) => { const t = ticketState(S.me, x.k); return !x.award && t.ready && !t.pend; }).map((x) => x.grp || x.k)).size;
   const tabs = [['me', '有給申請'], ['apps', '各種申請'], ['perk', '福利厚生' + (nReady ? '<span class="badge" style="background:#16a34a">🎫' + nReady + '</span>' : '')]];
   if (isApprover() || isAppApprover()) tabs.push(['approve', '承認' + (nPend ? '<span class="badge">' + nPend + '</span>' : '')]);
   if (isAdmin()) tabs.push(['admin', '管理']);
@@ -542,7 +544,8 @@ function ticketCard(rid, x, own) {
   const t = ticketState(rid, x.k);
   let st2, btn = '';
   if (t.none) st2 = '<div class="hint">源五郎に入所日が入っていません</div>';
-  else if (t.pend) st2 = '<span class="st pending">使用を申請中</span><div class="hint">' + dlabelY(t.pend.usedOn) + ' 利用・補助 ' + yen(t.pend.amount) + '</div>';
+  else if (t.pend && t.pend.type !== x.k) st2 = '<span class="st cancelled">もう一方を申請中</span><div class="hint">' + esc((ticketOf(t.pend.type) || {}).l || '') + 'を申請中です（どちらか一つ）</div>';
+  else if (t.pend) st2 = '<span class="st pending">使用を申請中</span><div class="hint">' + dlabelY(t.pend.usedOn) + (t.pend.amount ? ' 利用・補助 ' + yen(t.pend.amount) : ' 申請') + '</div>';
   else if (t.ready && x.award) st2 = '<span class="st approved">' + (x.gift ? '🎁 受け取れます' : '🏆 授与対象です') + '</span><div class="hint">' + dlabelY(t.from) + 'に在籍' + x.y + '年になりました。' + (x.by || '北村さんから授与されます') + '</div>';
   else if (t.ready) { st2 = '<span class="st approved">🎫 使えます</span><div class="hint">' + dlabelY(t.from) + 'に届きました' + (t.fromUse ? '（前回 ' + dlabelY(t.base) + ' に使用）' : '') + '</div>'; if (own) btn = '<button class="btn sm primary" data-act="tkuse" data-k="' + x.k + '" style="margin-top:8px">使う</button>'; }
   else st2 = '<span class="st cancelled">あと ' + ymLeft(t.from) + '</span><div class="hint">' + dlabelY(t.from) + 'に届きます' + (t.fromUse ? '（' + dlabelY(t.base) + ' に使ったので、そこから' + x.y + '年）' : '（入所 ' + dlabelY(t.base) + ' から' + x.y + '年）') + '</div>';
@@ -551,14 +554,14 @@ function ticketCard(rid, x, own) {
 function ticketUseForm() {
   const x = ticketOf(S.tkUse), f = S.tkForm || {}, sub = f.paid ? x.calc(toNum(f.paid) || 0) : 0, op = x.opts ? (x.opts.find((o) => o.k === f.opt) || x.opts[0]) : null, np = op && op.noPay;
   return '<div class="panel pad" style="border-color:var(--blue)"><h2>' + x.ic + ' ' + x.l + 'を使う</h2>' +
-    (x.opts ? '<div class="fld"><label>どちらにしますか <span style="color:#b42318">*</span></label><div class="row" style="gap:8px">' + x.opts.map((o) => '<button class="btn' + (o === op ? ' primary' : '') + '" data-act="tkopt" data-o="' + o.k + '">' + o.l + '</button>').join('') + '</div></div>' : '') +
+    (x.opts && x.opts.length > 1 ? '<div class="fld"><label>どちらにしますか <span style="color:#b42318">*</span></label><div class="row" style="gap:8px">' + x.opts.map((o) => '<button class="btn' + (o === op ? ' primary' : '') + '" data-act="tkopt" data-o="' + o.k + '">' + o.l + '</button>').join('') + '</div></div>' : '') +
     '<div class="grid2">' +
     '<div class="fld"><label>' + (np ? '申請日' : '利用日・受診日') + ' <span style="color:#b42318">*</span></label><input class="input" type="date" id="tkDate" value="' + esc(f.date || (np ? today() : '')) + '"></div>' +
     (np ? '<input type="hidden" id="tkPaid" value=""><input type="hidden" id="tkAmt" value=""><div class="fld"><label>内容</label><div style="font-weight:800;color:#1a46d8;padding:8px 0">' + esc(op.memo) + '</div></div>' : '') +
     (np ? '' : '<div class="fld"><label>' + x.paid + ' <span style="color:#b42318">*</span></label><input class="input" id="tkPaid" inputmode="numeric" data-act="tkcalc" value="' + esc(f.paid || '') + '" placeholder="例：140,000"></div>' +
     '<div class="fld"><label>補助額（円）</label><input class="input" id="tkAmt" inputmode="numeric" value="' + esc(f.amt ?? (sub ? sub.toLocaleString('ja-JP') : '')) + '" style="font-weight:800;color:#1a46d8"></div>') +
     '<div class="fld" style="grid-column:1/-1"><label>メモ（任意）</label><input class="input" id="tkMemo" maxlength="80" value="' + esc(f.memo || '') + '" placeholder="例：〇〇クリニックで受診"></div></div>' +
-    '<div class="row" style="margin-top:10px"><span class="hint">補助の上限 ' + yen(x.cap) + (x.bonus ? '・金一封は相澤さんが承認のときに入れます' : '') + '。相澤さんが承認すると使用済みになり、次のチケットは利用日から' + x.y + '年後に届きます。</span><span class="grow"></span><button class="btn" data-act="tkcancelform">やめる</button><button class="btn primary" data-act="tkapply">申請する</button></div><p class="err">' + esc(S.tkErr || '') + '</p></div>';
+    '<div class="row" style="margin-top:10px"><span class="hint">' + (np ? '' : '補助の上限 ' + yen(x.cap) + (x.bonus ? '・金一封は相澤さんが承認のときに入れます' : '') + '。') + '相澤さんが承認すると使用済みになり、次のチケットは利用日から' + x.y + '年後に届きます。</span><span class="grow"></span><button class="btn" data-act="tkcancelform">やめる</button><button class="btn primary" data-act="tkapply">申請する</button></div><p class="err">' + esc(S.tkErr || '') + '</p></div>';
 }
 function ticketTable(rows, opt) {
   opt = opt || {};
