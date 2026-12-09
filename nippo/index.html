@@ -721,7 +721,10 @@ async function saveDlgBody() {
   { const rt = (($('#dRep') || {}).value || '').trim(), rk = (document.querySelector('input[name="dRepK"]:checked') || {}).value || '報告', pr = d.e.rep || null;
     if (rt) { if (pr && pr.t === rt && pr.k === rk) rec.rep = pr; else { rec.rep = { t: rt, k: rk, at: Date.now() }; if (pr) rec.rep.edited = true; repSent = true; } } }
   const id = d.isNew ? uid() : d.e.id;
-  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast(repSent ? '保存しました。我が君にお届けしました' : '保存しました'); render(); }
+  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast(repSent ? '保存しました。我が君にお届けしました' : '保存しました'); render();
+    if (repSent && MAIL_URL) { const r = rec.rep, nm = (resById(S.who) || {}).name || '', cat = (catsSorted().find((x) => x.code === rec.catCode) || {}).name || '';
+      const text = (REP_K[r.k] || REP_K['報告'])[0] + r.k + (r.edited ? '（修正）' : '') + '　' + nm + ' さんから我が君へのご報告です。\n種類：' + r.k + '\n顧客：' + rec.clientName + (cat ? '（' + cat + '）' : '') + '\n日時：' + repAt(r.at) + '\n\n' + r.t;
+      fetch(MAIL_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: MAIL_TOKEN, from: nm, date: d.e.date || S.date, text, url: location.origin + location.pathname }) }).catch(() => toast('メールは送れませんでした（日誌郎には届いています）')); } }
   catch (e) { err('保存できませんでした：' + e.message); }
 }
 
