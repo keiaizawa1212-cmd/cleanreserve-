@@ -526,7 +526,7 @@ function dayHTML() {
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
     horenHTML(rid, days, list) +
     '<div class="panel pad"><h2>' + (multi ? 'この期間の内訳' : 'この日の内訳') + '</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr>' + (multi ? '<th>日付</th>' : '') + '<th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>' +
-    (multi ? '' : hrsHTML(rid));
+    (multi ? '' : hcHTML(rid, S.date));
 }
 
 /* ----- 勤務時間の埋まりチェック -----
@@ -687,6 +687,7 @@ function dlgHTML() {
     '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input"><option value="">選んでください</option>' + catsSorted().map((x) => '<option value="' + esc(x.code) + '"' + (x.code === e.catCode ? ' selected' : '') + '>' + esc(x.code + '　' + x.name) + '</option>').join('') + '</select></div>' +
     '<div class="fld"><label for="dMemo">メモ（任意）</label><div id="dMT"></div><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
     '<div class="fld"><label for="dTodo">📌 忘れぬように、一言添えますぞ</label><p class="hint" style="margin:0 0 4px">顧客への確認や、資料待ちなど、残っていることをひとことどうぞ。片付くまで、わたくしがしかとお知らせいたします。</p><textarea id="dTodo" class="input" rows="1" placeholder="例）不明入金2件、社長に確認">' + esc(e.todo || '') + '</textarea></div>' +
+    '<div class="fld"><label>📨 我が君へご報告（あれば）</label><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px">' + Object.keys(REP_K).map((k) => '<label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer;border:1px solid #e3e7ef;border-radius:999px;padding:2px 10px"><input type="radio" name="dRepK" value="' + k + '"' + (((e.rep || {}).k || '報告') === k ? ' checked' : '') + ' style="margin:0">' + REP_K[k][0] + k + '</label>').join('') + '</div><textarea id="dRep" class="input" rows="2" placeholder="報告・相談したいことがあれば">' + esc((e.rep || {}).t || '') + '</textarea><p class="hint" style="margin:2px 0 0">※ 保存すると我が君に届きます' + ((e.rep || {}).at ? '（' + repAt(e.rep.at) + ' にお届け済み' + ((e.rep || {}).readAt ? '・既読' : '') + '）' : '') + '</p></div>' +
     '<label style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;margin:2px 0 8px;cursor:pointer"><input type="checkbox" id="dNoOt"' + (e.noOt ? ' checked' : '') + ' style="width:17px;height:17px;margin:0">🍽️ 残業に数えない（会食など）<small style="font-weight:500;color:#8a8f9c">工数には入ります</small></label>' +
     '<p class="err" id="dErr"></p></div>' +
     '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button>' + (e.clientId && e.clientId !== OFFICE.id && clientById(e.clientId) ? '<button class="btn" data-act="togo" data-id="' + esc(e.clientId) + '" style="color:#1a46d8;font-weight:800;margin-left:6px">🧾 この会社のじぶん損益計算書</button>' : '') + '<span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
@@ -716,8 +717,11 @@ async function saveDlgBody() {
   if (d.e.srcResv) rec.srcResv = d.e.srcResv;
   if (($('#dNoOt') || {}).checked) rec.noOt = true;
   { const td = (($('#dTodo') || {}).value || '').trim(); if (td) { rec.todo = td; if (td === (d.e.todo || '') && d.e.todoDone) rec.todoDone = d.e.todoDone; } }
+  let repSent = false;
+  { const rt = (($('#dRep') || {}).value || '').trim(), rk = (document.querySelector('input[name="dRepK"]:checked') || {}).value || '報告', pr = d.e.rep || null;
+    if (rt) { if (pr && pr.t === rt && pr.k === rk) rec.rep = pr; else { rec.rep = { t: rt, k: rk, at: Date.now() }; if (pr) rec.rep.edited = true; repSent = true; } } }
   const id = d.isNew ? uid() : d.e.id;
-  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast('保存しました'); render(); }
+  try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast(repSent ? '保存しました。我が君にお届けしました' : '保存しました'); render(); }
   catch (e) { err('保存できませんでした：' + e.message); }
 }
 
@@ -1987,6 +1991,35 @@ function todoHTML(rid, d) {
     return '<label style="display:flex;gap:8px;align-items:flex-start;padding:3px 0;font-size:13px;cursor:pointer"><input type="checkbox" data-act="tododone" data-rid="' + esc(rid) + '" data-d="' + dt + '" data-id="' + esc(id) + '" style="width:16px;height:16px;margin:2px 0 0;flex:none"><span><b>' + esc(cn) + '</b>　' + esc(e.todo) + '<span style="color:#8a8f9c;font-size:11.5px">（' + dt.slice(5).replace('-', '/') + '〜）</span>' + (old ? '<span style="color:#b42318;font-weight:800;font-size:11.5px;margin-left:4px">⚠ ' + ago(dt) + '日経過</span>' : '') + '</span></label>'; };
   return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:#fef3c7;color:#92400e">宿題</span><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">📌 お忘れなく　片付いていないことが' + L.length + 'つございます。</div>' + L.map(row).join('') + '<div style="font-size:12px;color:#6b7280;margin-top:2px">片付きましたら、☐に印をお付けくだされ。</div></div></div>';
 }
+/* ===== 我が君へご報告：記録の保存と一緒に届く（相澤の総括の一番上に。既読・ひとこと返す） ===== */
+const REP_K = { '報告': ['⚪', '#f3f4f6;color:#374151'], '相談': ['🟡', '#fef3c7;color:#92400e'], '急ぎ': ['🔴', '#fee2e2;color:#b42318'], 'その他': ['⚫', '#eef0f4;color:#4b5563'] };
+const repAt = (ms) => { const d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function repAll() {
+  const out = [];
+  Object.entries(S.entries || {}).forEach(([rid, byD]) => Object.entries(byD || {}).forEach(([d, o]) => Object.entries(o || {}).forEach(([id, e]) => { if (e && e.rep && String(e.rep.t || '').trim()) out.push({ rid, d, id, e, r: e.rep }); })));
+  return out.sort((a, b) => (b.r.at || 0) - (a.r.at || 0));
+}
+function repCliName(e) { const c = clientById(e.clientId); return !c || c.id === OFFICE.id ? '事務所内' : c.name; }
+function repBossHTML() {
+  const A = repAll(), U = A.filter((x) => !x.r.readAt).sort((a, b) => (a.r.k === '急ぎ' ? 0 : 1) - (b.r.k === '急ぎ' ? 0 : 1) || (b.r.at || 0) - (a.r.at || 0)), cut = Date.now() - 14 * 864e5, R = A.filter((x) => x.r.readAt && (x.r.at || 0) >= cut);
+  const row = (x, unread) => { const k = REP_K[x.r.k] || REP_K['報告'];
+    return '<div style="padding:7px 0;border-top:1px solid #f0ead8' + (unread ? '' : ';opacity:.7') + '"><div style="font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:11px;font-weight:800;padding:1px 8px;border-radius:999px;background:' + k[1] + '">' + k[0] + (x.r.k || '報告') + '</span><b>' + esc(shortName(resById(x.rid) || { name: '' })) + '</b><span>' + esc(repCliName(x.e)) + '</span><span style="color:#8a8f9c">' + repAt(x.r.at || 0) + (x.r.edited ? '（修正）' : '') + '</span></div>' +
+      '<div style="font-size:13.5px;line-height:1.7;white-space:pre-wrap;margin:2px 0">' + esc(x.r.t) + '</div>' +
+      (x.r.reply ? '<div style="font-size:12.5px;color:#1a46d8">↩ 我が君より：' + esc(x.r.reply) + '</div>' : '') +
+      '<div style="text-align:right;display:flex;gap:6px;justify-content:flex-end">' + (unread ? '<button class="btn sm" data-act="repread" data-rid="' + esc(x.rid) + '" data-d="' + x.d + '" data-id="' + esc(x.id) + '">既読</button>' : '') + '<button class="btn sm" data-act="repreply" data-rid="' + esc(x.rid) + '" data-d="' + x.d + '" data-id="' + esc(x.id) + '">ひとこと返す</button></div></div>'; };
+  if (!U.length && !R.length) return '';
+  return '<div style="margin-top:10px;border:1px solid #ddd6fe;border-radius:10px;padding:8px 10px;background:#faf8ff"><div style="font-size:14px;font-weight:800;color:#6d28d9">📨 将たちからのご報告' + (U.length ? '（未読 ' + U.length + '）' : '') + '</div>' +
+    (U.length ? U.map((x) => row(x, true)).join('') : '<div class="hint" style="margin-top:4px">未読のご報告はございませぬ。</div>') +
+    (R.length ? '<details style="margin-top:6px"><summary style="cursor:pointer;font-size:12.5px;color:#6b7280">▶ 既読のご報告（' + R.length + '）</summary>' + R.map((x) => row(x, false)).join('') + '</details>' : '') + '</div>';
+}
+function repSelfHTML(rid, d) {
+  if (!(rid === S.me || isAdmin())) return '';
+  const L = repAll().filter((x) => x.rid === rid && x.d <= d && (!x.r.readAt || (x.r.reply && !x.r.seenAt) || (!x.r.reply && ymd(new Date(x.r.readAt)) >= d)));
+  if (!L.length) return '';
+  return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:#ede9fe;color:#6d28d9">ご報告</span><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">📨 我が君へのご報告</div>' +
+    L.map((x) => '<div style="font-size:13px;padding:3px 0">・<b>' + esc(repCliName(x.e)) + '</b>　' + esc(x.r.t.length > 40 ? x.r.t.slice(0, 40) + '…' : x.r.t) + ' … ' + (x.r.readAt ? '<span style="color:#15803d">✅ 既読（' + repAt(x.r.readAt) + '）</span>' : '<span style="color:#9aa0ac">⏳ まだご覧になっておられませぬ</span>') +
+      (x.r.reply ? '<div style="margin:2px 0 0 14px;color:#1a46d8">我が君より：「' + esc(x.r.reply) + '」' + (rid === S.me && !x.r.seenAt ? ' <button class="btn sm" data-act="repseen" data-d="' + x.d + '" data-id="' + esc(x.id) + '">承知</button>' : '') + '</div>' : '') + '</div>').join('') + '</div></div>';
+}
 /* 予言の締めの一言（毎日どれか一つ） */
 const KT_YOGEN = ["予言いたします。我が君はこういう話が大好きゆえ、常々言うタイミングを見計らっておられます。先手を打ち、言わせぬようにしてやりましょう。", "予言いたします。我が君はこの手の話が大好物にて、虎視眈々と切り出す機をうかがっておられます。先に済ませて、出番をなくして差し上げましょう。", "予言いたします。我が君、この話をしたくてうずうずしておられます。言われる前にやってしまえば、我らの勝ちにございます。", "予言いたします。我が君はこういう話が大好きで、いつ言おうかと機をうかがっておられます。言われる前に片付けて、黙らせてやりましょう。", "予言いたします。この話、我が君の十八番にございます。口を開かれる前に、こちらで片付けてしまいましょう。", "予言いたします。我が君はこの一言を言いたくて、ずっと温めておられます。温めたまま終わらせて差し上げましょう。", "予言いたします。我が君、この話になると急に饒舌になられます。長話になる前に、先回りしておくが吉にございます。", "予言いたします。我が君の「言いたいことリスト」の上位に、この話がございます。リストから消して差し上げましょう。", "予言いたします。我が君は、この話をする隙を常に探しておられます。隙を見せなければ、我らの勝ちにございます。", "予言いたします。この話、我が君が言うと長うございます。言われる前にやっておけば、皆の時間も守れまする。", "予言いたします。我が君、そろそろこの話をしたそうな顔をしておられます。先に動いて、肩透かしを食らわせてやりましょう。", "予言いたします。我が君はこの話で一席ぶつ機会を狙っておられます。先手を打ち、その機会ごと奪ってしまいましょう。", "予言いたします。我が君の口から、この言葉が出かかっております。出る前に、こちらで蓋をしてしまいましょう。", "予言いたします。この話、我が君は何度でも言いたいお方。一度も言わせずに済めば、天晴れにございます。", "予言いたします。我が君はこの話の「前振り」をすでに考えておられます。振られる前に、オチまでつけておきましょう。", "予言いたします。我が君はこの話をするとき、少し得意げなお顔をなさいます。そのお顔、見ずに済ませましょう。", "予言いたします。この話、我が君の大好物にございます。お出しする前に、こちらで平らげてしまいましょう。", "予言いたします。我が君は、この話をいつ切り出そうかと間合いを計っておられます。間合いに入られる前に、決着をつけましょう。", "予言いたします。我が君の頭の中では、もうこの話の台本ができております。上演の機会を与えずにおきましょう。", "予言いたします。我が君、この話になると止まりませぬ。始まる前に終わらせるが上策にございます。", "予言いたします。我が君はこの一言を言うために、今日も機をうかがっておられます。空振りに終わらせて差し上げましょう。", "予言いたします。この話、我が君が言いたくてたまらぬ話の筆頭にございます。先手必勝にございます。", "予言いたします。我が君は「ほら、言ったでしょ」と言う日を楽しみにしておられます。その日が来ぬよう、手を打っておきましょう。", "予言いたします。我が君、この話をする口実を探しておられます。口実を与えなければ、それで勝ちにございます。", "予言いたします。この話、我が君は少なくとも三度は言うおつもりです。一度目から封じてしまいましょう。", "予言いたします。我が君の「待ってました」の話にございます。待ちぼうけにして差し上げましょう。", "予言いたします。我が君はこの話を、いちばん効く場面で出そうと狙っておられます。その場面が来る前に、片を付けましょう。", "予言いたします。この話、我が君の持ちネタにございます。ネタを披露する場を、そっと片付けておきましょう。", "予言いたします。我が君、この話のときだけ目が輝かれます。輝く前に、こちらで済ませておきましょう。", "予言いたします。我が君は今日も、この話を言うきっかけを探して事務所を見回しておられます。きっかけ、隠しておきましょう。", "予言いたします。この話、我が君が言い出すと「そもそも論」から始まります。そもそも言わせないのが一番にございます。", "予言いたします。我が君はこの話をするとき、少しだけ声が大きくなられます。その声を聞かずに済むよう、手を打ちましょう。", "予言いたします。この話、我が君の「一度言ってみたかった」系にございます。一度も言わせずにおくのが粋というもの。", "予言いたします。我が君はこの話を、さりげなく言うつもりでおられます。さりげなく先回りして差し上げましょう。", "予言いたします。我が君、この話を言うときの決め台詞まで用意しておられます。決め台詞、お蔵入りにいたしましょう。", "予言いたします。この話、我が君は朝礼で言うか、ふとした時に言うか迷っておられます。どちらの機会も、先に潰しておきましょう。", "予言いたします。我が君はこの話をするために、湯呑みを片手に近づいてこられます。湯呑みが空になる前に、片付けておきましょう。", "予言いたします。我が君、この話になると話が三倍に膨らみます。膨らむ前に、しぼませておくが吉にございます。", "予言いたします。我が君はこの話の出番を、まだかまだかと待っておられます。永遠に「まだ」にして差し上げましょう。", "予言いたします。我が君、この話をしたいがために、わざと話題を寄せてこられます。寄せられる前に、話を終わらせておきましょう。", "予言いたします。この話、我が君の口癖の一歩手前にございます。口癖になる前に、こちらで手を打ちましょう。", "予言いたします。我が君は「前にも言ったけど」と切り出す準備をしておられます。前にも今後も、言わせずにおきましょう。", "予言いたします。この話、我が君が言うと必ず例え話がつきます。例え話が始まる前に、済ませてしまいましょう。", "予言いたします。我が君、この話をするチャンスを今か今かと狙っておられます。チャンスごと、先にいただいてしまいましょう。", "予言いたします。この話、我が君にとっては鉄板ネタにございます。鉄板が温まる前に、火を止めておきましょう。", "予言いたします。我が君の「ちょっといい？」の後に続くのは、たぶんこの話にございます。呼ばれる前に、済ませておきましょう。"];
 /* この日付までの献策は、全員「既読」扱いにする */
@@ -2008,10 +2041,12 @@ function horenHTML(rid, days, list) {
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
     '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) +
+    (BOSS ? repBossHTML() : '') +
     '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = rAll || !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
       (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
     (!BOSS && isDay ? todoHTML(rid, days[0]) : '') +
+    (!BOSS && isDay ? repSelfHTML(rid, days[0]) : '') +
     (ZI ? '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:#e0f2fe;color:#0369a1">雑談</span><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">' + ZI[0] + '</div><div style="font-size:13px;color:#4b5563;line-height:1.7">' + fx(ZI[1]) + '</div></div></div>' : '') +
     (BOSS ? ksekiBossHTML(days[0]) : (isDay ? ksekiSelfHTML(rid, days[0]) : '')) +
     '</div>';
@@ -2183,6 +2218,9 @@ document.addEventListener('click', async (ev) => {
     case 'ktadd': { if (!isAdmin()) break; const tx = $('#ktText').value.trim(); if (!tx) { toast('教えを入力してください'); break; } await push(ref(db, ROOT + '/settings/kimiTeach'), { t: tx.replace(/：/g, '。'), who: $('#ktWho').value, scene: $('#ktScene').value, at: Date.now() }); toast('教えを追加しました'); break; }
     case 'ktcolon': { if (!isAdmin()) break; const ch = {}; Object.entries((S.settings && S.settings.kimiTeach) || {}).forEach(([id, x]) => { if (x && /：/.test(x.t || '')) ch[id + '/t'] = x.t.replace(/：/g, '。'); }); if (Object.keys(ch).length) { await update(ref(db, ROOT + '/settings/kimiTeach'), ch); toast(Object.keys(ch).length + '件の「：」を「。」に直しました'); } break; }
     case 'ktdel': { if (!isAdmin()) break; if (confirm('この教えを削除しますか？')) { await remove(ref(db, ROOT + '/settings/kimiTeach/' + t.dataset.id)); toast('削除しました'); } break; }
+    case 'repread': { if (!isAdmin()) break; await update(ref(db, ROOT + '/entries/' + t.dataset.rid + '/' + t.dataset.d + '/' + t.dataset.id + '/rep'), { readAt: Date.now() }); break; }
+    case 'repreply': { if (!isAdmin()) break; const txt = prompt('ひとこと返す（本人の軍師の欄に出ます）'); if (!txt || !txt.trim()) break; await update(ref(db, ROOT + '/entries/' + t.dataset.rid + '/' + t.dataset.d + '/' + t.dataset.id + '/rep'), { reply: txt.trim(), replyAt: Date.now(), readAt: Date.now(), seenAt: null }); toast('返しました'); break; }
+    case 'repseen': { await update(ref(db, ROOT + '/entries/' + S.me + '/' + t.dataset.d + '/' + t.dataset.id + '/rep'), { seenAt: Date.now() }); break; }
     case 'tododone': { const rr = t.dataset.rid; if (!(rr === S.me || isAdmin())) break; await update(ref(db, ROOT + '/entries/' + rr + '/' + t.dataset.d + '/' + t.dataset.id), { todoDone: Date.now() }); toast('片付きました。お見事！'); break; }
     case 'kopen': S.kseki = { rid: t.dataset.rid, ym: t.dataset.ym }; render(); break;
     case 'kclose': S.kseki = null; render(); break;
