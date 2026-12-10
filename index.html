@@ -158,6 +158,13 @@ input,select{font:inherit;color:inherit}
 .blk b{display:block;font-size:14.5px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#141826}
 .blk span{display:block;font-size:13px;font-weight:700;color:#191d2c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .blk.bmd{font-size:12px;padding:3px 6px}
+.blk .rz{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;z-index:2}
+.blk .rz-l{left:-3px}.blk .rz-r{right:0}
+.blk .rz::after{content:"";position:absolute;top:25%;bottom:25%;left:3px;width:3px;border-radius:2px;background:var(--c);opacity:0;transition:opacity .12s}
+.blk:hover .rz::after,.blk.rzing .rz::after{opacity:.9}
+.blk.rzing{box-shadow:0 0 0 2px var(--c),0 3px 10px rgba(31,35,46,.25);z-index:4}
+.blk .rzt{position:absolute;right:4px;top:2px;background:#1f232e;color:#fff;font-size:11.5px;font-weight:800;border-radius:4px;padding:0 5px;z-index:3;font-style:normal}
+@media (hover:none){.blk .rz{display:none}}
 .blk.bmd span{font-size:10.5px}
 .dchip-x{display:inline-flex;align-items:center;gap:5px;background:var(--lav);border:1px solid #d8ccf2;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:700;cursor:pointer}
 .dchip-x b{font-weight:800}
@@ -351,6 +358,15 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<style>
+/* v60：スマホ（幅640px以下）では上のタブを縦書きにして、全部が横一列に収まるようにする */
+@media (max-width:640px){
+  .tabbar .tabs{flex-wrap:nowrap;width:100%}
+  .tabbar .tabs .tab{writing-mode:vertical-rl;text-orientation:upright;flex:1 1 0;min-width:0;justify-content:center;padding:8px 2px;font-size:13px;letter-spacing:1px;line-height:1.15;white-space:nowrap;gap:2px}
+  .tabbar .tabs .tab[style*="display: none"],.tabbar .tabs .tab[style*="display:none"]{display:none!important}
+  #ykBadge{writing-mode:horizontal-tb;margin:3px 0 0!important}
+}
+</style>
 </head>
 <body>
 
@@ -368,7 +384,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
   <button class="btn primary" id="newBtn">＋ 新規予約</button>
 </nav>
 
-<div class="memwarn" id="verWarn" hidden><div>⬆ 新しいバージョンの予約表が配布されています。この画面は古いバージョンです。ページを<b>再読込</b>（PC: Ctrl+F5 / スマホ: 再読込ボタン）するか、配布された<b>最新のURL</b>を開き直してください。予約データはクラウドから自動で引き継がれます。</div></div>
+<div class="memwarn" id="verWarn" hidden><div>⬆ 新しいバージョンの予約表が配布されています。この画面は古いバージョンです。ボタンを押すと最新版に切り替わります（予約データはそのまま引き継がれます）。 <button class="btn sm primary" type="button" onclick="crGoLatest()" style="margin-left:6px">最新版にする</button></div></div>
 
 <div class="memwarn" id="memWarn" hidden><div>⚠ このプレビュー画面ではデータ保存が制限されています。名前や設定を保存するには、HTMLファイルをダウンロードしてブラウザで直接開いてください。</div></div>
 
@@ -514,6 +530,23 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
   </main>
 </div>
 
+<!-- ===== 経費精算（新規予約の隣のボタンから） ===== -->
+<div class="overlay" id="expQuickOverlay">
+  <div class="modal" style="max-width:520px">
+    <div class="mhead"><h3>経費精算（交通費CSV）</h3><button class="iconbtn" id="expQClose" aria-label="閉じる">×</button></div>
+    <div class="mbody">
+      <div class="srow" style="flex-wrap:wrap">
+        <label class="f" style="flex:0 0 32%"><span>期間（開始）</span><input type="date" id="expQFrom"></label>
+        <label class="f" style="flex:0 0 32%"><span>期間（終了）</span><input type="date" id="expQTo"></label>
+        <label class="f" style="flex:1"><span>対象</span><select id="expQWho"></select></label>
+      </div>
+      <div class="srow" style="gap:6px;margin-top:4px"><button class="btn sm" type="button" id="expQThis">今月</button><button class="btn sm" type="button" id="expQPrev">先月</button></div>
+      <div class="statline" style="margin-top:6px">明細・小計・合計に加えて、交通費が未入力の外出も一覧で出ます（Excel対応）。</div>
+    </div>
+    <div class="mfoot"><span class="spacer"></span><button class="btn" id="expQCancel">閉じる</button><button class="btn primary" id="expQRun">CSVを出力</button></div>
+  </div>
+</div>
+
 <!-- ===== 予約フォーム ===== -->
 <div class="overlay" id="formOverlay">
   <div class="modal">
@@ -531,7 +564,8 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
         </div>
       </div>
       <label class="f"><span>利用日</span><input type="date" id="fDate"></label>
-      <div class="f" id="fMultiDateBox" hidden><span>追加の日付（仮押さえ等・複数選択可）</span>
+      <div id="fAddDateToggleRow" style="margin:-8px 0 8px"><a href="#" id="fAddDateToggle" style="font-size:12px;color:var(--muted,#6b7280);text-decoration:none" onclick="event.preventDefault();document.getElementById('fAddDateToggleRow').style.display='none';document.getElementById('fMultiDateBox').hidden=false;">＋ 追加</a></div>
+      <div class="f" id="fMultiDateBox" hidden><span>追加の日付（仮押さえ等）</span>
         <div class="srow" style="align-items:flex-end">
           <label class="f" style="flex:0 0 40%;margin:0"><span style="visibility:hidden">.</span><input type="date" id="fAddDate"></label>
           <button class="btn sm" id="fAddDateBtn" type="button">＋ 追加</button>
@@ -553,7 +587,28 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           </select></label>
       </div>
       <div class="f"><span>種類（色分け）</span><div class="typesel" id="fType"></div></div>
-      <label class="f"><span>詳細・メモ（任意）</span><input id="fPurpose" placeholder="例：営業定例会議" maxlength="60"></label>
+      <div class="srow" id="fCoRow" style="gap:10px;align-items:flex-start;flex-wrap:nowrap">
+      <div class="f" id="fCoBox" style="flex:1 1 50%;min-width:0;position:relative"><span>会社名</span>
+        <style>
+          #fCoBox .cochip{border:1px solid #c9ccd8;background:#fff;border-radius:999px;padding:4px 11px;font-size:12.5px;font-weight:700;cursor:pointer;margin:0 4px 4px 0;color:#1f232e}
+          #fCoBox .cochip:hover{background:#f4f5fa}
+          #fCoBox .cochip.on{background:#1a46d8;color:#fff;border-color:#1a46d8}
+          #fCoBox .cohit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e3e5ee;background:#fff;padding:7px 10px;font-size:13px;cursor:pointer;color:#1f232e}
+          #fCoBox .cohit:hover{background:#e8eefc}
+          #fCoChips{display:none !important}
+          #fCoList:not(:empty){border:1px solid #c9ccd8;border-radius:6px;margin-top:4px;max-height:260px;overflow:auto;position:absolute;left:0;right:0;z-index:60;background:#fff;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+          #fCoBox .cohead{font-size:11px;color:#6b7280;padding:5px 10px;background:#f4f5fa;border-bottom:1px solid #e3e5ee}
+          #fCoRow > .f{margin-bottom:0}
+          #fCo::placeholder{font-size:12px}
+          #fCoBox .cohit.hi{background:#dbe5fb}
+        </style>
+        <div id="fCoChips" style="display:flex;flex-wrap:wrap;margin:2px 0 4px"></div>
+        <div class="srow" style="gap:6px"><input id="fCo" placeholder="クリック→一覧、入力→検索" autocomplete="off" style="flex:1;min-width:0"><button class="btn sm ghost" id="fCoClear" type="button" title="会社名を消す" style="padding:4px 8px">×</button></div>
+        <div id="fCoList"></div>
+        <input type="hidden" id="fCoId">
+      </div>
+      <label class="f" style="flex:1 1 50%;min-width:0"><span>メモ（任意）</span><input id="fPurpose" placeholder="例：決算報告" maxlength="60"></label>
+      </div>
       <div class="f" style="margin-top:2px"><span>交通費精算（任意・電車往復代など）</span>
         <div class="srow" style="gap:8px;align-items:flex-end">
           <label class="f" style="flex:0 0 30%"><span>クライアント</span><input id="fClient" list="clientList" placeholder="例：日本生命"></label>
@@ -697,6 +752,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
           <label class="f"><span>GAS WebアプリURL（上のスプレッドシート連携と同じURLでOK）</span><input id="calUrl" placeholder="https://script.google.com/macros/s/.../exec"></label>
           <label class="f"><span>カレンダーID（空欄 = 自分のメインカレンダー。会議室の共有カレンダーに反映する場合はそのカレンダーID）</span><input id="calId" placeholder="例：meeting-room-a@group.calendar.google.com"></label>
           <label class="f"><span>連携する行（カンマ・読点区切り・部分一致。空欄 = すべての行）</span><input id="calRows" placeholder="例：相澤"></label>
+          <label class="f"><span>「会食」だけ、もう1つのカレンダーにも反映する（家族の予定表など）。カレンダーID（空欄 = しない）</span><input id="calFam" placeholder="例：xxxx@group.calendar.google.com"></label>
           <label class="f"><span>カレンダーの予定の取り込み（双方向にする場合のみ）</span>
             <select id="calPullSel">
               <option value="off">取り込まない（アプリ → カレンダーの一方向・おすすめ）</option>
@@ -752,7 +808,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
       <div class="gitem"><b>予約を登録する</b><span>タイムテーブルの空きマスをクリック（PCはドラッグで範囲選択）→ 内容を入力 →「保存」。「＋ 新規予約」ボタンからでも登録できます。設定で自分の名前を登録しておくと、タイトルの先頭に自動で付きます（時間は5分単位で自由入力可）。</span></div>
       <div class="gitem"><b>変更・キャンセルする</b><span>予約ブロック、または「アイテム別」タブの行をクリック → 編集するか「キャンセル（削除）」。</span></div>
       <div class="gitem"><b>重複チェック</b><span>同じ対象・同じ時間帯の予約は、登録時にエラー表示されます。</span></div>
-      <div class="gitem"><b>色分けで登録</b><span>外出／ウェブ打合せ／来客／所内打合せ／休暇／事務所行事／出勤日／その他 の8種類から選ぶと、タイムテーブルが色で分かれます。</span></div>
+      <div class="gitem"><b>色分けで登録</b><span>外出／ウェブ打合せ／来客／所内打合せ／会食／休暇／事務所行事／出勤日／その他 の9種類から選ぶと、タイムテーブルが色で分かれます。</span></div>
       <div class="gitem"><b>行（予約対象）を増やす</b><span>「設定」→「基本」で「＋ 対象を追加」、または名前のリストを「まとめて貼り付け」の欄に1行に1件ずつ貼り付けて一括作成できます。</span></div>
       <div class="gitem"><b>日付を移動する</b><span>左のミニカレンダーや「前日／本日／翌日」で移動。上部タブ「カレンダー」で月間表示に切り替えられます。</span></div>
       <div class="gitem"><b>スマホ・他のPCと共有する</b><span>「設定」→「データ同期」から Firebase または Googleスプレッドシートに接続すると、全端末で同じ予約状況が見られます。Googleカレンダーとの双方向同期も同じ画面で設定できます。</span></div>
@@ -784,19 +840,21 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 53;
+var APP_VERSION = 72;
+function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
   { n:'ウェブ打合せ', c:'#ea7317' },
   { n:'来客',        c:'#7c3aed' },
   { n:'所内打合せ',   c:'#0a8f72' },
+  { n:'会食',        c:'#db2777' },
   { n:'休暇',        c:'#d0342c' },
   { n:'事務所行事',   c:'#e0a800' },
   { n:'出勤日',      c:'#8a8f9c' },
   { n:'その他',      c:'#0891b2' }
 ];
 var WD = ['日','月','火','水','木','金','土'];
-var TYPE_ICONS = { '外出':'🏃', '来客':'☕', '所内打合せ':'💬', 'ウェブ打合せ':'💻', '休暇':'🌴', '事務所行事':'🎉', '出勤日':'🗓️', 'その他':'📌' };
+var TYPE_ICONS = { '外出':'🏃', '来客':'☕', '所内打合せ':'💬', 'ウェブ打合せ':'💻', '会食':'🍽️', '休暇':'🌴', '事務所行事':'🎉', '出勤日':'🗓️', 'その他':'📌' };
 function typeIcon(n){ return TYPE_ICONS[n] || '📌'; }
 var QUOTES = [["学ぶことに、遅すぎることはない。","セネカ","アンテナ"],["知識こそ、最大の資源である。","P・F・ドラッカー","アンテナ"],["学問は、世の中を良くするためにある。","福沢諭吉","アンテナ"],["読書は、学問の術なり。","福沢諭吉","アンテナ"],["教育とは、人格を完成させることである。","福沢諭吉","アンテナ"],["少にして学べば、則ち壮にして成る。","佐藤一斎","アンテナ"],["人生は、学びの連続である。老いて学べば、朽ちず。","佐藤一斎","アンテナ"],["学びの根は苦い。しかし、その実は甘い。","アリストテレス","アンテナ"],["思考の始まりは、驚きである。","アリストテレス","アンテナ"],["自分の無知を知ることから、すべてが始まる。","ソクラテス","アンテナ"],["人間は、考える葦である。","パスカル","アンテナ"],["百聞は、一見に如かず。","班固","アンテナ"],["学びて思わざれば、則ち罔し。思びて学ばざれば、則ち殆し。","孔子","アンテナ"],["温故而知新。","孔子","アンテナ"],["之を知らざるを知らずと為す。是を知と為す。","孔子","アンテナ"],["三人行けば、必ず我が師あり。","孔子","アンテナ"],["朝に道を聞かば、夕べに死すべし。","孔子","アンテナ"],["巨人的肩の上に立つことで、私は遠くを見た。","ニュートン","アンテナ"],["想像力こそ、知識より大切である。","アルベルト・アインシュタイン","アンテナ"],["知識は、力なり。","フランシス・ベーコン","アンテナ"],["ひらめきは、準備された心にしか訪れない。","ルイ・パスツール","アンテナ"],["学ぶことに、年齢はない。","ヘンリー・フォード","アンテナ"],["学び続ける者だけが、生き残る。","ビル・ゲイツ","アンテナ"],["人は、一日に繰り返す思考の産物である。","エマーソン","アンテナ"],["本質は、心で見なくては見えない。","サン＝テグジュペリ","アンテナ"],["美は、あらゆるところにある。見抜く目を持て。","ロダン","アンテナ"],["変化の兆しを見逃すな。","伊藤雅俊","アンテナ"],["今日の良い方法が、明日には通用しない。","鈴木敏文","アンテナ"],["変化から目を背けるな。前提を疑え。","鈴木敏文","アンテナ"],["敵を知り、己を知れば、百戦危うからず。","孫子","アンテナ"],["われ思う。ゆえに、われあり。","デカルト","アンテナ"],["万物は、流転する。","ヘラクレイトス","アンテナ"],["唯一の不変は、変化である。","ヘラクレイトス","アンテナ"],["目は、耳よりも確かな証人である。","ヘラクレイトス","アンテナ"],["視力のあるところにビジョンがないのは、盲目よりも恐ろしい。","ヘレン・ケラー","アンテナ"],["単純さは、究極の洗練である。","レオナルド・ダ・ヴィンチ","アンテナ"],["知者は惑わず、勇者は恐れず。","孔子","アンテナ"],["知者は言わず。言う者は知らず。","老子","アンテナ"],["寧静にして、遠くに致る。","諸葛孔明","アンテナ"],["本質から考えよ。","イーロン・マスク","アンテナ"],["データと感性、両輪で判断せよ。","三木谷浩史","アンテナ"],["現場を歩け。数字より現物だ。","土光敏夫","アンテナ"],["現場に学び、現場で決めよ。","出光佐三","アンテナ"],["三現主義。現場・現品・現実を見よ。","大野耐一","アンテナ"],["経営者は、なによりも先見の明を持て。","松永安左エ門","アンテナ"],["東洋道徳、西洋芸術。","佐久間象山","アンテナ"],["頭上の星空と、心中の道徳律。","カント","アンテナ"],["市場調査だけでは、革新的製品は生まれない。","盛田昭夫","アンテナ"],["顧客に執着せよ。競争相手ではなく。","ジェフ・ベゾス","アンテナ"],["顧客の不満は、宝の山である。","ジェフ・ベゾス","アンテナ"],["成果は、外にしかない。","P・F・ドラッカー","アンテナ"],["効率は正しく事をすること。効果は正しい事をすること。","P・F・ドラッカー","アンテナ"],["人に先んずること、世に先んずること。","野村徳七","アンテナ"],["戦わずして勝つは、善の善なるものなり。","孫子","アンテナ"],["他人の失敗から学べ。人生は短い。","ウォーレン・バフェット","アンテナ"],["自分の直感を信じよ。それは既に何かを知っている。","スティーブ・ジョブズ","アンテナ"],["学びは、心を疲れさせない。","レオナルド・ダ・ヴィンチ","アンテナ"],["リスクとは、自分が何をしているのか分かっていないことだ。","ウォーレン・バフェット","アンテナ"],["行き先のない船に、どんな風も順風ではない。","セネカ","アンテナ"],["幸運とは、準備が機会と出会ったときに起こるものだ。","セネカ","アンテナ"],["「危機」という言葉には、危険と機会の両方が含まれている。","ジョン・F・ケネディ","アンテナ"],["スピードこそ、最大の武器である。","孫正義","レスポンス"],["まず、やってみる。考えながら、やってみる。","本田宗一郎","レスポンス"],["現場百遍。答えは現場にある。","本田宗一郎","レスポンス"],["計画より、実行。実行の中で計画を直せ。","土光敏夫","レスポンス"],["会議は、立ちながらで行え。","土光敏夫","レスポンス"],["人を動かすには、まず自分が動け。","土光敏夫","レスポンス"],["リーダーとは、自らが率先して動く者だ。","土光敏夫","レスポンス"],["変化の速度より速く、自分たちを変えよ。","ジャック・ウェルチ","レスポンス"],["変革は、速さで決まる。","ジャック・ウェルチ","レスポンス"],["速く失敗し、速く学べ。","ジェフ・ベゾス","レスポンス"],["実行速度が、最大の差になる。","イーロン・マスク","レスポンス"],["速く動け。壊しながら学べ。","マーク・ザッカーバーグ","レスポンス"],["始める方法は、喋るのをやめて動き出すことだ。","ウォルト・ディズニー","レスポンス"],["やるべきことを、できることを、今すぐやれ。","セオドア・ルーズベルト","レスポンス"],["時は金なり。","ベンジャミン・フランクリン","レスポンス"],["準備なき者は、失敗を準備している。","ベンジャミン・フランクリン","レスポンス"],["よく言うより、よくやれ。","ベンジャミン・フランクリン","レスポンス"],["失った時間は、二度と戻らない。","ベンジャミン・フランクリン","レスポンス"],["今日一日は、明日二日に勝る。","ベンジャミン・フランクリン","レスポンス"],["明日やることがあるなら、今日やりなさい。","ベンジャミン・フランクリン","レスポンス"],["千里の道も、一歩から。","老子","レスポンス"],["図難は、その易きに於いて為す。","老子","レスポンス"],["為せば成る、為さねば成らぬ、何事も。","上杉鷹山","レスポンス"],["打たないシュートは、100%決まらない。","ウェイン・グレツキー","レスポンス"],["打たない者は、永遠にホームランを打てない。","ベーブ・ルース","レスポンス"],["始まりは、仕事の最も重要な部分である。","プラトン","レスポンス"],["行動は、すべての成功への基本的な鍵である。","パブロ・ピカソ","レスポンス"],["疾きこと風の如く、徐かなること林の如く。","武田信玄","レスポンス"],["知行合一。","王陽明","レスポンス"],["静かな実行は、大きな声より雄弁である。","エイブラハム・リンカーン","レスポンス"],["捨てる決断なくして、始める決断なし。","P・F・ドラッカー","レスポンス"],["経営とは、意思決定の連続である。","柳井正","レスポンス"],["最も大切なことを、最優先せよ。","スティーブン・コヴィー","レスポンス"],["時間は、買えない唯一の資源である。","P・F・ドラッカー","レスポンス"],["時間の使い方が、人生の使い方である。","P・F・ドラッカー","レスポンス"],["時機に遅れるな。先に読み、先に動け。","福沢諭吉","レスポンス"],["在庫は、悪である。欲しい時に、必要な分だけ。","大野耐一","レスポンス"],["安く売って、たくさん売る。","中内㓓","レスポンス"],["安く買うことこそ、最大の技術である。","サム・ウォルトン","レスポンス"],["小銭を疎かにするな。商いの基本は足元にある。","三井高利","レスポンス"],["管理とは、最後までやり切ることである。","永守重信","レスポンス"],["細かいことは気にするな。まず、やろう。","リチャード・ブランソン","レスポンス"],["何かが動かなければ、何も起こらない。","アルベルト・アインシュタイン","レスポンス"],["人生は自転車に乗るようなもの。バランスを保つには、走り続けなければならない。","アルベルト・アインシュタイン","レスポンス"],["未来を予測する最良の方法は、未来を創ることである。","P・F・ドラッカー","レスポンス"],["自分の行動が何かに違いを生むかのように振る舞え。実際に生むのだから。","ウィリアム・ジェームズ","レスポンス"],["完璧より、まず完了。","シェリル・サンドバーグ","レスポンス"],["もし初版に恥じらいがなければ、リリースが遅すぎたのだ。","リード・ホフマン","レスポンス"],["今ある場所から始めよ。持っているものを使え。できることをやれ。","アーサー・アッシュ","レスポンス"],["待つ間も走り回る者に、すべてが訪れる。","トーマス・エジソン","レスポンス"],["先へ進む秘訣は、始めることである。","マーク・トウェイン","レスポンス"],["面倒だなんて言わず、やってしまえ。","リチャード・ブランソン","レスポンス"],["小さな実践ひとつが、山ほどの説教に勝る。","マハトマ・ガンジー","レスポンス"],["未来は、今日あなたがすることで決まる。","マハトマ・ガンジー","レスポンス"],["一度して悔いぬことのないように、よく考えよ。","西郷隆盛","レスポンス"],["始めることに、遅すぎることはない。","ゲーテ","レスポンス"],["まず理解し、それから理解されよ。","スティーブン・コヴィー","会話"],["私たちには耳が二つ、口が一つしかない。それは、話す量の二倍、聞くべきだからである。","ゼノン","会話"],["笑顔は、千言万語に勝る。","デール・カーネギー","会話"],["人の名前を覚えよ。それはその人に最も甘い響きだ。","デール・カーネギー","会話"],["人に関心を持て。それは、人から関心を持たれる最良の方法である。","デール・カーネギー","会話"],["人はあなたの言葉を忘れる。しかし、与えた気持ちだけは忘れない。","マヤ・アンジェロウ","会話"],["率直さは、最良の経営方針である。","ジャック・ウェルチ","会話"],["従業員を第一に考えよ。そうすれば顧客は二番目に付かない。","リチャード・ブランソン","会話"],["顧客の声に、常に耳を澄ませよ。","リチャード・ブランソン","会話"],["商人は、よろこばれるのが本業だ。","伊藤雅俊","会話"],["お客様の気持ちを、中心に置け。","伊藤雅俊","会話"],["社員とは、家族である。","出光佐三","会話"],["お客様の立場に立ち、商いを磨け。","出光佐三","会話"],["礼儀は、商売の第一歩である。","出光佐三","会話"],["商いの原点は、人心を満たすことである。","出光佐三","会話"],["売り手よし、買い手よし、世間よし。","三井高利","会話"],["客の心に、店あり。","三井高利","会話"],["商人之道は、正直を本とす。","石田梅岩","会話"],["和を以て貴しとなす。","聖徳太子","会話"],["君子は和して同ぜず。小人は同ずるも和せず。","孔子","会話"],["己の欲せざる所、人に施す勿れ。","孔子","会話"],["過ぎたるは、猶及ばざるが如し。","孔子","会話"],["お客様は、神様である。","三波春夫","会話"],["私たちの仕事は、お客様の心を温めること。","リッツ・カールトン クレドより","会話"],["人の心を燃やせ。それがリーダーの仕事だ。","ジャック・ウェルチ","会話"],["リーダーシップとは、影響力である。","ジョン・C・マクスウェル","会話"],["読書は人を充実させ、会話は人を機敏にさせ、筆記は人を正確にさせる。","フランシス・ベーコン","会話"],["世界がぜんたい幸福にならないうちに、個人の幸福はあり得ない。","宮沢賢治","会話"],["一期一会。","千利休","会話"],["人を動かす唯一の方法は、人の欲求に訴えることである。","デール・カーネギー","会話"],["批判するな。人を非難するな。苦情を言うな。","デール・カーネギー","会話"],["相手の意見に、まともに反論するな。","デール・カーネギー","会話"],["自分の間違いを、素早く力強く認めよ。","デール・カーネギー","会話"],["人を承認し、誠実に評価せよ。","デール・カーネギー","会話"],["顧客は、常に正しい。","マーシャル・フィールド","会話"],["社員を、パートナーとして扱え。","サム・ウォルトン","会話"],["100人の努力の1%は、自分の100%より大きい。","ジョン・D・ロックフェラー","会話"],["成功者の秘訣は、他人の立場に立つことである。","アンドリュー・カーネギー","会話"],["他人の長所を見つけ、それを言葉にせよ。","アンドリュー・カーネギー","会話"],["良いものは安く売る。安く売れば、よく売れる。","小林一三","会話"],["生活そのものを、提案せよ。","小林一三","会話"],["やってみせ、言って聞かせて、させてみせ、ほめてやらねば、人は動かじ。","山本五十六","会話"],["敬天愛人。","西郷隆盛","会話"],["人は城、人は石垣、人は堀。","武田信玄","会話"],["赤字でも、人を切るな。人こそ資本だ。","出光佐三","会話"],["チームワークとは、共通の目標に向かう信頼である。","アンドリュー・カーネギー","会話"],["コミュニケーションで最も大事なのは、言葉にされていないことを聞くことである。","P・F・ドラッカー","会話"],["やり方を指示するな。目的を伝えれば、人はその妙案で驚かせてくれる。","ジョージ・パットン","会話"],["人が話すときは、完全に聞け。ほとんどの人は決して聞かない。","アーネスト・ヘミングウェイ","会話"],["人に関心を持つことで、2か月で作れる友達は、自分に関心を持たせようと2年かけて作るより多い。","デール・カーネギー","会話"],["コミュニケーションの最大の問題は、伝わったという錯覚である。","ジョージ・バーナード・ショウ","会話"],["大切なことについて沈黙する日から、人生は終わり始める。","マーティン・ルーサー・キング","会話"],["闇は闇を払えない。光だけが闇を払える。","マーティン・ルーサー・キング","会話"],["率直な意見の違いは、しばしば進歩の健全なサインである。","マハトマ・ガンジー","会話"],["深い信念から出た『ノー』は、喜ばせるためだけの『イエス』に勝る。","マハトマ・ガンジー","会話"],["弱い者には許せない。許すことは、強い者の特権である。","マハトマ・ガンジー","会話"],["自分を制するには頭を、人を扱うには心を使え。","エレノア・ルーズベルト","会話"],["一人でできることは少ない。共になら、多くのことができる。","ヘレン・ケラー","会話"],["世界で最高に美しいものは、目にも触れられない。心で感じるものだ。","ヘレン・ケラー","会話"],["自分を元気づける最良の方法は、誰かを元気づけることである。","マーク・トウェイン","会話"],["我々が繰り返すことの集まりが、我々自身である。卓越とは習慣である。","アリストテレス","成長"],["幸福とは、活動そのものである。","アリストテレス","成長"],["知恵と工夫で、改善を続けよ。","豊田喜一郎","成長"],["ものづくりの原点は、現場にある。","豊田喜一郎","成長"],["改善に、終わりはない。","豊田喜一郎","成長"],["1.01の累乗は、無限大に近づく。","三木谷浩史","成長"],["斧を研ぐ時間を惜しむな。","エイブラハム・リンカーン","成長"],["6時間かけて木を切り倒すなら、最初の4時間を斧を研ぐのに使う。","エイブラハム・リンカーン","成長"],["千日の稽古を鍛とし、万日の稽古を錬とす。","宮本武蔵","成長"],["焦点を定め、一つの道を極めよ。","宮本武蔵","成長"],["日々の鍛錬を、欠かすな。","宮本武蔵","成長"],["あせらず、おこらず、休まず。","二宮尊徳","成長"],["人に勝つ者は力なり。己に勝つ者は強なり。","老子","成長"],["大器晩成。","老子","成長"],["九層の台も、累土より起く。","老子","成長"],["合抱の木も、毫末の生ずるより生ず。","老子","成長"],["天分は、1%のひらめきと99%の努力である。","トーマス・エジソン","成長"],["うまくいかない方法を1万通り見つけただけだ。失敗ではない。","トーマス・エジソン","成長"],["発明は、忍耐の産物である。","トーマス・エジソン","成長"],["努力に代わるものはない。","トーマス・エジソン","成長"],["私は特別頭が良いのではない。問題と長く付き合うだけだ。","アルベルト・アインシュタイン","成長"],["人生の勝ち負けは、勤勉で決まる。","本多静六","成長"],["努力あるところに、実あり。","野口英世","成長"],["小さく生んで、大きく育てる。","松下幸之助","成長"],["人を育てる者が、会社を育てる。","松下幸之助","成長"],["愚直に、一歩ずつ積み上げよ。","稲盛和夫","成長"],["日々、反省せよ。それが成長の燃料である。","稲盛和夫","成長"],["目標を高く持て。それが実力を引き上げる。","稲盛和夫","成長"],["全力で生きる今日が、明日を創る。","稲盛和夫","成長"],["心が変われば、行動が変わる。人格が変われば、運命が変わる。","稲盛和夫","成長"],["仕事とは、天から与えられた最良の修行である。","稲盛和夫","成長"],["人が成長するのは、強みを活かすときである。","P・F・ドラッカー","成長"],["組織の目的は、平凡な人を非凡にすることである。","P・F・ドラッカー","成長"],["人生は雪だるまだ。湿った雪と長い坂が必要だ。","ウォーレン・バフェット","成長"],["最も価値ある投資は、自分自身への投資である。","ウォーレン・バフェット","成長"],["習慣の鎖は、切れないほど重くなるまで、軽すぎて感じない。","ウォーレン・バフェット","成長"],["吾日、三たび吾が身を省みる。","孔子","成長"],["君子は、己を求む。小人は、人を求む。","孔子","成長"],["過ちて改めざる、是を過ちと謂う。","孔子","成長"],["人は、信じた通りの人間になる。","ノーマン・ヴィンセント・ピール","成長"],["最大の危険は、目標が高すぎることではない。低すぎて達成できてしまうことだ。","ミケランジェロ","成長"],["成功への鍵は、明確な目標にある。","ナポレオン・ヒル","成長"],["準備をしておけば、機会は必ず来る。","セルバンテス","成長"],["才能を育てるのは、努力である。","ゲーテ","成長"],["意志のあるところに、道は開ける。","ゲーテ","成長"],["継続に勝るものはない。才能も、教育も、それを代替できない。","レイ・クロック","成長"],["良い会社から偉大な会社へ。その鍵は規律である。","ジム・コリンズ","成長"],["昨日より今日。今日より明日。","ジャック・マー","成長"],["一日の価値は、収穫ではなく植えた種で決まる。","ロバート・ルイス・スティーヴンソン","成長"],["遅れた完璧より、継続的な改善。","マーク・トウェイン","成長"],["成功とは、意欲から意欲へと、情熱を失わずに歩むことである。","ウィンストン・チャーチル","成長"],["潜在能力の鍵は、力でも知性でもなく、継続する努力である。","ウィンストン・チャーチル","成長"],["己を御するは、天下を御するの始めなり。","徳川家康","成長"],["苦しみの中にも、意味はある。","ヴィクトール・フランクル","成長"],["人生の意味は、状況ではなく、その対応の仕方にある。","ヴィクトール・フランクル","成長"],["デキると思うから、デキるのだ。","永守重信","成長"],["失敗を責めるな。次に生かせ。","本田宗一郎","成長"],["熱意こそ、最大の資産である。","アンドリュー・カーネギー","成長"],["一打ごとに、次のホームランに近づいている。","ベーブ・ルース","成長"],["静かな心は、内なる強さと自信をもたらす。","ダライ・ラマ14世","成長"],["リーダーとは、道を知り、その道を行き、道を示す者である。","ジョン・C・マクスウェル","成長"],["あなたの行動が、他人にもっと夢見させ、学ばせ、行動させ、成長させるなら、あなたはリーダーである。","ジョン・クインシー・アダムズ","成長"],["リーダーシップの役割は、追従者ではなく、さらなるリーダーを生み出すことである。","ラルフ・ネイダー","成長"],["事業は、人才に始まり人才に終わる。","岩崎弥太郎","成長"],["人生で最も重要な日は、生まれた日と、その理由を知った日である。","マーク・トウェイン","成長"],["評判は20年かけて築き、5分で崩れる。","ウォーレン・バフェット","信頼"],["論語と算盤は、両立する。","渋沢栄一","信頼"],["義利一致。真の利益は、義から生まれる。","渋沢栄一","信頼"],["商才は、人徳に宿る。","渋沢栄一","信頼"],["富は、天下の公益に回せ。","渋沢栄一","信頼"],["信用は、一日にして成らず。","渋沢栄一","信頼"],["利益を追うだけでなく、道義にかなう商いを。","渋沢栄一","信頼"],["行動のすべてに、誠実さを。","渋沢栄一","信頼"],["品質は、設計で決まる。検査では生まれない。","エドワード・デミング","信頼"],["品質は、偶然では生まれない。","ウォルト・ディズニー","信頼"],["事を成すは、誠にあり。","西郷隆盛","信頼"],["至誠にして動かざるものは、未だこれあらざるなり。","二宮尊徳","信頼"],["恩を、行動で返せ。それが報徳である。","二宮尊徳","信頼"],["奉仕の心が、事業の根である。","ヘンリー・フォード","信頼"],["健全な利益なくして、社会貢献なし。","御手洗冨士夫","信頼"],["企業は、社会の公器である。","松下幸之助","信頼"],["商売は、世の中を良くする奉仕である。","松下幸之助","信頼"],["規律なくして、繁栄なし。","岩崎弥太郎","信頼"],["規模を誇らず、堅実を尊べ。","岩崎弥太郎","信頼"],["徳は孤ならず、必ず隣あり。","孔子","信頼"],["富の価値は、使い方で決まる。","ジョン・D・ロックフェラー","信頼"],["則天去私。","夏目漱石","信頼"],["誠実さとは、誰も見ていないときに正しいことをすることである。","C・S・ルイス","信頼"],["正しいことをするのに、遅すぎるということはない。いつも今がその時である。","マーティン・ルーサー・キング","信頼"],["人を信頼すれば、人はあなたに誠実になる。","エマーソン","信頼"],["リーダーシップの最高の資質は、揺るぎない誠実さである。","ドワイト・D・アイゼンハワー","信頼"],["真実は、正しい大義を損なうことは決してない。","マハトマ・ガンジー","信頼"],["幸福とは、思うこと・言うこと・することが調和していることである。","マハトマ・ガンジー","信頼"],["人類への信頼を失ってはならない。海の一滴が汚れても、海は汚れない。","マハトマ・ガンジー","信頼"],["悪い相手と、良い取引はできない。","ウォーレン・バフェット","信頼"],["誰かが今日木陰に座っているのは、昔誰かが植えた木のおかげである。","ウォーレン・バフェット","信頼"],["心が正しいと感じることをやれ。どうせ批判は受けるのだから。","エレノア・ルーズベルト","信頼"],["小さなことにいい加減な者は、大きなことも任せられない。","アルベルト・アインシュタイン","信頼"],["挑戦なくして、革新なし。","本田宗一郎","挑戦"],["変化を常とし、挑戦を誇りとせよ。","柳井正","挑戦"],["一勝九敗でも、最後に勝てばいい。","柳井正","挑戦"],["失敗を恐れず、挑戦し続けよ。","柳井正","挑戦"],["成功の反対は、失敗ではなく何もしないことだ。","柳井正","挑戦"],["安定ではなく、変革を続けよ。","柳井正","挑戦"],["人のやらないことをやれ。","出光佐三","挑戦"],["あきらめた瞬間に、試合は終わる。","永守重信","挑戦"],["逆境こそ、伸びるチャンスである。","永守重信","挑戦"],["世界一を目指せ。国内一では足りない。","永守重信","挑戦"],["気合いと根性は、最強の技術である。","永守重信","挑戦"],["夢は大きく。数字で語れる夢を持て。","孫正義","挑戦"],["逆境の日々こそ、未来の糧である。","孫正義","挑戦"],["変化・変革・冒険を、合言葉に。","三木谷浩史","挑戦"],["自分の力を、最大限に発揮せよ。","井深大","挑戦"],["誰もやったことのないものを、つくれ。","井深大","挑戦"],["失敗はオプションだ。そこで学ばなければ、イノベーションは起こらない。","イーロン・マスク","挑戦"],["十分に失敗していないなら、革新も足りていない。","イーロン・マスク","挑戦"],["常識を疑え。物理に反しない限り、可能である。","イーロン・マスク","挑戦"],["失敗は、もっと巧みにやり直す機会である。","ヘンリー・フォード","挑戦"],["自分にできると信じれば、できる。それは正しい。","ヘンリー・フォード","挑戦"],["思い込みを捨てよ。壁は頭の中にある。","ヘンリー・フォード","挑戦"],["完璧にしてから出すな。出しながら磨け。","マーク・ザッカーバーグ","挑戦"],["最大のリスクは、リスクを取らないことである。","マーク・ザッカーバーグ","挑戦"],["大きな夢こそが、最良の道標である。","マーク・ザッカーバーグ","挑戦"],["絶好のチャンスは、諦めた人のすぐ先にある。","リチャード・ブランソン","挑戦"],["あなたの同意なしに、あなたを卑下させることはできない。","エレノア・ルーズベルト","挑戦"],["できないと思っていることを、やってみせなければならない。","エレノア・ルーズベルト","挑戦"],["過ちを犯す自由のない自由は、価値がない。","マハトマ・ガンジー","挑戦"],["強さは肉体からではなく、不屈の意志から生まれる。","マハトマ・ガンジー","挑戦"],["信仰とは、階段の全段が見えなくても、最初の一歩を踏み出すことである。","マーティン・ルーサー・キング","挑戦"],["不可能は、実現するまで不可能に見える。","ネルソン・マンデラ","挑戦"],["偉大な栄光とは、倒れないことではない。倒れるたびに立ち上がることである。","ネルソン・マンデラ","挑戦"],["人は破壊され得る。敗けることはある。だが、打ちのめされることはない。","アーネスト・ヘミングウェイ","挑戦"],["勇気とは、圧力の下での優雅さである。","アーネスト・ヘミングウェイ","挑戦"],["恐れていることをやってしまえ。恐怖は必ず消える。","マーク・トウェイン","挑戦"],["勇気とは、恐怖に逆らって立ち上がる抵抗である。","マーク・トウェイン","挑戦"],["運命は、自ら掴むものだ。","ベートーヴェン","挑戦"],["それでも、地球は動いている。","ガリレオ・ガリレイ","挑戦"],["英雄とは、自らの意志で生きる者である。","ロマン・ロラン","挑戦"],["確たる信念は、暴風雨にも揺るがない。","西郷隆盛","挑戦"],["勝って、兜の緒を締めよ。","東郷平八郎","挑戦"],["瀬戸際にこそ、覚悟が問われる。","岩崎弥太郎","挑戦"],["困難のなかにこそ、成長の種がある。","稲盛和夫","挑戦"],["悲観的な時代こそ、楽観的に動く好機である。","ウィンストン・チャーチル","挑戦"],["地獄の中を進んでいるのなら、進み続けろ。","ウィンストン・チャーチル","挑戦"],["成功は終わりではない。失敗も致命的ではない。大切なのは、続ける勇気である。","ウィンストン・チャーチル","挑戦"],["態度は、大きな違いを生む小さなものだ。","ウィンストン・チャーチル","挑戦"],["人が貪欲なときは恐れよ。人が恐れるときは貪欲であれ。","ウォーレン・バフェット","挑戦"],["困難を抱えた若者こそ、最強の起業家になる。","ジャック・マー","挑戦"],["今日は残酷だ。明日はもっと残酷だ。だが明後日は美しい。","ジャック・マー","挑戦"],["需要は、作り出せるものだ。","小林一三","挑戦"],["変化を恐れるな。変化こそ機会である。","ビル・ゲイツ","挑戦"],["時間は限られている。他人の人生を生きるな。","スティーブ・ジョブズ","挑戦"],["ハングリーであれ、愚かであれ。","スティーブ・ジョブズ","挑戦"],["世界を変えられると本気で思うバカ者だけが、実際に世界を変える。","スティーブ・ジョブズ","挑戦"],["イノベーションが、リーダーと追随者を分ける。","スティーブ・ジョブズ","挑戦"],["人生は、大胆な冒険か、それとも無かである。","ヘレン・ケラー","挑戦"],["楽観主義とは、達成へと導く信仰である。希望と自信なしには、何も成し遂げられない。","ヘレン・ケラー","挑戦"],["何をしようと、夢見られることは、始めてしまえ。大胆さには、天才と力と魔法が宿る。","ゲーテ","挑戦"],["自分を信頼せよ。そうすれば、生き方が分かる。","ゲーテ","挑戦"],["9000本以上のシュートを外してきた。失敗こそが、私を成功させた。","マイケル・ジョーダン","挑戦"],["勝利は、試合の前に決まっている。","モハメド・アリ","挑戦"],["世界を、もう一度洗い直したい。","坂本龍馬","挑戦"],["鳴かぬなら、殺してしまえホトトギス。","織田信長","挑戦"],["不可能という言葉は、私の辞書にない。","ナポレオン・ボナパルト","挑戦"],["勝利は、最も忍耐強い者のものだ。","ナポレオン・ボナパルト","挑戦"],["実験なくして、発明なし。","ジェフ・ベゾス","挑戦"],["遊びは、最も高い形の研究である。","アルベルト・アインシュタイン","遊び心"],["創造性とは、知性が遊んでいる状態である。","アルベルト・アインシュタイン","遊び心"],["想像力はすべてである。これは、人生のこれから来る美しい姿の予告編である。","アルベルト・アインシュタイン","遊び心"],["論理はAからBへ連れて行ってくれる。想像力は、どこへでも連れて行ってくれる。","アルベルト・アインシュタイン","遊び心"],["人生は、クローズアップでは悲劇。ロングショットでは喜劇である。","チャールズ・チャップリン","遊び心"],["笑いのない一日は、無駄な一日である。","チャールズ・チャップリン","遊び心"],["結局のところ、すべては冗談なのだ。","チャールズ・チャップリン","遊び心"],["明日できることは、今日するな。そうすれば一番早く終わる。","マーク・トウェイン","遊び心"],["上善は、水の如し。","老子","遊び心"],["青春とは、心の若さである。","サムエル・ウルマン","遊び心"],["人生は、舞台である。各自は、演じるべき役を持つ。","シェイクスピア","遊び心"],["若さは、年齢ではない。心の持ち方である。","ウォルト・ディズニー","遊び心"],["夢を見ることができれば、それは実現できる。","ウォルト・ディズニー","遊び心"],["自由闊達にして、愉快な職場をつくれ。","井深大","遊び心"],["鳴かぬなら、鳴かせてみようホトトギス。","豊臣秀吉","遊び心"],["鳴くまで、待とうホトトギス。","徳川家康","遊び心"],["明日ありと思う心の仇桜。","山岡鉄舟","遊び心"],["雨の日には、雨の中を。風の日には、風の中を。","松尾芭蕉","遊び心"],["足るを知る者は、富む。","老子","遊び心"],["発明には、豊かな想像力と山ほどのガラクタが必要だ。","トーマス・エジソン","遊び心"],["創造性の最大の敵は、良識である。","パブロ・ピカソ","遊び心"],["すべての子どもは芸術家である。問題は、大人になっても芸術家であり続けることだ。","パブロ・ピカソ","遊び心"],["創造性とは、物事を結びつけることである。","スティーブ・ジョブズ","遊び心"],["デザインとは、見た目ではなく仕組みである。","スティーブ・ジョブズ","遊び心"],["仕事は人生の大部分を占める。本当に満足したいなら、心から愛せることをやるしかない。","スティーブ・ジョブズ","遊び心"],["創造力は、使い切ることができない。使うほどに増える。","マヤ・アンジェロウ","遊び心"],["この瞬間を楽しめ。この瞬間こそ、あなたの人生である。","オマー・カヤム","遊び心"],["楽しめる時は楽しめ。耐える時は耐えよ。","ゲーテ","遊び心"],["幸福は目的ではない。結果として得られるものである。","エレノア・ルーズベルト","遊び心"],["人生の目的は、幸せになることである。","ダライ・ラマ14世","遊び心"],["幸福は出来合いのものではない。自分の行動から生まれるものだ。","ダライ・ラマ14世","遊び心"],["欲しいものが手に入らないのは、時に素晴らしい幸運である。","ダライ・ラマ14世","遊び心"],["睡眠は、最高の瞑想である。","ダライ・ラマ14世","遊び心"],["自分が小さすぎて何も変えられないと思うなら、蚊と一緒に寝てみなさい。","ダライ・ラマ14世","遊び心"],["人生を深刻に考えすぎるな。生きて帰れる者はいないのだから。","エルバート・ハバード","遊び心"],["遊び方を知っていることは、幸せな才能である。","エマーソン","遊び心"],["新しいものの創造は、知性ではなく遊びの本能によって成し遂げられる。","カール・ユング","遊び心"],["ほぼすべての創造には、目的のある遊びが含まれる。","エイブラム・マスロー","遊び心"],["遊びは、子どもの仕事である。","ジャン・ピアジェ","遊び心"],["顔を太陽に向けよ。影は後ろへ落ちる。","ヘレン・ケラー","遊び心"],["最も無駄な一日は、笑いのない一日である。","E・E・カミングス","遊び心"],["笑いは、即席のバカンスである。","ミルトン・バール","遊び心"],["人生は大きなキャンバスだ。思いきり絵の具をぶつけなさい。","ダニー・ケイ","遊び心"],["ルールを全部守っていたら、楽しみを全部逃す。","キャサリン・ヘプバート","遊び心"],["楽しいことは、いいことだ。","ドクター・スース","遊び心"],["今日のあなたはあなた。それほど真実なことはない。","ドクター・スース","遊び心"],["終わったから泣くのではなく、起きたから笑え。","ドクター・スース","遊び心"]];
 function typeColor(n){ for(var i=0;i<TYPES.length;i++) if(TYPES[i].n===n) return TYPES[i].c; return '#9aa1b4'; }
@@ -829,7 +887,7 @@ var state = {
   calEvents: [],
   sync: { mode:'local', firebaseConfig:null, sheetsUrl:'', calendar:{ enabled:false, url:'', calendarId:'', rows:['相澤'], pull:false } }
 };
-var editing = null, pickedType = '所内打合せ', currentView = 'list', demo = false, itemStartDate = null, username = '';
+var editing = null, pickedType = '外出', currentView = 'list', demo = false, itemStartDate = null, username = '';
 
 /* ---------- ユーティリティ ---------- */
 function pad(n){ return String(n).padStart(2,'0'); }
@@ -1112,18 +1170,21 @@ function exportExpCsv(){
   var from = document.getElementById('expFrom').value, to = document.getElementById('expTo').value;
   var who = document.getElementById('expWho').value;
   if(!from || !to){ toast('期間を指定してください', true); return; }
-  var rows = [];
+  var rows = [], miss = [];
   state.reservations.slice().sort(function(a,b){ return a.date===b.date ? toMin(a.start)-toMin(b.start) : (a.date<b.date?-1:1); })
   .forEach(function(x){
     if(x.date < from || x.date > to) return;
     if(who && x.resourceId !== who) return;
-    var cli = x.client || guessClient(x.purpose) || '';
+    /* クライアント：源五郎で選んだ会社名を優先。1文字だけの古い入力（自動補完の残り）は使わない */
+    var cli0 = String(x.client || '').trim(), cli1 = String(guessClient(x.purpose) || '').trim(), cli = x.clientName || (cli0.length > 1 ? cli0 : '') || (cli1.length > 1 ? cli1 : '');
     var purp = String(x.purpose||'').replace(/^〔[^〕]*〕/,'');
     var res = x.resourceName || '';
     if(x.fare > 0) rows.push([x.date, res, cli, (purp||'移動') + (x.route ? '（'+x.route+'）' : '（往復）'), '電車', x.fare]);
     (x.extra||[]).forEach(function(e){ if(e && Number(e.c) > 0) rows.push([x.date, res, cli, (purp||e.n)+'・'+e.n, e.n, Number(e.c)]); });
+    /* 外出なのに交通費もその他の費用も空欄のものは、入れ忘れに気づけるよう別枠に出す */
+    if(x.type === '外出' && !(x.fare > 0) && !(x.extra||[]).some(function(e){ return e && Number(e.c) > 0; })) miss.push([x.date, res, cli, (purp||'外出') + '（' + x.start + '〜' + x.end + '）', '交通費未入力', '']);
   });
-  if(!rows.length){ toast('期間内に交通費の入力がありません', true); return; }
+  if(!rows.length && !miss.length){ toast('期間内に交通費の入力がありません', true); return; }
   var L = [['日付','担当','クライアント','摘要','種別','金額']];
   rows.forEach(function(r){ L.push(r); });
   var byT = {}, tot = 0;
@@ -1131,6 +1192,7 @@ function exportExpCsv(){
   L.push([]); L.push(['■種別別小計']);
   Object.keys(byT).sort().forEach(function(k){ L.push(['','','小計：'+k,'','',''+byT[k]]); });
   L.push([]); L.push(['','','合計（'+rows.length+'明細）','','',''+tot]);
+  if(miss.length){ L.push([]); L.push(['■交通費が未入力の外出（'+miss.length+'件）※必要なら予約を開いて交通費を入れてください']); miss.forEach(function(r){ L.push(r); }); }
   var csv = '\uFEFF' + L.map(function(r){
     return r.map(function(c){ c = String(c==null?'':c); return /[",\n]/.test(c) ? '"'+c.replace(/"/g,'""')+'"' : c; }).join(',');
   }).join('\r\n');
@@ -1140,7 +1202,7 @@ function exportExpCsv(){
   a.download = '交通費_'+from+'_'+to+'.csv';
   document.body.appendChild(a); a.click();
   setTimeout(function(){ a.remove(); }, 500);
-  toast('交通費CSV（'+rows.length+'明細・合計 '+tot.toLocaleString()+'円）を出力しました');
+  toast('交通費CSV（'+rows.length+'明細・合計 '+tot.toLocaleString()+'円' + (miss.length ? '・未入力の外出 '+miss.length+'件' : '') + '）を出力しました');
 }
 function renderValues(){
   var box=document.getElementById('vList');
@@ -1234,14 +1296,16 @@ function renderBoard(){
            +  (isCal?' data-cal="1"':' data-id="'+esc(x.id)+'"')
            +  ' style="--c:'+(isCal?'#565b68':typeColor(x.type))+';left:'+(l/SLOTS*100)+'%;width:calc('+(w/SLOTS*100)+'% - 3px)"'
            +  ' title="'+esc(label)+'　'+esc(x.start)+'〜'+esc(x.end)+(sub?'　'+esc(sub):'')+'">'
-           +  '<b>'+esc(label)+'</b>'+(sub?'<span>'+esc(sub)+'</span>':'')+(who?'<u class="who">'+esc(who)+'</u>':'')+'</div>';
+           +  '<b>'+esc(label)+'</b>'+(sub?'<span>'+esc(sub)+'</span>':'')+(who?'<u class="who">'+esc(who)+'</u>':'')+(isCal?'':'<i class="rz rz-l" data-edge="s" title="ドラッグで開始時刻を変える"></i><i class="rz rz-r" data-edge="e" title="ドラッグで終了時刻を変える"></i>')+'</div>';
     }
     var nl = (now!==null && now>OPEN_MIN && now<CLOSE_MIN && !isCal)
       ? '<div class="nowline" style="left:'+((now-OPEN_MIN)/(CLOSE_MIN-OPEN_MIN)*100)+'%"></div>' : '';
     var calOn = calActive() && (state.sync.calendar.rows||[]).some(function(n){
       n = String(n).trim(); return n && String(r.name).indexOf(n) >= 0; });
+    /* 担当者ごとの色：名前の左に色の丸（名前は黒） */
+    var rc = r.color || '#1a46d8';
     h += '<div class="row"><div class="rlabel">'
-      +  '<div class="nrow"><span>'+esc(r.name)+'</span>'
+      +  '<div class="nrow">'+(colorNameJa(rc)?'<b style="display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;background:'+rc+'"></b>':'')+'<span>'+esc(r.name)+(colorNameJa(rc)?'<small style="display:block;font-size:11px;font-weight:700;color:#5c6270;line-height:1.2">（'+colorNameJa(rc)+'）</small>':'')+'</span>'
       +  (calOn ? '<u class="calon" title="この行の予約はGoogleカレンダーに自動反映されます">同期中</u>' : '')
       +  '</div></div>'
       +  '<div class="track"'+(isCal?'':' data-rid="'+esc(r.id)+'"')+'>'+blks+nl+'</div></div>';
@@ -1373,7 +1437,7 @@ function renderMonthView(){
   if(bar){
     var bh = '<button class="mfchip'+(mf?'':' on')+'" data-mf="">全員</button>';
     state.resources.forEach(function(r){
-      bh += '<button class="mfchip'+(mf===r.id?' on':'')+'" data-mf="'+esc(r.id)+'"'+(calActive()&&(state.sync.calendar.rows||[]).some(function(n){n=String(n).trim();return n&&String(r.name).indexOf(n)>=0;})?' title="Googleカレンダー同期中の行"':'')+'>'+esc(r.name)+'</button>';
+      bh += '<button class="mfchip'+(mf===r.id?' on':'')+'" data-mf="'+esc(r.id)+'"'+(calActive()&&(state.sync.calendar.rows||[]).some(function(n){n=String(n).trim();return n&&String(r.name).indexOf(n)>=0;})?' title="Googleカレンダー同期中の行"':'')+'>'+(colorNameJa(r.color)?'<b style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:0;background:'+r.color+'"></b>':'')+esc(r.name)+'</button>';
     });
     bar.innerHTML = bh;
   }
@@ -1391,7 +1455,8 @@ function renderMonthView(){
          (hn2?'<span class="hol">'+esc(hn2)+'</span>':'')+
          (list.length?'<span class="cnt">'+list.length+'</span>':'');
     list.forEach(function(x){
-      var wc = WHO_PAL[(ridx[x.resourceId]||0)%WHO_PAL.length];
+      /* 担当者の色（設定の色）を使う。未設定なら従来の色 */
+      var wr = resById(x.resourceId); var wc = (wr && wr.color) || WHO_PAL[(ridx[x.resourceId]||0)%WHO_PAL.length];
       h += '<div class="pv"><span class="who" style="background:'+wc+'">'+esc(shorts[x.resourceId]||'?')+'</span>'+hm(toMin(x.start))+' '+typeIcon(x.type)+(x.purpose?'『'+esc(x.purpose.slice(0,10))+'』':'')+'</div>';
     });
     h += '</div>';
@@ -1399,6 +1464,10 @@ function renderMonthView(){
   document.getElementById('monthView').innerHTML = h;
 }
 
+/* 担当者の色の呼び名（一覧の名前の下に表示）。グレー（会議室など）は表示しない */
+function colorNameJa(c){
+  return ({ '#ea580c':'オレンジ', '#1a46d8':'青', '#1f2937':'黒', '#92400e':'茶', '#7c3aed':'紫', '#16a34a':'緑', '#db2777':'ピンク', '#dc2626':'赤', '#0d9488':'青緑', '#eab308':'黄色' })[String(c||'').toLowerCase()] || '';
+}
 var WHO_PAL=['#2e6fdb','#e8853d','#2e9e5b','#8e5bd6','#d6477f','#0e9aa7','#c23a2b','#6b7f2e','#3f51b5','#b06a00'];
 /* ---------- ヒアリングシート ---------- */
 var HEAR_FB='https://cleanreserve-cd29a-default-rtdb.firebaseio.com';
@@ -1516,6 +1585,42 @@ function hideSel(){ var a=document.querySelectorAll('.sel'); for(var i=0;i<a.len
 
 function bindBoard(){
   var board = document.getElementById('board');
+  /* 予約ブロックの端をドラッグして時間を伸ばす・縮める（パソコンのマウスのみ。30分きざみ） */
+  var rz=null;
+  board.addEventListener('pointerdown', function(e){
+    var hd = e.target.closest('.rz'); if(!hd) return;
+    if(e.pointerType && e.pointerType !== 'mouse') return;
+    var blk = hd.closest('.blk'), x = byId(blk.getAttribute('data-id')); if(!x) return;
+    e.preventDefault(); e.stopPropagation();
+    var track = blk.closest('.track'), s = toMin(x.start), en = toMin(x.end);
+    var others = state.reservations.filter(function(o){ return o.id!==x.id && o.date===x.date && o.resourceId===x.resourceId; });
+    var lo = Math.max.apply(null, [OPEN_MIN].concat(others.filter(function(o){ return toMin(o.end)<=s; }).map(function(o){ return toMin(o.end); })));
+    var hi = Math.min.apply(null, [CLOSE_MIN].concat(others.filter(function(o){ return toMin(o.start)>=en; }).map(function(o){ return toMin(o.start); })));
+    rz = { blk:blk, x:x, edge:hd.getAttribute('data-edge'), s:s, e:en, s0:s, e0:en, lo:lo, hi:hi, rect:track.getBoundingClientRect() };
+    blk.classList.add('rzing');
+    var t0 = document.createElement('em'); t0.className='rzt'; t0.textContent = x.start+'〜'+x.end; blk.appendChild(t0);
+    try{ blk.setPointerCapture(e.pointerId); }catch(_){}
+  }, true);
+  board.addEventListener('pointermove', function(e){
+    if(!rz) return;
+    var m = OPEN_MIN + (e.clientX - rz.rect.left) / rz.rect.width * (CLOSE_MIN-OPEN_MIN);
+    m = Math.round(m / SLOT_MIN) * SLOT_MIN;
+    if(rz.edge==='s') rz.s = Math.max(rz.lo, Math.min(rz.e - SLOT_MIN, m)); else rz.e = Math.min(rz.hi, Math.max(rz.s + SLOT_MIN, m));
+    var l = (Math.max(rz.s,OPEN_MIN)-OPEN_MIN)/SLOT_MIN, w = (Math.min(rz.e,CLOSE_MIN)-Math.max(rz.s,OPEN_MIN))/SLOT_MIN;
+    rz.blk.style.left = (l/SLOTS*100)+'%'; rz.blk.style.width = 'calc('+(w/SLOTS*100)+'% - 3px)';
+    var tt = rz.blk.querySelector('.rzt'); if(tt) tt.textContent = hm(rz.s)+'〜'+hm(rz.e);
+  }, true);
+  function rzEnd(cancel){
+    var d = rz; rz = null; if(!d) return;
+    suppressClick = true; setTimeout(function(){ suppressClick=false; }, 80);
+    if(cancel || (d.s===d.s0 && d.e===d.e0)){ renderBoard(); return; }
+    var r = Object.assign({}, d.x, { start:hm(d.s), end:hm(d.e), updatedAt:Date.now() });
+    var c = findConflict(r, d.x.id);
+    if(c){ toast('この時間帯はすでに予約が入っています（'+c.start+'〜'+c.end+'）'); renderBoard(); return; }
+    syncUpdate(r); toast('時間を '+r.start+'〜'+r.end+' に変更しました');
+  }
+  board.addEventListener('pointerup', function(e){ if(rz){ e.stopPropagation(); rzEnd(false); } }, true);
+  board.addEventListener('pointercancel', function(){ if(rz) rzEnd(true); }, true);
   board.addEventListener('pointerdown', function(e){
     var track = e.target.closest('.track');
     if(!track || e.target.closest('.blk') || !track.getAttribute('data-rid')) return;
@@ -1567,7 +1672,7 @@ function timeOpts(fromMin, toMin, sel){
 }
 function openForm(opt){
   editing = (opt.mode==='edit') ? byId(opt.id) : null;
-  pickedType = editing ? (editing.type||'その他') : '所内打合せ';
+  pickedType = editing ? (editing.type||'その他') : '外出';
 
   document.getElementById('formErr').hidden = true;
   document.getElementById('formTitle').textContent = editing ? '予約の変更' : '新規予約';
@@ -1596,7 +1701,7 @@ function openForm(opt){
   document.getElementById('fPrevFare').hidden = true;
   window.__multiDates = [];
   renderMultiDates();
-  document.getElementById('fMultiDateBox').hidden = !!editing;
+  document.getElementById('fMultiDateBox').hidden = true; document.getElementById('fAddDateToggleRow').style.display = editing ? 'none' : '';
   buildExpDatalists();
   buildExtraRows(editing ? (editing.extra||[]) : []);
   updExpTotal();
@@ -1703,6 +1808,8 @@ document.getElementById('fSave').addEventListener('click', function(){
       by: editing.by || username,
       remind: remindV,
       client: document.getElementById('fClient').value.trim(),
+      clientId: (document.getElementById('fCoId')||{}).value || '',
+      clientName: (document.getElementById('fCoId')||{}).value ? document.getElementById('fCo').value.trim() : '',
       fare: Number(document.getElementById('fFare').value) || 0,
       route: document.getElementById('fRoute').value.trim(),
       extra: readExtraRows(),
@@ -1717,6 +1824,9 @@ document.getElementById('fSave').addEventListener('click', function(){
   var recs=[], dup=[];
   var prefix = username ? ('〔'+username+'〕') : '';
   var dates = [date].concat((window.__multiDates||[]).filter(function(d){ return d && d!==date; }));
+  /* 複数人をまとめて登録するときは、交通費・経路・その他の費用は登録した本人の行にだけ入れる（人によって交通費が違うため）。1人だけなら今までどおり */
+  var myRid = (function(){ var u = String(username||'').replace(/[\s　]+/g,''); if(!u) return ''; var m = state.resources.filter(function(r){ return String(r.name||'').replace(/[\s　]+/g,'').indexOf(u) === 0; }); return m.length ? m[0].id : ''; })();
+  var expOk = function(rid){ return sel.length === 1 || rid === myRid; };
   sel.forEach(function(rid){
   dates.forEach(function(dd){
     var r = { id:uid(), date:dd, resourceId:rid, resourceName:resName(rid),
@@ -1725,9 +1835,11 @@ document.getElementById('fSave').addEventListener('click', function(){
       by: username,
       remind: remindV,
       client: document.getElementById('fClient').value.trim(),
-      fare: Number(document.getElementById('fFare').value) || 0,
-      route: document.getElementById('fRoute').value.trim(),
-      extra: readExtraRows(),
+      clientId: (document.getElementById('fCoId')||{}).value || '',
+      clientName: (document.getElementById('fCoId')||{}).value ? document.getElementById('fCo').value.trim() : '',
+      fare: expOk(rid) ? (Number(document.getElementById('fFare').value) || 0) : 0,
+      route: expOk(rid) ? document.getElementById('fRoute').value.trim() : '',
+      extra: expOk(rid) ? readExtraRows() : [],
       createdAt:Date.now(), updatedAt:Date.now() };
     var c = findConflict(r, null);
     if(c){ dup.push(resName(rid)+'（'+c.start+'〜'+c.end+'）'); return; }
@@ -1801,6 +1913,7 @@ function openSettings(tab){
   document.getElementById('calUrl').value = state.sync.calendar.url || state.sync.sheetsUrl || '';
   document.getElementById('calId').value = state.sync.calendar.calendarId || '';
   document.getElementById('calRows').value = (state.sync.calendar.rows || []).join('、');
+  document.getElementById('calFam').value = state.sync.calendar.familyId || '';
   document.getElementById('calPullSel').value = state.sync.calendar.pull ? 'on' : 'off';
   var ef = document.getElementById('expFrom'), et = document.getElementById('expTo');
   if(ef){
@@ -1942,7 +2055,13 @@ function connectFirebase(cfg){
       if(firebase.apps && firebase.apps.length) return firebase.app().delete();
     })
     .then(function(){
-      firebase.initializeApp(cfg);
+      /* 匿名ログイン：データベースのルールを「ログインした人だけ」にするため */
+      return loadScript('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js').then(function(){
+        firebase.initializeApp(cfg);
+        return firebase.auth().signInAnonymously();
+      });
+    })
+    .then(function(){
       fb.ref = firebase.database().ref('reservations');
       /* 行（予約対象）もクラウド共有：誰かが保存すると全端末に反映 */
       fbResRef = firebase.database().ref('meta/resources');
@@ -1963,7 +2082,7 @@ function connectFirebase(cfg){
         var remote = Number(snap.val()) || 0;
         var w = document.getElementById('verWarn');
         if(!w) return;
-        if(remote > APP_VERSION){ w.hidden = false; }
+        if(remote > APP_VERSION){ window.__newVer = remote; w.hidden = false; var fo=document.getElementById('formOverlay'); if(document.hidden || !(fo && fo.classList.contains('show'))) { if(document.hidden) window.__autoGo = true; else try{ toast('新しいバージョン（v'+remote+'）が出ました。上の「最新版にする」を押してください'); }catch(e){} } }
         else if(APP_VERSION > remote){ verRef.set(APP_VERSION); }
       });
       fb.ref.on('value', function(snap){
@@ -2051,6 +2170,21 @@ function calMirror(action, r){
   var payload = { action:action, reservation:r, calendarId:c.calendarId };
   if(state.sync.mode==='sheets') enqueue(function(){ return formPost(state.sync.calendar.url, payload); });
   else formPost(state.sync.calendar.url, payload);
+  /* 「会食」だけ、家族のカレンダー等（familyId）にも反映する。会食でなくなった予約は、そちらから消す */
+  if(c.familyId && c.familyId !== c.calendarId){
+    var tp = r.type;
+    if(!tp){ var h1 = state.reservations.filter(function(x){ return x.id === r.id; })[0]; if(h1) tp = h1.type; }
+    var fa = null;
+    if(action === 'caldelete') fa = 'caldelete';
+    else if(tp === '会食') fa = action;
+    else if(action === 'calupdate') fa = 'caldelete';
+    if(fa){
+      var fp = { action:fa, calendarId:c.familyId };
+      if(fa === 'caldelete') fp.id = r.id; else fp.reservation = r;
+      if(state.sync.mode==='sheets') enqueue(function(){ return formPost(state.sync.calendar.url, fp); });
+      else formPost(state.sync.calendar.url, fp);
+    }
+  }
 }
 function pullCalendars(manual){
   if(!calActive()) return;
@@ -2461,6 +2595,7 @@ function bindStaticEvents(){
     state.sync.calendar.calendarId = document.getElementById('calId').value.trim();
     state.sync.calendar.rows = document.getElementById('calRows').value.split(/[,,、]/).map(function(x){ return x.trim(); }).filter(Boolean);
     state.sync.calendar.pull = document.getElementById('calPullSel').value === 'on';
+    state.sync.calendar.familyId = document.getElementById('calFam').value.trim();
     state.sync.calendar.enabled = true;
     persistAll(); updateCalToggle(); updateCalState();
     pullCalendars();
@@ -2650,33 +2785,23 @@ function bindStaticEvents(){
 
 /* ---------- 起動 ---------- */
 (function init(){
-  /* ---- URLバージョン管理：古いURLは最新版へ自動転送（キャッシュ問題の根絶） ---- */
+  /* ---- 最新版の確認（v72〜）：普段はこのアドレスのまま開き、裏で最新版かどうかだけ確かめる。
+     新しい版が出ていたときだけ「最新版に切り替えています…」と出して開き直す（毎回の飛び直しをやめて、ちらつきと待ち時間をなくす） ---- */
   (function(){
     try{
-      if(location.protocol.indexOf('http')!==0) return; /* file:// で開いた場合は転送しない */
-      if(location.hostname!=='keiaizawa1212-cmd.github.io') return; /* Pages以外では転送しない */
-      var m=location.pathname.match(/\/v(\d+)\/?$/);
-      var urlVer=m?Number(m[1]):0;
-      if(urlVer && urlVer!==APP_VERSION){
-        location.replace(location.origin+location.pathname.replace(/\/v\d+\/?$/,'/v'+APP_VERSION+'/')+location.search);
-        return;
-      }
-      if(!urlVer){
-        location.replace(location.origin+location.pathname+'v'+APP_VERSION+'/');
-        return;
-      }
-      /* 同バージョンURLでも常に最新を取りに行く */
-      var check=(function(){ try{ return fetch; }catch(e){ return null; } })();
-      if(check && location.protocol==='https:'){
-        check(location.pathname+'?t='+Date.now(),{cache:'no-store'})
-          .then(function(r){ return r.text(); })
-          .then(function(t){
-            var nm=t.match(/APP_VERSION = (\d+)/);
-            if(nm && Number(nm[1])>APP_VERSION){
-              location.replace(location.origin+location.pathname.replace(/\/v\d+\/?$/,'/v'+Number(nm[1])+'/')+location.search);
-            }
-          }).catch(function(){});
-      }
+      if(location.protocol!=='https:' || location.hostname!=='keiaizawa1212-cmd.github.io') return;
+      try{ var sp=new URLSearchParams(location.search); if(sp.has('fresh')||sp.has('v')){ sp.delete('fresh'); sp.delete('v'); var qs=sp.toString(); history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash); } }catch(e){}
+      fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'})
+        .then(function(r){ return r.text(); })
+        .then(function(t){
+          var nm=t.match(/APP_VERSION = (\d+)/);
+          if(nm && Number(nm[1])>APP_VERSION){
+            var b=document.createElement('div'); b.textContent='最新版に切り替えています…';
+            b.style.cssText='position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#1f232e;color:#fff;font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.2)';
+            document.body.appendChild(b);
+            setTimeout(function(){ location.replace(location.pathname+'?v='+nm[1]+location.hash); }, 400);
+          }
+        }).catch(function(){});
     }catch(e){}
   })();
   loadState();
@@ -2713,7 +2838,7 @@ function bindStaticEvents(){
       .then(function(t){
         var m = t.match(/APP_VERSION = (\d+)/);
         var w = document.getElementById('verWarn');
-        if(m && w && (Number(m[1]) > APP_VERSION)) w.hidden = false;
+        if(m && w && (Number(m[1]) > APP_VERSION)){ window.__newVer = Number(m[1]); w.hidden = false; }
       }).catch(function(){});
   }
   setInterval(selfVersionCheck, 180000);
@@ -2729,6 +2854,12 @@ function bindStaticEvents(){
     }, 1200);
   });
   document.addEventListener('visibilitychange', function(){ if(!document.hidden) selfVersionCheck(); });
+  /* 画面に戻ってきたとき、新しいバージョンが出ていて入力中でなければ自動で最新版へ */
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden) return;
+    var fo=document.getElementById('formOverlay');
+    if(Number(window.__newVer) > APP_VERSION && !(fo && fo.classList.contains('show'))) crGoLatest();
+  });
   document.addEventListener('visibilitychange', function(){
     if(!document.hidden){
       if(state.sync.mode==='sheets') sheetsPoll();
@@ -2742,6 +2873,463 @@ function bindStaticEvents(){
   if(bo.shot==='month') switchView('month');
   if(bo.shot==='guide') openGuide();
   if(bo.shot==='detail' && state.reservations.length) openDetail(state.reservations[0].id);
+})();
+</script>
+  <script>
+(function () {
+  var phoneTab = document.querySelector('button.tab[data-view="tel"]');
+  if (!phoneTab || document.getElementById('invoiceLink')) return;
+
+  var link = document.createElement('a');
+  link.id = 'invoiceLink';
+  link.className = 'tab';
+  link.href = 'https://keiaizawa1212-cmd.github.io/gekanjo/';
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = '〆太郎';
+  link.style.textDecoration = 'none';
+  link.style.whiteSpace = 'nowrap';
+  phoneTab.after(link);
+
+  /* 割二郎（〆太郎の右） */
+  var cap = document.createElement('a');
+  cap.id = 'capacityLink';
+  cap.className = 'tab';
+  cap.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/capacity/';
+  cap.target = '_blank';
+  cap.rel = 'noopener noreferrer';
+  cap.textContent = '割二郎';
+  cap.style.textDecoration = 'none';
+  cap.style.whiteSpace = 'nowrap';
+  link.after(cap);
+
+  /* 日誌郎：やめるときはこのブロックを消す（ページは nippo/ フォルダ、データは nippo） */
+  var nip = document.createElement('a');
+  nip.id = 'nippoLink';
+  nip.className = 'tab';
+  nip.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/nippo/';
+  nip.target = '_blank';
+  nip.rel = 'noopener noreferrer';
+  nip.textContent = '日誌郎';
+  nip.style.textDecoration = 'none';
+  nip.style.whiteSpace = 'nowrap';
+  cap.after(nip);
+
+  /* 申一郎（申請アプリ。今は時間有休の申請・承認・残り） */
+  var yk = document.createElement('a');
+  yk.id = 'yukyuLink';
+  yk.className = 'tab';
+  yk.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/yukyu/';
+  yk.target = '_blank';
+  yk.rel = 'noopener noreferrer';
+  yk.innerHTML = '申一郎<span id="ykBadge" style="display:none;background:#dc2626;color:#fff;border-radius:999px;font-size:11px;line-height:17px;padding:0 6px;margin-left:5px"></span>';
+  yk.style.textDecoration = 'none';
+  yk.style.whiteSpace = 'nowrap';
+  phoneTab.after(yk);   /* 電話対応のすぐ右（〆太郎の左） */
+
+  /* 承認者（北村・相澤・木村）には、承認待ちの件数を赤丸で出す */
+  (function(){
+    var APPR = ['北村','相澤','木村'], cnt = 0, cntDay = 0, cntApps = 0, cntTk = 0, started = false;
+    function isAizawa(){ var u = String((typeof username !== 'undefined' && username) || '').replace(/[\s　]+/g,''); return u.indexOf('相澤') === 0; }
+    function isAppr(){ var u = String((typeof username !== 'undefined' && username) || '').replace(/[\s　]+/g,''); return !!u && APPR.some(function(n){ return u.indexOf(n) === 0; }); }
+    function paint(){ var b = document.getElementById('ykBadge'); if(!b) return; var n = (isAppr() ? cnt + cntDay : 0) + (isAizawa() ? cntApps + cntTk : 0); if(n){ b.textContent = n; b.style.display = ''; yk.title = '申一郎：承認待ちが' + n + '件あります'; } else { b.style.display = 'none'; yk.title = '申一郎（有給・各種申請の申請・承認）'; } }
+    function start(){
+      if(!started && window.firebase && firebase.apps && firebase.apps.length){
+        started = true;
+        firebase.database().ref('yukyu/reqs').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cnt = n; paint(); });
+        firebase.database().ref('yukyu/apps').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cntApps = n; paint(); });
+        firebase.database().ref('yukyu/dayreqs').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cntDay = n; paint(); });
+        firebase.database().ref('yukyu/tickets').on('value', function(s){ var n = 0; s.forEach(function(c){ var v = c.val() || {}; if(v.status === 'pending') n++; }); cntTk = n; paint(); });
+      }
+      paint();
+    }
+    start(); setInterval(start, 3000);
+  })();
+
+  /* 源五郎（共通マスター） */
+  var mj = document.createElement('a');
+  mj.id = 'masterLink';
+  mj.className = 'tab';
+  mj.href = 'https://keiaizawa1212-cmd.github.io/cleanreserve-/master/';
+  mj.target = '_blank';
+  mj.rel = 'noopener noreferrer';
+  mj.textContent = '源五郎';
+  mj.style.textDecoration = 'none';
+  mj.style.whiteSpace = 'nowrap';
+  nip.after(mj);
+})();
+</script>
+<style>
+/* バリューの横の色の丸は表示しない */
+.vlab i,.vitem i{display:none !important}
+#board .blk span.mobile-client{display:none}
+@media(max-width:480px){
+  #board .rlabel{min-height:clamp(34px,var(--rowh,42px),42px);padding-top:3px;padding-bottom:3px}
+  #board .blk{display:flex;flex-direction:column;justify-content:center;top:2px;bottom:2px;padding:1px 2px 1px 3px}
+  #board .blk:not(.calblk) .who{display:none}
+  #board .blk b{font-size:10px;line-height:1.15}
+  #board .blk span.mobile-client{display:block;order:-1;flex:none;font-size:11px;line-height:1.2;font-weight:800}
+}
+</style>
+<script>
+(function () {
+  var board = document.getElementById('board');
+  if (!board || typeof renderBoard !== 'function' || renderBoard.mobileClientLabels) return;
+
+  function addMobileClientLabels() {
+    var reservations = new Map();
+    state.reservations.forEach(function (r) { reservations.set(String(r.id), r); });
+    board.querySelectorAll('.blk[data-id]').forEach(function (block) {
+      var reservation = reservations.get(block.getAttribute('data-id'));
+      if (!reservation || block.querySelector('.mobile-client')) return;
+      var client = String(reservation.client || '').trim();
+      var detail = String(reservation.purpose || '').trim().replace(/^〔[^〕]*〕|^\[[^\]]*\]|^［[^］]*］/, '').trim();
+      var label = client || detail;
+      if (!label) return;
+      var span = document.createElement('span');
+      span.className = 'mobile-client';
+      span.textContent = label;
+      block.prepend(span);
+    });
+  }
+
+  var originalRenderBoard = renderBoard;
+  renderBoard = function () {
+    var result = originalRenderBoard.apply(this, arguments);
+    addMobileClientLabels();
+    return result;
+  };
+  renderBoard.mobileClientLabels = true;
+  addMobileClientLabels();
+})();
+</script>
+
+<script>
+/* 予約画面の「会社・お客さん」：源五郎（master/clients）から選ぶ。空欄でも保存できる。
+   ボタン＝その人が最近予約で使った会社＋日誌郎で担当になっている会社。ほかは検索。 */
+(function () {
+  var M = { clients: null, roles: {}, on: false };
+  function g(id) { return document.getElementById(id); }
+  /* 比較用：全角半角・空白をそろえ、カタカナはひらがなにする（「スギウラ」でも「すぎうら」に当たる） */
+  function nz(s) { return String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase().replace(/[\u30a1-\u30f6]/g, function (ch) { return String.fromCharCode(ch.charCodeAt(0) - 0x60); }); }
+  function e(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function load() {
+    if (M.on) return;
+    try {
+      firebase.database().ref('master/clients').on('value', function (s) { M.clients = s.val() || {}; render(); });
+      firebase.database().ref('nippo/roles').on('value', function (s) { M.roles = s.val() || {}; render(); });
+      M.on = true;
+    } catch (err) {}
+  }
+  function all() { return Object.keys(M.clients || {}).map(function (id) { var c = M.clients[id] || {}; return { id: id, name: c.name || '', kana: c.kana || '', short: (c.ext || {}).short || '', active: c.active !== false, show: !(c.apps && c.apps.re === false) }; }).filter(function (c) { return c.name && c.show; }); }
+  function nameOf(id) { var c = (M.clients || {})[id]; return c ? c.name : ''; }
+  function rid() { var c = document.querySelector('#fMulti input:checked'); return c ? c.value : ''; }
+  function chips() {
+    var r = rid(), out = [], seen = {};
+    (state.reservations || []).filter(function (x) { return x.clientId && (!r || x.resourceId === r); })
+      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
+      .forEach(function (x) { if (out.length < 5 && !seen[x.clientId] && nameOf(x.clientId)) { seen[x.clientId] = 1; out.push({ id: x.clientId, name: nameOf(x.clientId), recent: true }); } });
+    all().filter(function (c) { var v = (M.roles[c.id] || {})[r]; return c.active && v && typeof v === 'object'; })
+      .sort(function (a, b) { var ra = (M.roles[a.id] || {})[r] || {}, rb = (M.roles[b.id] || {})[r] || {}; var pa = (ra.in || ra.ks) ? 0 : 1, pb = (rb.in || rb.ks) ? 0 : 1; return (pa - pb) || a.name.localeCompare(b.name, 'ja'); })
+      .forEach(function (c) { if (out.length < 16 && !seen[c.id]) { seen[c.id] = 1; out.push(c); } });
+    return out;
+  }
+  function render() {
+    var box = g('fCoChips'); if (!box) return;
+    if (!M.clients) { box.innerHTML = '<span class="statline">会社の一覧を読み込み中…</span>'; return; }
+    var sel = g('fCoId').value, cs = chips();
+    box.innerHTML = cs.length ? cs.map(function (c) { return '<button type="button" class="cochip' + (c.id === sel ? ' on' : '') + '" data-coid="' + e(c.id) + '">' + (c.recent ? '🕘 ' : '') + e(c.name) + '</button>'; }).join('')
+      : '<span class="statline">担当先・最近の会社はまだありません。下の欄で検索してください。</span>';
+    search();
+  }
+  function search() {
+    var box = g('fCoList'); if (!box) return;
+    var raw = g('fCo').value, q = nz(raw);
+    if (g('fCoId').value && raw === nameOf(g('fCoId').value)) { box.innerHTML = ''; return; }
+    if (!q) {
+      if (!M.open || !M.clients) { box.innerHTML = ''; return; }
+      var top = chips(), seen0 = {}; top.forEach(function (c) { seen0[c.id] = 1; });
+      var rest = all().filter(function (c) { return c.active && !seen0[c.id]; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+      var btn = function (c) { return '<button type="button" class="cohit" data-coid="' + e(c.id) + '">' + (c.recent ? '🕘 ' : '') + e(c.name) + '</button>'; };
+      M.hi = -1;
+      box.innerHTML = (top.length ? '<div class="cohead">最近・担当先</div>' + top.map(btn).join('') + '<div class="cohead">すべて（五十音順）</div>' : '') + rest.map(btn).join('');
+      return;
+    }
+    var hits = all().filter(function (c) { return c.active && (nz(c.name).indexOf(q) >= 0 || nz(c.kana).indexOf(q) >= 0 || nz(c.short).indexOf(q) >= 0 || (nz(c.short).length >= 2 && q.indexOf(nz(c.short)) >= 0)); })
+      .sort(function (a, b) { return (b.active - a.active) || a.name.localeCompare(b.name, 'ja'); }).slice(0, 8);
+    box.innerHTML = hits.length ? hits.map(function (c, i) { return '<button type="button" class="cohit' + (i === 0 ? ' hi' : '') + '" data-coid="' + e(c.id) + '">' + e(c.name) + (c.active ? '' : '（休止）') + '</button>'; }).join('')
+      : '<div class="statline" style="padding:7px 10px">見つかりません（空欄のままでも保存できます）</div>';
+    M.hi = hits.length ? 0 : -1;
+  }
+  function pick(id) {
+    var n = nameOf(id); if (!n) return;
+    M.open = false;
+    var old = M.last || nameOf(g('fCoId').value) || '';
+    M.last = n;
+    g('fCoId').value = id; g('fCo').value = n;
+    var fc = g('fClient'); if (fc) fc.value = n;
+    /* 詳細・メモ：空なら会社名を入れる。前の会社名が書いてあれば新しい会社名に置き換える（「アサヒ 決算報告」→「東栄 決算報告」）。会社名だけが入っている場合も入れ替える */
+    var fp = g('fPurpose');
+    if (fp) {
+      var cur = fp.value, t = cur.trim();
+      var isName = t && all().some(function (c) { return nz(c.name) === nz(t); });
+      if (!t || isName) fp.value = n;
+      else if (old && cur.indexOf(old) >= 0) fp.value = cur.split(old).join(n);
+    }
+    fillFare(id, n);
+    render();
+  }
+  /* 交通費：①この端末（PC・スマホ）でこの会社に最後に入れた額・経路 ②源五郎の「往復交通費」「交通経路」。
+     予約した人ではなく、使っている端末ごとに覚える。手で入れた額は上書きしない */
+  var FKEY = 'cofare.v1';
+  function memAll() { try { return JSON.parse(localStorage.getItem(FKEY) || '{}') || {}; } catch (err) { return {}; } }
+  function memSave(id, fare, route) { try { var m = memAll(); m[id] = { fare: fare, route: route || '', at: Date.now() }; localStorage.setItem(FKEY, JSON.stringify(m)); } catch (err) {} }
+  function fillFare(id, n) {
+    var ff = g('fFare'), fr = g('fRoute'); if (!ff) return;
+    var mem = memAll()[id], ext = ((M.clients || {})[id] || {}).ext || {};
+    var fare = mem ? (Number(mem.fare) || 0) : (Number(String(ext.fare || '').normalize('NFKC').replace(/[^0-9]/g, '')) || 0);
+    var has = !!mem || fare > 0;
+    var route = mem ? (mem.route || '') : (ext.route || '');
+    var canFare = !ff.value || ff.dataset.auto === '1', canRoute = fr && (!fr.value || fr.dataset.auto === '1');
+    if (canFare) { ff.value = has ? String(fare) : ''; ff.dataset.auto = has ? '1' : ''; }
+    if (canRoute) { fr.value = route || ''; fr.dataset.auto = route ? '1' : ''; }
+    var pf = g('fPrevFare'), pt = g('fPrevTxt');
+    if (pf && pt && has && canFare) { pt.textContent = (mem ? 'この端末で前回入れた交通費' : '源五郎の登録額') + '：往復 ' + Number(fare).toLocaleString('ja-JP') + '円' + (route ? '　経路: ' + route : ''); pf.hidden = false; var ub = g('fUsePrev'); if (ub) ub.hidden = true; }
+    try { if (typeof updExpTotal === 'function') updExpTotal(); } catch (err) {}
+  }
+  /* 交通費精算の欄は、種類が「外出」のときだけ出す（入っている金額は消さない） */
+  function syncExp() {
+    var pf = g('fPrevFare'), box = pf ? pf.parentElement : null; if (!box) return;
+    var t = ''; try { t = pickedType; } catch (err) {}
+    box.style.display = t === '外出' ? '' : 'none';
+  }
+  function onOpen() {
+    load();
+    setTimeout(syncExp, 0);
+    var ed = null; try { ed = editing; } catch (err) {}
+    ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.dataset.auto = ''; });
+    var ub = g('fUsePrev'); if (ub) ub.hidden = false;
+    g('fCoId').value = ed && ed.clientId ? ed.clientId : '';
+    M.last = ed && ed.clientId ? (ed.clientName || nameOf(ed.clientId)) : '';
+    g('fCo').value = ed && ed.clientId ? (ed.clientName || nameOf(ed.clientId)) : '';
+    render();
+  }
+  var ov = g('formOverlay');
+  if (ov && g('fCoBox')) {
+    var was = false;
+    new MutationObserver(function () { var now = ov.classList.contains('show'); if (now && !was) onOpen(); was = now; }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#fCoBox [data-coid]'); if (b) { ev.preventDefault(); pick(b.getAttribute('data-coid')); } });
+    g('fCo').addEventListener('input', function () { g('fCoId').value = ''; M.open = true; render(); });
+    var coOpen = function () { M.open = true; if (g('fCoId').value) { g('fCo').select && g('fCo').select(); } search(); };
+    g('fCo').addEventListener('focus', coOpen);
+    g('fCo').addEventListener('click', coOpen);
+    g('fCo').addEventListener('blur', function () { setTimeout(function () { M.open = false; search(); }, 150); });
+    /* キーボード：↑↓で候補を選ぶ、Enterで決定（絞り込み中は先頭の候補）。日本語変換中のEnterは無視 */
+    g('fCo').addEventListener('keydown', function (ev) {
+      if (ev.isComposing || ev.keyCode === 229) return;
+      if (ev.key === 'Escape') { M.open = false; search(); return; }
+      var items = [].slice.call(g('fCoList').querySelectorAll('.cohit'));
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        if (!items.length) return; ev.preventDefault();
+        var dn = ev.key === 'ArrowDown';
+        M.hi = (M.hi == null || M.hi < 0) ? (dn ? 0 : items.length - 1) : (M.hi + (dn ? 1 : -1) + items.length) % items.length;
+        items.forEach(function (b, i) { b.classList.toggle('hi', i === M.hi); });
+        items[M.hi].scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault(); ev.stopPropagation();
+        var b = items[M.hi >= 0 ? M.hi : 0];
+        if (b) { pick(b.getAttribute('data-coid')); var fp = g('fPurpose'); if (fp) { fp.focus(); try { fp.setSelectionRange(fp.value.length, fp.value.length); } catch (x) {} } }
+      }
+    });
+    g('fCoList').addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    g('fCoClear').addEventListener('click', function () { g('fCoId').value = ''; g('fCo').value = ''; render(); });
+    /* 保存の直前（本体の保存より先）：会社欄が空でも、交通費の「クライアント」欄が源五郎の会社名ならその会社として扱う。
+       交通費は0円でも、金額か経路が入っていればこの端末に覚える（徒歩・0円など） */
+    var sv = g('fSave'); if (sv) sv.addEventListener('click', function () {
+      var id = g('fCoId').value;
+      if (!id) { var fc = nz((g('fClient') || {}).value); if (fc) { var hit = all().filter(function (c) { return nz(c.name) === fc || (c.short && nz(c.short) === fc); })[0]; if (hit) { id = hit.id; g('fCoId').value = id; g('fCo').value = hit.name; } } }
+      var fv = ((g('fFare') || {}).value || '').trim(), fare = Number(fv) || 0, route = ((g('fRoute') || {}).value || '').trim();
+      if (id && (fv !== '' || route)) memSave(id, fare, route);
+    }, true);
+    document.addEventListener('click', function (ev) { if (ev.target.closest && ev.target.closest('#fType')) setTimeout(syncExp, 0); }, true);
+    var ft = g('fType'); if (ft) new MutationObserver(function () { setTimeout(syncExp, 0); }).observe(ft, { childList: true, subtree: true, attributes: true });
+    var mul = g('fMulti'); if (mul) mul.addEventListener('change', function () { var id = g('fCoId').value; if (id) fillFare(id, nameOf(id)); render(); });
+    ['fFare', 'fRoute'].forEach(function (k) { var x = g(k); if (x) x.addEventListener('input', function () { x.dataset.auto = ''; }); });
+  }
+})();
+</script>
+<script>
+/* 経費精算：新規予約の隣のボタンから、期間と対象を選んで交通費CSVを出す（中身は設定画面の「交通費CSVを出力」と同じ） */
+(function () {
+  function g(id) { return document.getElementById(id); }
+  var nb = g('newBtn'), ov = g('expQuickOverlay'); if (!nb || !ov) return;
+  var b = document.createElement('button'); b.className = 'btn'; b.id = 'expQuickBtn'; b.type = 'button'; b.textContent = '経費精算'; b.style.marginRight = '6px';
+  nb.parentNode.insertBefore(b, nb);
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function setMonth(off) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + off); var y = d.getFullYear(), m = d.getMonth() + 1, last = new Date(y, m, 0).getDate(); g('expQFrom').value = y + '-' + pad(m) + '-01'; g('expQTo').value = y + '-' + pad(m) + '-' + pad(last); }
+  function open() {
+    var u = ''; try { u = String(username || '').replace(/[\s　]+/g, ''); } catch (e) {}
+    var rs = (state.resources || []).filter(function (r) { return ['会議室', 'プラウド貸出'].indexOf(String(r.name).replace(/[\s　]+/g, '')) < 0; });
+    var mine = rs.filter(function (r) { return u && String(r.name).replace(/[\s　]+/g, '').indexOf(u) === 0; })[0];
+    var w = g('expQWho'); w.innerHTML = '<option value="">全員</option>' + rs.map(function (r) { return '<option value="' + r.id + '">' + String(r.name).replace(/</g, '&lt;') + '</option>'; }).join('');
+    if (mine) w.value = mine.id;
+    if (!g('expQFrom').value) setMonth(0);
+    ov.classList.add('show');
+  }
+  function close() { ov.classList.remove('show'); }
+  b.addEventListener('click', open);
+  g('expQClose').addEventListener('click', close); g('expQCancel').addEventListener('click', close);
+  g('expQThis').addEventListener('click', function () { setMonth(0); }); g('expQPrev').addEventListener('click', function () { setMonth(-1); });
+  g('expQRun').addEventListener('click', function () {
+    var f = g('expFrom'), t = g('expTo'), w = g('expWho'); if (!f || !t || !w) return;
+    var who = g('expQWho').value;
+    if (who && ![].some.call(w.options, function (o) { return o.value === who; })) { var o = document.createElement('option'); o.value = who; o.textContent = who; w.appendChild(o); }
+    f.value = g('expQFrom').value; t.value = g('expQTo').value; w.value = who;
+    exportExpCsv(); close();
+  });
+})();
+</script>
+<script>
+/* v59：タブを整理（一覧→Re三郎、アイテム別・カレンダーは「◯件の予約」の横の切り替えに、電話対応は左の「新規電話対応」ボタンから） */
+(function () {
+  var q = function (s) { return document.querySelector(s); };
+  var listTab = q('button.tab[data-view="list"]'); if (listTab) listTab.textContent = 'Re三郎';
+  ['item', 'month', 'tel'].forEach(function (v) { var t = q('button.tab[data-view="' + v + '"]'); if (t) t.style.display = 'none'; });
+  var st = document.createElement('style');
+  st.textContent = '.vsw{display:inline-flex;border:1px solid var(--line,#c9ccd8);border-radius:999px;overflow:hidden;background:#fff;margin-left:4px}' +
+    '.vsw button{border:0;background:#fff;padding:4px 12px;font-size:12.5px;font-weight:700;color:#4a4f5e;cursor:pointer}' +
+    '.vsw button+button{border-left:1px solid var(--line,#c9ccd8)}.vsw button.on{background:#1a46d8;color:#fff}' +
+    '.telback{border:1px solid var(--line,#c9ccd8);background:#fff;border-radius:999px;padding:4px 12px;font-weight:700;font-size:13px;color:#1a46d8;cursor:pointer;margin-right:6px}';
+  document.head.appendChild(st);
+  var VIEWS = [['list', '一覧'], ['item', 'アイテム別'], ['month', 'カレンダー']];
+  function mk() { var w = document.createElement('span'); w.className = 'vsw'; VIEWS.forEach(function (v) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-sw', v[0]); b.textContent = v[1]; w.appendChild(b); }); return w; }
+  /* 3つの画面それぞれの見出しの右に切り替えを置く（一覧は「◯件の予約」の隣） */
+  var stat = q('#statLine'); if (stat) stat.after(mk());
+  var itemHead = q('section.view[data-view="item"] .datehead'); if (itemHead) itemHead.appendChild(mk());
+  var monHead = q('section.view[data-view="month"] .datehead'); if (monHead) monHead.appendChild(mk());
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('.vsw [data-sw]'); if (b) switchView(b.getAttribute('data-sw')); });
+  /* 電話対応：左の「かんたん操作ガイド」を「新規電話対応」に置き換え */
+  var gb = q('#guideBtn');
+  if (gb) { var nb = gb.cloneNode(false); nb.id = 'telBtn'; nb.textContent = '📞 新規電話対応'; gb.replaceWith(nb); nb.addEventListener('click', function () { switchView('tel'); window.scrollTo(0, 0); }); }
+  var telHead = q('section.view[data-view="tel"] .datehead');
+  if (telHead) { var back = document.createElement('button'); back.type = 'button'; back.className = 'telback'; back.textContent = '◀ 予定表に戻る'; back.addEventListener('click', function () { switchView('list'); }); telHead.insertBefore(back, telHead.firstChild); }
+  /* 切り替えのたびに、ボタンの色と「Re三郎」タブの選択状態を合わせる */
+  var orig = switchView;
+  switchView = function (name) {
+    orig(name);
+    Array.prototype.forEach.call(document.querySelectorAll('.vsw [data-sw]'), function (b) { b.classList.toggle('on', b.getAttribute('data-sw') === name); });
+    if (listTab) listTab.classList.toggle('on', name !== 'tel');
+    var tb = q('#telBtn'); if (tb) tb.classList.toggle('on', name === 'tel');
+  };
+  switchView(typeof currentView === 'string' ? currentView : 'list');
+})();
+</script>
+<!-- 誕生日・入所記念日のお祝い（v66）：本人の端末にだけ紙吹雪とメッセージ。ほかの人にはタブの横に小さくお知らせ。
+     入所記念日は、源五郎の入所日から満1年ごと（在籍◯年になった日）。
+     誕生日が土日・祝日のときは、その前の平日に「◯日前ですが」として出す。 -->
+<style>
+#bdayOv{position:fixed;inset:0;z-index:9999;background:rgba(20,24,40,.55);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;animation:bdFade .4s ease}
+#bdayOv .card{position:relative;z-index:2;background:#fff;border-radius:22px;padding:30px 34px 24px;max-width:min(520px,88vw);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);animation:bdPop .6s cubic-bezier(.2,1.4,.4,1)}
+#bdayOv .cake{font-size:64px;line-height:1;margin-bottom:10px}
+#bdayOv .pre{font-size:15px;color:#6b7280;font-weight:700;margin-bottom:4px}
+#bdayOv .msg{font-size:24px;font-weight:800;color:#1f2937;line-height:1.45}
+#bdayOv .from{margin-top:14px;font-size:13px;color:#6b7280}
+#bdayOv .tap{margin-top:12px;font-size:11.5px;color:#9ca3af}
+#bdayOv i{position:absolute;top:-20px;width:10px;height:16px;border-radius:2px;z-index:1;animation:bdFall linear forwards}
+@keyframes bdFall{to{transform:translateY(110vh) rotate(720deg)}}
+@keyframes bdPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes bdFade{from{opacity:0}to{opacity:1}}
+#bdayNote{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:3px 11px;border-radius:999px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:12.5px;font-weight:700;white-space:nowrap}
+@media (max-width:640px){#bdayOv .msg{font-size:20px} #bdayNote{font-size:11.5px;padding:2px 8px}}
+</style>
+<script>
+(function(){
+  var WD=['日','月','火','水','木','金','土'];
+  function p2(n){ return String(n).padStart(2,'0'); }
+  function ds(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+  function nm(s){ return String(s||'').replace(/[\s　]+/g,''); }
+  function off(d){ var w=d.getDay(); if(w===0||w===6) return true; try{ return typeof holidayName==='function' && !!holidayName(ds(d)); }catch(e){ return false; } }
+  /* その年の誕生日と、お祝いを出す日（土日祝なら前の平日） */
+  function plan(birth, y){
+    var m=+birth.slice(5,7), d=+birth.slice(8,10);
+    if(m===2 && d===29 && new Date(y,1,29).getMonth()!==1) d=28;
+    var b=new Date(y,m-1,d), s=new Date(b), n=0;
+    while(off(s) && n<10){ s.setDate(s.getDate()-1); n++; }
+    return { bday:b, show:ds(s), before:n };
+  }
+  function todayPlan(birth){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(birth||'')) return null;
+    var t=new Date(), today=ds(t);
+    for(var y=t.getFullYear(); y<=t.getFullYear()+1; y++){ var p=plan(birth,y); if(p.show===today) return p; }
+    return null;
+  }
+  function label(d){ return (d.getMonth()+1)+'月'+d.getDate()+'日（'+WD[d.getDay()]+'）'; }
+  function disp(name){ return String(name||'').replace(/　/g,' ').trim(); }
+
+  var queue=[];
+  function party(name, p, kind){
+    if(document.getElementById('bdayOv')){ queue.push([name,p,kind]); return; }
+    var ov=document.createElement('div'); ov.id='bdayOv';
+    var cols=['#f43f5e','#f59e0b','#10b981','#3b82f6','#a855f7','#ec4899','#eab308','#06b6d4'];
+    var h='';
+    for(var i=0;i<140;i++){ h+='<i style="left:'+(Math.random()*100)+'%;background:'+cols[i%cols.length]+';animation-duration:'+(2.6+Math.random()*3)+'s;animation-delay:'+(Math.random()*2.5)+'s;transform:rotate('+(Math.random()*360)+'deg)"></i>'; }
+    var nmH=disp(name).replace(/[&<>]/g,'');
+    h+= kind==='join'
+      ? '<div class="card"><div class="cake">🎊</div>'+(p.before?'<div class="pre">'+p.before+'日前ですが…</div>':'')+
+        '<div class="msg">入所'+p.years+'周年おめでとうございます、<br>'+nmH+'さん！</div>'+
+        '<div class="from">在籍'+p.years+'年、いつもありがとうございます。<br>三村会計事務所一同より</div><div class="tap">タップで閉じます</div></div>'
+      : '<div class="card"><div class="cake">🎂</div>'+(p.before?'<div class="pre">'+p.before+'日前ですが…</div>':'')+
+        '<div class="msg">お誕生日おめでとうございます、<br>'+nmH+'さん！</div>'+
+        '<div class="from">三村会計事務所一同より</div><div class="tap">タップで閉じます</div></div>';
+    ov.innerHTML=h;
+    function close(){ if(ov.parentNode){ ov.style.transition='opacity .4s'; ov.style.opacity='0'; setTimeout(function(){ ov.remove(); var q=queue.shift(); if(q) party(q[0],q[1],q[2]); },400); } }
+    ov.addEventListener('click',close);
+    setTimeout(close,12000);
+    document.body.appendChild(ov);
+  }
+  function note(list){
+    var el=document.getElementById('bdayNote');
+    if(!list.length){ if(el) el.remove(); return; }
+    if(!el){ el=document.createElement('span'); el.id='bdayNote'; var tabs=document.querySelector('.tabbar .tabs'); if(!tabs) return; tabs.insertAdjacentElement('afterend',el); }
+    el.textContent='🎉 '+list.map(function(x){ var what = x.kind==='join' ? '入所'+x.p.years+'周年' : '誕生日'; return (x.p.before ? label(x.p.bday)+'は' : '今日は')+disp(x.name)+'さんの'+what+'です'; }).join('／');
+  }
+
+  var res=[], staff={}, started=false;
+  function whoAmI(){
+    var u=nm((typeof username!=='undefined'&&username)||''); if(!u) return null;
+    var ex=res.filter(function(r){ return nm(r.name)===u; }); if(ex.length===1) return ex[0];
+    var st=res.filter(function(r){ return nm(r.name).indexOf(u)===0; }); return st.length===1 ? st[0] : null;
+  }
+  function run(){
+    var me=whoAmI(), others=[];
+    res.forEach(function(r){
+      var s=staff[r.id]||{}; if(s.active===false) return;
+      [['birth',(s.ext||{}).birth],['join',(s.ext||{}).joined]].forEach(function(kd){
+        var p=todayPlan(kd[1]); if(!p) return;
+        if(kd[0]==='join'){ p.years=p.bday.getFullYear()-(+kd[1].slice(0,4)); if(p.years<1) return; }
+        if(me && me.id===r.id){
+          var k='cr.'+(kd[0]==='join'?'join':'bday')+'.'+p.show+'.'+r.id, seen=false; try{ seen=localStorage.getItem(k)==='1'; localStorage.setItem(k,'1'); }catch(e){}
+          if(!seen) party(r.name,p,kd[0]);
+        } else others.push({ name:r.name, p:p, kind:kd[0] });
+      });
+    });
+    note(others);
+  }
+  function start(){
+    if(!started && window.firebase && firebase.apps && firebase.apps.length){
+      started=true;
+      var got=0;
+      firebase.database().ref('meta/resources').on('value',function(s){ var v=s.val()||[]; res=(Array.isArray(v)?v:Object.keys(v).map(function(k){return v[k];})).filter(Boolean).map(function(r){ return { id:String(r.id), name:String(r.name||'') }; }); got|=1; if(got===3) run(); });
+      firebase.database().ref('master/staff').on('value',function(s){ staff=s.val()||{}; got|=2; if(got===3) run(); });
+    }
+  }
+  /* お試し：URLに ?bdaytest をつけると、自分の名前で今すぐ表示（記録はしない） */
+  try{ if(/[?&]bdaytest/.test(location.search)) setTimeout(function(){ var me=whoAmI(); var nmT=me?me.name:((typeof username!=='undefined'&&username)||'テスト'), bf=/bdaytest=\d/.test(location.search)?+location.search.match(/bdaytest=(\d)/)[1]:0; party(nmT,{before:bf}); party(nmT,{before:bf,years:5},'join'); },2500); }catch(e){}
+  start(); var iv=setInterval(function(){ start(); if(started) clearInterval(iv); },3000);
+  /* 日付が変わったとき（開きっぱなしの端末）にも出す */
+  var lastDay=ds(new Date()); setInterval(function(){ var t=ds(new Date()); if(t!==lastDay){ lastDay=t; if(started) run(); } },60000);
 })();
 </script>
 </body>
