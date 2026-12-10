@@ -1834,17 +1834,20 @@ function kScore(rid, ds, asOf) {
     : ['損益直結度', [
       ['稼働率', need ? kHi(cliIn / need, 0.8, 0.08) : null, need ? '顧客の仕事 ' + pct(cliIn / need) : '—'],
       ['顧客ひも付け', rec ? kClamp(cli / rec * 10) : null, rec ? '記録の ' + pct(cli / rec) : '—'],
-      ['雑務の少なさ', need ? kLo(ofc / need, 0.05, 0.05) : null, need ? '雑務 ' + pct(ofc / need) : '—'],
+      ['雑務の少なさ', recIn ? kLo(ofc / recIn, 0.05, 0.05) : null, recIn ? '記録の ' + pct(ofc / recIn) + 'が雑務' : '—'],
       ['残業の説明', ot ? kClamp(sum((k) => k.otCli) / ot * 10) : (L.length ? 10 : null), ot ? '残業の ' + pct(sum((k) => k.otCli) / ot) + 'が顧客' : '残業なし']]];
   const B = ['習慣・姿勢', [
     ['当日入力', wd.length ? kClamp(same / wd.length * 10) : null, wd.length ? wd.length + '日中 ' + same + '日' : '—'],
     ['連続記録', L.length ? Math.min(10, Math.floor(st / 2)) : null, '🔥 ' + st + '日連続'],
     ['メモ記入', m15 ? kClamp(sum((k) => k.m15m) / m15 * 10) : null, m15 ? pct(sum((k) => k.m15m) / m15) : '—'],
     ['献策の既読', rdN ? kClamp(sum((k) => k.rdK) / rdN * 10) : null, rdN ? pct(sum((k) => k.rdK) / rdN) : '—']]];
+  /* 出勤日なのに記録が1件もない日（今日は除く）は、その日のすべての項目を★0として平均に入れる（稼働率・支え稼働率・当日入力・連続記録はもともと下がるので除く） */
+  const Z = L.filter((k) => k.n === 0 && k.d < today()).length, Lc = L.filter((k) => k.n > 0).length;
+  if (Z) { const skip = ['稼働率', '支え稼働率', '当日入力', '連続記録']; [A, B].forEach(([, it]) => it.forEach((row) => { if (!skip.includes(row[0]) && row[1] != null) row[1] = Lc ? Math.round(row[1] * Lc / (Lc + Z)) : 0; })); B[1][0][2] += '・未入力 ' + Z + '日'; }
   return [A, B];
 }
 /* 1日だけの★（月次の色マス用） */
-function kDayStars(rid, d) { const k = kDay(rid, d); if (k.off) return null; return kScore(rid, [d], d).map(([, it]) => it.map(([nm, s]) => (nm === '残業の説明' && !k.ot) ? null : s)); }
+function kDayStars(rid, d) { const k = kDay(rid, d); if (k.off) return null; if (k.n === 0 && d < today()) { const z = kScore(rid, [d], d).map(([, it]) => it.map(() => 0)); z.miss = true; return z; } return kScore(rid, [d], d).map(([, it]) => it.map(([nm, s]) => (nm === '残業の説明' && !k.ot) ? null : s)); }
 const kWin = (d) => { const out = []; for (let i = 29; i >= 0; i--) { const x = addDays(d, -i); if (x >= K_START) out.push(x); } return out; };
 const kStarStr = (s) => s == null ? '<span style="color:#b6b9c2">ー</span>' : '<span style="color:#c9a227;letter-spacing:1px">' + '★'.repeat(s) + '</span><span style="color:#e3e5ea;letter-spacing:1px">' + '★'.repeat(10 - s) + '</span>';
 /* その日の日誌を終業時刻（休暇の分は除く）まで付けたか */
@@ -1903,7 +1906,7 @@ function ksekiMonthHTML(print) {
     const miss = M.daily.filter(([d, s]) => s && s[1][0] === 0).map(([d]) => +d.slice(8));
     const box = (bg) => 'background:' + bg + ';width:20px;height:20px;border-radius:3px;font-size:10px;text-align:center;line-height:20px';
     const grid = '<div class="scroll"><table style="border-collapse:separate;border-spacing:2px;font-size:11.5px"><thead><tr><th></th>' + M.ds.map((d) => '<th style="font-weight:600;color:#6b7280;width:20px">' + (+d.slice(8)) + '</th>').join('') + '</tr></thead><tbody>' +
-      M.sc.map(([ax, it], a) => '<tr><td colspan="' + (M.ds.length + 1) + '" style="font-weight:800;color:#5c6270;padding-top:6px">【' + ax + '】</td></tr>' + it.map(([nm], i) => '<tr><td style="white-space:nowrap;padding-right:8px">' + nm + '</td>' + M.daily.map(([, s]) => { const v = s && s[a][i]; return '<td><div style="' + box(v == null ? '#f3f4f6' : 'rgba(26,70,216,' + (0.08 + v / 10 * 0.82).toFixed(2) + ')') + ';color:' + (v != null && v >= 6 ? '#fff' : '#6b7280') + '">' + (v == null ? 'ー' : v) + '</div></td>'; }).join('') + '</tr>').join('')).join('') + '</tbody></table></div>';
+      M.sc.map(([ax, it], a) => '<tr><td colspan="' + (M.ds.length + 1) + '" style="font-weight:800;color:#5c6270;padding-top:6px">【' + ax + '】</td></tr>' + it.map(([nm], i) => '<tr><td style="white-space:nowrap;padding-right:8px">' + nm + '</td>' + M.daily.map(([, s]) => { if (s && s.miss) return '<td><div style="' + box('#fee2e2') + ';color:#b42318;font-weight:800">未</div></td>'; const v = s && s[a][i]; return '<td><div style="' + box(v == null ? '#f3f4f6' : 'rgba(26,70,216,' + (0.08 + v / 10 * 0.82).toFixed(2) + ')') + ';color:' + (v != null && v >= 6 ? '#fff' : '#6b7280') + '">' + (v == null ? 'ー' : v) + '</div></td>'; }).join('') + '</tr>').join('')).join('') + '</tbody></table></div>';
     const avgT = M.avg.map(([ax, it], a) => '<div style="margin-top:8px;font-size:12.5px;font-weight:800;color:#5c6270">【' + ax + '】</div>' + it.map(([nm, v], i) => { const pv = P && P.avg[a][1][i][1]; return '<div style="display:grid;grid-template-columns:8.5em auto 1fr;gap:10px;align-items:center;font-size:13px;padding:2px 0"><span>' + nm + '</span><span>' + kStarStr(v == null ? null : Math.round(v)) + '</span><span style="color:#6b7280;font-size:12px">平均 ' + f1(v) + (pv != null ? '　先月 ' + f1(pv) : '') + '</span></div>'; }).join('')).join('');
     const good = best ? '「' + best[0] + '」が平均★' + f1(best[1]) + 'と、この月いちばんの出来。' : '—';
     const bad = worst && worst[1] < 9 ? '「' + worst[0] + '」が平均★' + f1(worst[1]) + 'と伸びしろ。' + (miss.length ? '当日入力が抜けた日：' + miss.join('・') + '日。' : '') : (miss.length ? '当日入力が抜けた日：' + miss.join('・') + '日。' : '大きな崩れはございませぬ。');
@@ -2060,11 +2063,11 @@ function heihoHTML() {
       '<p>メモが具体的であるほど、功績録の「メモ記入」の★も上がりまする（第5章）。</p>') +
     HEIHO_S('第5章　功績録（★の採点基準と上げ方）', '<p>功績録は、皆さまの日誌がどれだけ事務所の力になっているかを★10段階で映す鏡にございます。日誌から粗利も経営の判断も読み解くゆえ、記録が正しいほど★は高くなりまする。</p>' +
       HEIHO_H('開き方') + '<ul><li>秘書軍師の欄の一番下にある「📜 功績録」を押すと開きます。</li><li><b>その日の日誌を終業時刻まで付けると、封が解かれます。</b>終業時刻は17:00です（岡村由樹子殿は16:00）。休暇を取った時間は除いて判定いたします。</li><li>中身は、その日までの直近30日の★です（12月9日から集計しております）。</li><li>日誌郎で前の日を開けば、その日時点の功績録が見られます。</li><li>この功績録は、我が君にもしかとご報告いたします。</li></ul>' +
-      HEIHO_H('損益直結度（PLに結びつく仕事をしているか）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['稼働率', '勤務時間（休暇は除く・残業は含めない）のうち、顧客に付いた時間', '80%以上で★10。8%下がるごとに★1つ減る'], ['顧客ひも付け', '記録した時間のうち、顧客を選んだ時間', '割合をそのまま10段階（90%なら★9）'], ['雑務の少なさ', '勤務時間のうち、「事務所内」で記録した時間', '5%以下で★10。5%増えるごとに★1つ減る'], ['残業の説明', '17時以降の時間のうち、顧客の仕事に使った時間', '割合をそのまま10段階。残業がなければ★10']]) +
+      HEIHO_H('損益直結度（PLに結びつく仕事をしているか）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['稼働率', '勤務時間（休暇は除く・残業は含めない）のうち、顧客に付いた時間', '80%以上で★10。8%下がるごとに★1つ減る'], ['顧客ひも付け', '記録した時間のうち、顧客を選んだ時間', '割合をそのまま10段階（90%なら★9）'], ['雑務の少なさ', '記録した時間のうち、「事務所内」の時間', '5%以下で★10。5%増えるごとに★1つ減る'], ['残業の説明', '17時以降の時間のうち、顧客の仕事に使った時間', '割合をそのまま10段階。残業がなければ★10']]) +
       HEIHO_H('事務所を支える度（木村殿はこちら）') + '<p>総務の木村殿は、損益直結度の代わりに次の四つで見ております。</p>' + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['支え稼働率', '勤務時間のうち、記録が付いている時間', '80%以上で★10。8%下がるごとに★1つ減る'], ['雑務のメモ', 'メモが書いてある記録の割合', '90%以上で★10'], ['内訳の分かりやすさ', 'メモに請求・郵送・給与・電話・来客・備品などの中身が入っている記録の割合', '80%以上で★10'], ['残業の説明', '17時以降の記録のうち、メモがある時間', '割合をそのまま10段階。残業がなければ★10']]) +
       HEIHO_H('習慣・姿勢（全員共通）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['当日入力', '出勤日のうち、その日のうちに日誌を付けた日の割合', '割合をそのまま10段階'], ['連続記録', '当日入力が何日続いているか', '2日ごとに★1つ。20日連続で★10'], ['メモ記入', '15分以上の作業のうち、メモがある記録の割合', '割合をそのまま10段階'], ['献策の既読', 'わたくしの献策に「読んだ」を押した割合', '割合をそのまま10段階。その日の分は翌日から数えます']]) +
       HEIHO_H('★を上げる心得') + '<ol><li><b>その日のうちに付ける</b>：当日入力と連続記録は、翌日以降にまとめて付けても上がりませぬ。夕方に5分、その日の分を付けるのが一番の近道にございます。</li><li><b>「事務所内」にしない</b>：特定の顧客のための作業は、必ずその顧客を選んでくだされ。稼働率・顧客ひも付け・雑務の少なさの三つが一度に上がりまする。</li><li><b>残業には顧客を付ける</b>：17時以降の作業に顧客を付ければ、残業の説明が上がります。</li><li><b>15分以上の作業にはメモを</b>：第4章の「前回と同じ」「マイ定型」を使えば、ほぼ押すだけで書けまする。</li><li><b>献策は読んだら「読んだ」を押す</b>：押すだけで★が上がる、いちばん易しい項目にございます。</li><li><b>木村殿は中身を一言</b>：「所内諸雑務」だけでなく「郵送・請求書出力」のように中身を書けば、内訳の分かりやすさが上がります。</li></ol>' +
-      HEIHO_H('後から直したときの★') + '<p>★は開くたびにその時点の日誌から計算し直しております。顧客の付け直しやメモの書き足しは、過去の日の分でもすぐに★に入ります。ただし「当日入力」と「連続記録」だけは、その日のうちに付けたかどうかで決まりますゆえ、後からでは変わりませぬ。</p><p>なお、★の基準の数字は始めたばかりの仮のものです。実態に合わせて、我が君が見直されることがございます。</p>') +
+      HEIHO_H('後から直したときの★') + '<p>★は開くたびにその時点の日誌から計算し直しております。顧客の付け直しやメモの書き足しは、過去の日の分でもすぐに★に入ります。ただし「当日入力」と「連続記録」だけは、その日のうちに付けたかどうかで決まりますゆえ、後からでは変わりませぬ。</p><p>出勤日なのに記録が1件もない日は、すべての項目が★0の日として数えます（月次では「未」と出ます）。付けないほうが★が良く見える、ということはございませぬ。</p><p>なお、★の基準の数字は始めたばかりの仮のものです。実態に合わせて、我が君が見直されることがございます。</p>') +
     HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
 }
 function heihoModal() {
