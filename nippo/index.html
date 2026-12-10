@@ -209,7 +209,7 @@ const CAT_PROS = ['1007'];                             /* 見込み客名必須 
 /* 功績録の扱い：ex=引かない／w15=研修・仕組みづくり（月の勤務の15%まで）／w5=営業・清掃・経理総務（5%まで）／それ以外の結びつかない業務=雑務 */
 const KGRP = { '1004': 'ex', '1007': 'ex', '1008': 'ex', '1009': 'ex', '1005': 'w15', '1006': 'w15', '1001': 'w5', '1002': 'w5', '1003': 'w5' };
 const KCAP = { w15: 0.15, w5: 0.05 };
-const HEIHO_VER = '2026-12-11b';
+const HEIHO_VER = '2026-12-11c';
 const DEFAULT_CATS = [
   ['0001','往査'],['0002','月次業務'],['0003','法人税・消費税決算業務'],['0004','所得税・消費税申告業務'],
   ['0005','社保・給与業務'],['0006','相続税・贈与税申告業務'],['0007','年調・法調・住民税・償却資産'],['0008','外部研修'],
@@ -824,6 +824,7 @@ async function saveDlgBody() {
   const rec = { start, end, clientId: client.id, clientName: client.id === OFFICE.id ? OFFICE.name : client.name, catCode: cat, memo, by: S.me, updatedAt: Date.now() };
   rec.createdAt = d.e.createdAt || (d.isNew || d.e.tentative ? Date.now() : (d.e.updatedAt || Date.now())); /* 最初に記録した時刻（記録のタイミングを見るため） */
   if (d.e.srcResv) rec.srcResv = d.e.srcResv;
+  { const c0 = kC0(d.e.date || S.date, d.isNew || d.e.tentative ? null : d.e, start, end); if (c0) { rec.c0s = c0[0]; rec.c0e = c0[1]; } }
   if (CAT_PROS.includes(cat)) rec.pros = pros;
   if (($('#dNoOt') || {}).checked) rec.noOt = true;
   { const td = (($('#dTodo') || {}).value || '').trim(); if (td) { rec.todo = td; if (td === (d.e.todo || '') && d.e.todoDone) rec.todoDone = d.e.todoDone; } }
@@ -887,7 +888,7 @@ async function importResv() {
       if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
       else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = x.type === '事務所行事' ? '1009' : '1004'; }
       if (clientId && catCode) filled++;
-      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, ...(x.type === '会食' ? { noOt: true } : {}), ...(x.date > today() ? { tentative: true } : {}), by: S.me, updatedAt: Date.now() };
+      upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, ...(Date.now() < kDue(x.date) ? { c0s: x.start, c0e: x.end } : {}), ...(x.type === '会食' ? { noOt: true } : {}), ...(x.date > today() ? { tentative: true } : {}), by: S.me, updatedAt: Date.now() };
     });
     await update(ref(db), upd);
     toast(add.length + '件取り込みました' + (add.length - filled ? '（' + (add.length - filled) + '件はオレンジの点線：会社か作業区分を入れてください）' : ''));
@@ -1924,7 +1925,10 @@ function kDay(rid, d) {
   const oe = hoursOf(rid).e, isOff = (e) => !e.clientId || e.clientId === OFFICE.id;
   const x = { d, off, need: off ? 0 : kIvLen(need), rec: 0, cli: 0, ofc: 0, recIn: 0, cliIn: 0, ofcIn: 0, ot: 0, otCli: 0, otEx: 0, otMemo: 0, exIn: 0, exAll: 0, w15In: 0, w15All: 0, w5In: 0, w5All: 0, n: E.length, memo: 0, kw: 0, m15: 0, m15m: 0, same: false, rdN: 0, rdK: 0 };
   E.forEach((e) => { const m = dur(e), o = kOver(e, oe, 24 * 60), mi = off ? 0 : need.reduce((q, [a, b]) => q + kOver(e, a, b), 0); x.recIn += mi; if (isOff(e)) x.ofcIn += mi; else x.cliIn += mi; x.rec += m; if (isOff(e)) x.ofc += m; else x.cli += m; x.ot += o; if (!isOff(e)) x.otCli += o; { const g = isOff(e) ? KGRP[e.catCode] : ''; if (g) { x[g + 'In'] += mi; x[g + 'All'] += m; } if (g === 'ex') x.otEx += o; } if (mm(e)) { x.otMemo += o; x.memo++; if (K_KW.test(mm(e))) x.kw++; } if (m >= 15) { x.m15++; if (mm(e)) x.m15m++; } { const c0 = e.createdAt || e.updatedAt; if (c0 && (x.first == null || c0 < x.first)) x.first = c0; } });
-  { const dl = kDue(d); x.pend = Date.now() < dl; x.same = x.n > 0 && (x.first == null || x.first < dl); x.late = x.n > 0 && !x.same; }
+  { const dl = kDue(d); x.pend = Date.now() < dl;
+    const ont = E.filter((e) => { const c = e.createdAt || e.updatedAt; return !c || c < dl; }).map((e) => [toMin(e.c0s || e.start), toMin(e.c0e || e.end)]);
+    let nd = ivSub(workIvOf(rid), leaveIv(rid, d)); if (chokkiOn(rid, d) && E.length) nd = ivSub(nd, [[Math.max(...E.map((e) => toMin(e.end))), 24 * 60]]);
+    x.gapOn = kIvLen(ivSub(nd, ont)); x.same = x.n > 0 && x.gapOn <= K_GAP_OK; x.late = !x.pend && x.n > 0 && !x.same; }
   if (!off && d < t) { try { const blank = false, a = horenFrozen(rid, d, () => horenSays(E, true, blank, rid, [d]), true), rd = (((S.hread || {})[rid] || {})[d + '_1']) || {}, hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); }; x.rdN = a.length; x.rdK = d <= HREAD_UPTO ? a.length : a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length; } catch (er) { console.error(er); } }
   /* 枠（研修・仕組みづくり15%／営業・清掃・経理総務5%）：その月の勤務時間に対する枠を、月初から使った順に割り当てる */
   { const pd = addDays(d, -1), pv = (pd.slice(0, 7) === d.slice(0, 7) && pd >= K_START) ? kDay(rid, pd) : null, B = kBud(rid, d.slice(0, 7));
@@ -1936,6 +1940,13 @@ function kDay(rid, d) {
 }
 /* 功績録の記入期限：その日の翌営業日の17:00。これまでに最初の1件を書けば「期限内」 */
 const kDue = (d) => new Date(nextBiz(d) + 'T17:00:00').getTime();
+const K_GAP_OK = 15;   /* 期限までに勤務時間が埋まっていれば期限内。未入力が合計15分以内なら埋まっているとみなす */
+/* 記録の「期限内の時点の時間」：期限前に保存したら今の時間、期限後に直したら期限前の時間のまま（あとから伸ばした分は期限後の分として数える） */
+function kC0(date, prev, start, end) {
+  if (Date.now() < kDue(date)) return [start, end];
+  if (prev) return [prev.c0s || prev.start, prev.c0e || prev.end];
+  return null;
+}
 /* その月の勤務時間（休暇・土日祝を除く。功績録の枠の元になる） */
 function kBud(rid, ym) {
   const ck = 'B|' + rid + '|' + ym; S._kc = S._kc || {}; if (S._kc[ck] != null) return S._kc[ck];
@@ -2229,13 +2240,15 @@ function heihoHTML() {
       HEIHO_H('開き方') + '<ul><li>秘書軍師の欄の一番下にある「📜 功績録」を押すと開きます。</li><li><b>その日の日誌を終業時刻まで付けると、封が解かれます。</b>終業時刻は17:00です（岡村由樹子殿は16:00）。休暇を取った時間は除いて判定いたします。</li><li>中身は、その日までの直近30日の★です（12月9日から集計しております）。</li><li>日誌郎で前の日を開けば、その日時点の功績録が見られます。</li><li>この功績録は、我が君にもしかとご報告いたします。</li></ul>' +
       HEIHO_H('損益直結度（PLに結びつく仕事をしているか）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['稼働率', '勤務時間（休暇は除く・残業は含めない）のうち、顧客に付いた時間（枠内の研修なども含む）', '80%以上で★10。8%下がるごとに★1つ減る'], ['顧客ひも付け', '記録した時間のうち、顧客を選んだ時間（枠内の研修なども含む）', '割合をそのまま10段階（90%なら★9）'], ['雑務の少なさ', '記録した時間のうち、雑務の時間（1099と、枠を超えた分）', '5%以下で★10。5%増えるごとに★1つ減る'], ['残業の説明', '17時以降の時間のうち、顧客の仕事か、会議・採用・行事・新規案件に使った時間', '割合をそのまま10段階。残業がなければ★10']]) +
       HEIHO_H('事務所を支える度（木村殿はこちら）') + '<p>総務の木村殿は、損益直結度の代わりに次の四つで見ております。</p>' + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['支え稼働率', '勤務時間のうち、記録が付いている時間', '80%以上で★10。8%下がるごとに★1つ減る'], ['雑務のメモ', 'メモが書いてある記録の割合', '90%以上で★10'], ['内訳の分かりやすさ', 'メモに請求・郵送・給与・電話・来客・備品などの中身が入っている記録の割合', '80%以上で★10'], ['残業の説明', '17時以降の記録のうち、メモがある時間', '割合をそのまま10段階。残業がなければ★10']]) +
-      HEIHO_H('習慣・姿勢（全員共通）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['期限内入力', '出勤日のうち、期限（翌営業日の17:00）までに日誌を付けた日の割合', '割合をそのまま10段階'], ['連続記録', '期限内入力が何日続いているか', '2日ごとに★1つ。20日連続で★10'], ['メモ記入', '15分以上の作業のうち、メモがある記録の割合', '割合をそのまま10段階'], ['献策の既読', 'わたくしの献策に「読んだ」を押した割合', '割合をそのまま10段階。その日の分は翌日から数えます']]) +
-      HEIHO_H('★を上げる心得') + '<ol><li><b>期限までに付ける</b>：その日の分は、翌営業日の17:00までに付けてくだされ。期限を過ぎると、その日のすべての★が半分以下（上限★5）になりまする（下の「記入の期限と★」）。夕方に5分、その日の分を付けるのが一番の近道にございます。</li><li><b>お客さんのための作業には、そのお客さんを</b>：所内での打ち合わせや研修でも、特定のお客さんのためならそのお客さんを選んでくだされ。稼働率・顧客ひも付け・雑務の少なさの三つが一度に上がりまする（第6章）。</li><li><b>残業には顧客を付ける</b>：17時以降の作業に顧客を付ければ、残業の説明が上がります。</li><li><b>15分以上の作業にはメモを</b>：第4章の「前回と同じ」「マイ定型」を使えば、ほぼ押すだけで書けまする。</li><li><b>献策は読んだら「読んだ」を押す</b>：押すだけで★が上がる、いちばん易しい項目にございます。</li><li><b>木村殿は中身を一言</b>：「所内諸雑務」だけでなく「郵送・請求書出力」のように中身を書けば、内訳の分かりやすさが上がります。</li></ol>' +
-      HEIHO_H('記入の期限と★ <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>') + '<p>12月11日より、日誌には<b>期限</b>を設けました。その日の分は、<b>翌営業日の17:00まで</b>に付けてくだされ（金曜の分は月曜の17:00まで。土日祝は数えませぬ）。</p>' +
-      HEIHO_T(['その日の付け方', '★の扱い'], [['期限までに1件でも付けた', '中身どおりの★（最大★10）。期限を過ぎてから直したり書き足したりしても、中身どおりに★が上がりまする'], ['期限を過ぎてから初めて付けた', '中身どおりに計算したうえで、<b>上限★5</b>（期限内入力・連続記録は★0の日）'], ['付けなかった（出勤日なのに記録が1件もない）', 'すべての項目が<b>★0</b>の日として数えまする（月次では「未」）'], ['まだ期限前で、付けていない', '数えませぬ（期限が来るまでは★に入らず、下がりもしませぬ）']]) +
-      '<p>なぜこうしたか：中身の★（稼働率など）は、いつ付けたかに関係なく計算しておりました。そのため、何日分もあとからまとめて「全部お客さん・残業なし」と付けると、その日のうちに正直に付けた方より★が高く見えることがございました。期限を設けて、<b>期限内に付けた方がいちばん高く</b>なるよう改めました。</p>' +
+      HEIHO_H('習慣・姿勢（全員共通）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['期限内入力', '出勤日のうち、期限（翌営業日の17:00）までに勤務時間をすべて埋めた日の割合', '割合をそのまま10段階'], ['連続記録', '期限内入力が何日続いているか', '2日ごとに★1つ。20日連続で★10'], ['メモ記入', '15分以上の作業のうち、メモがある記録の割合', '割合をそのまま10段階'], ['献策の既読', 'わたくしの献策に「読んだ」を押した割合', '割合をそのまま10段階。その日の分は翌日から数えます']]) +
+      HEIHO_H('★を上げる心得') + '<ol><li><b>期限までに埋める</b>：その日の分は、翌営業日の17:00までに、勤務時間をすべて埋めてくだされ。期限を過ぎると、その日のすべての★が半分以下（上限★5）になりまする（下の「記入の期限と★」）。夕方に5分、その日の分を付けるのが一番の近道にございます。</li><li><b>お客さんのための作業には、そのお客さんを</b>：所内での打ち合わせや研修でも、特定のお客さんのためならそのお客さんを選んでくだされ。稼働率・顧客ひも付け・雑務の少なさの三つが一度に上がりまする（第6章）。</li><li><b>残業には顧客を付ける</b>：17時以降の作業に顧客を付ければ、残業の説明が上がります。</li><li><b>15分以上の作業にはメモを</b>：第4章の「前回と同じ」「マイ定型」を使えば、ほぼ押すだけで書けまする。</li><li><b>献策は読んだら「読んだ」を押す</b>：押すだけで★が上がる、いちばん易しい項目にございます。</li><li><b>木村殿は中身を一言</b>：「所内諸雑務」だけでなく「郵送・請求書出力」のように中身を書けば、内訳の分かりやすさが上がります。</li></ol>' +
+      HEIHO_H('記入の期限と★ <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>') + '<p>12月11日より、日誌には<b>期限</b>を設けました。その日の分は、<b>翌営業日の17:00まで</b>に、<b>勤務時間をすべて埋めて</b>くだされ（金曜の分は月曜の17:00まで。土日祝は数えませぬ）。</p>' +
+      '<p><b>「すべて埋まった」とは</b>：タイムラインの赤い「未入力」が消えている状態のことです。昼休み（12:00〜13:00）、9:00〜9:05、休暇の時間、直帰にチェックした日の帰社後は埋めなくて構いませぬ。うっかりの小さな隙間で損をせぬよう、<b>未入力が合計15分以内なら埋まったとみなします</b>。</p>' +
+      HEIHO_T(['その日の付け方', '★の扱い'], [['期限までに勤務時間がすべて埋まった', '中身どおりの★（最大★10）。期限を過ぎてから顧客やメモを直しても、中身どおりに★が上がりまする'], ['期限までに埋まりきらなかった（一部だけ付けた・期限後に付けた）', '中身どおりに計算したうえで、<b>上限★5</b>（期限内入力・連続記録は★0の日）'], ['付けなかった（出勤日なのに記録が1件もない）', 'すべての項目が<b>★0</b>の日として数えまする（月次では「未」）'], ['まだ期限前で、付けていない', '数えませぬ（期限が来るまでは★に入らず、下がりもしませぬ）']]) +
+      '<p>なぜこうしたか：中身の★（稼働率など）は、いつ付けたかに関係なく計算しておりました。そのため、何日分もあとからまとめて「全部お客さん・残業なし」と付けると、その日のうちに正直に付けた方より★が高く見えることがございました。期限を設けて、<b>期限内に付けた方がいちばん高く</b>なるよう改めました。1件だけ先に付けておく、というやり方では期限内になりませぬ。</p>' +
+      '<p><b>あとから時間を伸ばした分</b>：期限の後に記録の時間を伸ばしたり、新しく記録を足したりした分は、期限後に付けた分として数えます。たとえば期限前に「9:00〜9:15」だけ付け、期限後に「9:00〜17:00」へ伸ばしても、期限内に埋まっていたのは15分だけ、という扱いにございます。</p>' +
       '<p>期限を過ぎてしまっても、<b>付けないより付けたほうが必ず★は高い</b>（★0より★5）。遅れたときも、あきらめずに付けてくだされ。工数や損益の数字が抜けることのほうが、事務所にとっては痛手にございます。</p>' +
-      HEIHO_H('後から直したときの★') + '<p>★は開くたびにその時点の日誌から計算し直しております。顧客の付け直しやメモの書き足しは、過去の日の分でもすぐに★に入ります。期限内に付けたかどうかは「その日の最初の1件をいつ付けたか」で決まりますゆえ、あとから直しても期限内のままです。</p><p>付けないほうが★が良く見える、ということはございませぬ。</p><p>なお、★の基準の数字は始めたばかりの仮のものです。実態に合わせて、我が君が見直されることがございます。</p>') +
+      HEIHO_H('後から直したときの★') + '<p>★は開くたびにその時点の日誌から計算し直しております。顧客の付け直しやメモの書き足しは、過去の日の分でもすぐに★に入ります。期限までに勤務時間を埋めた日は、あとから顧客・区分・メモを直しても期限内のままです。</p><p>付けないほうが★が良く見える、ということはございませぬ。</p><p>なお、★の基準の数字は始めたばかりの仮のものです。実態に合わせて、我が君が見直されることがございます。</p>') +
     HEIHO_S('第6章　作業区分の選び方と★の枠 <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>12月11日より、作業区分を作り直しました。大きな分かれ目は一つだけ。<b>「その作業は、特定のお客さんのためか」</b>にございます。</p>' +
       HEIHO_H('最初の分かれ道：クライアント欄') + '<ul><li><b>特定のお客さんのため</b> → クライアント欄でそのお客さんを選ぶ。所内での作業・打ち合わせ・研修でも同じです。</li><li><b>どのお客さんにも結びつかない</b> → 一覧の一番上の「クライアントに結びつかない業務」を選ぶ（「事務所内」と打っても出ます）。</li><li>クライアント欄で選んだ側の作業区分だけが、下の選択肢に並びます。</li></ul>' +
       HEIHO_H('お客さんを選んだときの区分') + HEIHO_T(['コード', '区分', 'こんなとき'], [['0001', '往査（クライアント先での作業込み）', 'お客さんのところへ伺っての作業'], ['0002', '入力業務（入力そのものの時間だけ）', '通帳・カード・証憑などを入力している時間だけ'], ['0010', '月次付帯業務（チェック・郵送・資料準備など）', '入力の前後の作業。チェック、郵送、資料の準備、月次の報告資料づくりなど'], ['0011', '月次報告面談（来社・訪問・オンライン・電話）', '月次の報告・面談。形は問いませぬ'], ['0003', '法人税（所得税）・消費税決算業務', '決算・申告'], ['0004', '社保・給与業務', '給与計算・社会保険'], ['0005', '相続税・贈与税申告業務', '相続・贈与'], ['0006', '年調・法調・住民税・償却資産', '年末の各種手続き'], ['0007', '研修・調べもの（特定のクライアントのため）', 'そのお客さんの案件のための研修や、税務の調べもの'], ['0008', '社内打ち合わせ（特定のクライアントのため）', 'そのお客さんの件での所内の打ち合わせ'], ['0098', '税務調査業務', '税務調査の準備・立会い・事後対応'], ['0099', 'その他【メモ必須】', '上のどれでもない、そのお客さんの作業']]) +
@@ -2252,7 +2265,7 @@ function heihoHTML() {
 function heihoModal() {
   return '<div style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px" data-act="heihobg"><div class="panel pad" style="max-width:820px;width:100%;background:#fffdf7;border:1px solid #e6dcc0">' +
     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:18px;flex:1">📜 軍師の兵法書</b><button class="btn sm" data-act="heihoclose">閉じる</button></div>' +
-    '<div class="hint" style="margin-bottom:4px">AIzawa秘書軍師の使い方。読みたい章を押すと開きます。</div>' + (S.heihoNews ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.7"><b style="color:#b42318">📢 加筆のお知らせ（12/11）</b><br>作業区分が新しくなり、「クライアントに結びつかない業務」と★の枠のしくみが加わりました。<b>第6章　作業区分の選び方と★の枠</b>に記しましたゆえ、ぜひご一読くだされ。<br>また、日誌の<b>記入の期限（翌営業日の17:00）</b>を設けました。期限を過ぎて付けた日は★が上限5になります。<b>第5章「記入の期限と★」</b>をご覧くだされ。</div>' : '') + heihoHTML() +
+    '<div class="hint" style="margin-bottom:4px">AIzawa秘書軍師の使い方。読みたい章を押すと開きます。</div>' + (S.heihoNews ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.7"><b style="color:#b42318">📢 加筆のお知らせ（12/11）</b><br>作業区分が新しくなり、「クライアントに結びつかない業務」と★の枠のしくみが加わりました。<b>第6章　作業区分の選び方と★の枠</b>に記しましたゆえ、ぜひご一読くだされ。<br>また、日誌の<b>記入の期限（翌営業日の17:00までに勤務時間をすべて埋める）</b>を設けました。埋まりきらなかった日は★が上限5になります。<b>第5章「記入の期限と★」</b>をご覧くだされ。</div>' : '') + heihoHTML() +
     '<div style="text-align:right;margin-top:8px"><button class="btn sm" data-act="heihoclose">閉じる</button></div></div></div>';
 }
 /* ===== 申告月の先読み（期限の約1か月前と2週間前に1回ずつ）・粗利の赤字ペース警告（週の最初の出勤日だけ／期の3か月目から／承知で止める） ===== */
@@ -2742,7 +2755,7 @@ function afterRender() {
         blk.classList.remove('rzing'); S.rzAt = Date.now();
         const ns = fromMin(s0), ne = fromMin(e0);
         if (ns === e.start && ne === e.end) return;
-        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, tentative: null, createdAt: e.createdAt || (e.tentative ? Date.now() : (e.updatedAt || Date.now())), by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
+        try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, tentative: null, createdAt: e.createdAt || (e.tentative ? Date.now() : (e.updatedAt || Date.now())), ...(((c0) => c0 ? { c0s: c0[0], c0e: c0[1] } : {})(kC0(date, e.tentative ? null : e, ns, ne))), by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
         catch (err) { toast('保存できませんでした：' + err.message); render(); }
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
