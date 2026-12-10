@@ -279,10 +279,39 @@ function catChoices(off, cur) {
 const catTag = (c) => CAT_MEMO.includes(c) ? '【メモ必須】' : CAT_PROS.includes(c) ? '【見込み客名必須】' : '';
 const catOptsHTML = (off, cur) => '<option value="">選んでください</option>' + catChoices(off, cur).map((x) => '<option value="' + esc(x.code) + '"' + (x.code === cur ? ' selected' : '') + '>' + esc(x.code + '　' + x.name + catTag(x.code)) + '</option>').join('');
 function prosList() { const m = new Map(); allEntries().forEach((e) => { const p = String(e.pros || '').trim(); if (p) m.set(p, Math.max(m.get(p) || 0, e.updatedAt || 0)); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => p); }
+/* 作業区分の具体例（❓迷ったら／選んだ区分の下に出す）。相澤さんが設定画面で足し引きできる（nippo/settings/catEx） */
+const CAT_EX0 = [['0002', '通帳・カード・証憑の入力'], ['0001', 'お客さん先への往復の移動時間'], ['0001', 'お客さん先での資料の預かり・作業'],
+  ['0010', '税務届出書の作成（異動届・開業届など）'], ['0010', '証憑の整理・スキャン・ファイリング'], ['0010', '資料の回収依頼・催促の連絡'], ['0010', '入力後の残高チェック・仕訳の見直し'], ['0010', '預かった資料の返却・郵送'], ['0010', '税務署からの問い合わせへの対応'], ['0010', '月次の報告資料づくり'],
+  ['0011', '社長への月次報告（来社・Zoom・電話）'], ['0003', '決算の報告・納税額の説明'], ['0003', '申告書の作成・電子申告の送信'], ['0003', '申告書のチェック（上司のレビュー）'],
+  ['0004', '給与データの受け取り・給与計算'], ['0006', '年末調整書類の配布・回収'], ['0005', '戸籍の収集・財産の評価'], ['0007', 'そのお客さんの税務を調べる'], ['0007', 'そのお客さんの案件のための研修'],
+  ['0008', 'そのお客さんの件で、上司に相談・質問'], ['0098', '税務調査の準備・立会い・事後対応'], ['0099', '融資の相談・資金繰り表の作成'],
+  ['1001', '提携先の先生との面談'], ['1002', '机の整理・ゴミ出し'], ['1003', '顧問料の請求書・領収書の発行'], ['1004', '朝礼・全体会議'], ['1005', 'お客さん向けでない研修・勉強'], ['1006', '事務所の仕組みづくり（日誌郎の定型づくりなど）'],
+  ['1007', '契約前の方とのやりとり'], ['1008', '採用の面接・求人の準備'], ['1009', '忘年会など事務所の行事'], ['1099', 'どれにも当てはまらない雑務']];
+function catExList() {
+  const v = (S.settings || {}).catEx;
+  if (!v) return CAT_EX0.map(([code, t], i) => ({ key: 'd' + i, code, t }));
+  return Object.entries(v).filter(([, x]) => x && x.t && x.code).map(([key, x]) => ({ key, ...x })).sort((a, b) => String(a.code).localeCompare(String(b.code)) || (a.at || 0) - (b.at || 0));
+}
+const catExFor = (code) => catExList().filter((x) => x.code === code).map((x) => x.t);
+function catExPaint() {
+  const box = $('#dExList'); if (!box) return;
+  const q = norm((($('#dExQ') || {}).value || '')), L = catExList().filter((x) => !q || norm(x.t + catName(x.code) + x.code).includes(q));
+  const grp = (off, ttl) => { const g = L.filter((x) => isOffCode(x.code) === off); return g.length ? '<div style="font-size:11.5px;font-weight:800;color:#5c6270;margin:6px 0 2px">' + ttl + '</div>' + g.map((x) => '<button type="button" class="btn sm" data-act="expick" data-code="' + esc(x.code) + '" style="display:flex;width:100%;text-align:left;gap:8px;margin:2px 0;font-weight:500"><span style="flex:1">' + esc(x.t) + '</span><span style="color:#6b7280;white-space:nowrap">→ ' + esc(x.code + ' ' + catName(x.code).replace(/（.*）/, '')) + '</span></button>').join('') : ''; };
+  box.innerHTML = (grp(false, 'お客さんを選んだとき') + grp(true, '「クライアントに結びつかない業務」を選んだとき')) || '<div class="hint">見つかりませぬ。0099または1099に、メモを添えて付けてくだされ。</div>';
+}
+function catExPick(code) {
+  const ci = $('#dClient'), off = isOffCode(code);
+  if (ci) { const cur = ci.value.trim(); if (off && !isOfficeName(cur)) ci.value = OFFICE.name; else if (!off && isOfficeName(cur)) ci.value = ''; }
+  catRefresh(); const sel = $('#dCat'); if (sel) { sel.value = code; catFields(); }
+  const p = $('#dExP'); if (p) p.style.display = 'none';
+  if (!off && ci && !ci.value.trim()) { toast('区分を選びました。クライアントを選んでくだされ'); ci.focus(); }
+  mtPaint();
+}
 function catFields() {
   const v = ($('#dCat') || {}).value || '', f = $('#dProsF'), l = $('#dMemoL');
   if (f) f.style.display = CAT_PROS.includes(v) ? '' : 'none';
   if (l) l.innerHTML = CAT_MEMO.includes(v) ? 'メモ<b style="color:#b42318">（必須）</b>何をしたかを一言' : 'メモ（任意）';
+  const h = $('#dExHint'); if (h) { const ex = v ? catExFor(v) : []; h.innerHTML = ex.length ? '例：' + ex.map(esc).join('、') : ''; h.style.display = ex.length ? '' : 'none'; }
 }
 function catRefresh() {
   const sel = $('#dCat'); if (!sel) return;
@@ -371,7 +400,7 @@ function render() {
   if (!S.ready.res || !S.ready.nippo) return;
   if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
   if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
-  if (isAdmin()) { ktSeed(); catSeed(); catSeed3(); catSeed4(); }
+  if (isAdmin()) { ktSeed(); catSeed(); catSeed3(); catSeed4(); if (S.settings && !(S.settings.ktSeed || {}).catEx1 && !S._cx1) { S._cx1 = true; const up = { 'ktSeed/catEx1': true }; CAT_EX0.forEach(([code, t], i) => { up['catEx/' + uid()] = { code, t, at: Date.now() + i }; }); update(ref(db, ROOT + '/settings'), up).catch(() => { S._cx1 = false; }); } }
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   if (S.view === 'ot' && !canOt()) S.view = 'day';
@@ -756,7 +785,10 @@ function dlgHTML() {
     '<div class="row"><div class="fld"><label for="dStart">開始</label>' + tsel('dStart', e.start) + '</div><div class="fld"><label for="dEnd">終了</label>' + tsel('dEnd', e.end) + '</div></div>' +
     '<div class="fld" style="position:relative"><label for="dClient">クライアント</label><input id="dClient" class="input" autocomplete="off" placeholder="クリック→一覧、入力→検索" value="' + esc(c ? c.name : (e.clientName || '')) + '" data-act="client"><div id="dCoList" class="colist"></div>' +
     '<p class="hint">じぶん損益計算書に入る記録（会社を選んだもの）は各人の色、「クライアントに結びつかない業務」はグレーで表示されます。特定のお客さんのための作業は、所内の作業でもそのお客さんを選んでくだされ。</p></div>' +
-    '<div class="fld"><label for="dCat">作業区分</label><select id="dCat" class="input">' + catOptsHTML(!!(c && c.id === OFFICE.id), e.catCode) + '</select></div>' +
+    '<div class="fld"><div style="display:flex;align-items:center;gap:8px"><label for="dCat" style="flex:1">作業区分</label><button type="button" class="btn sm" data-act="exopen" style="font-size:12px;padding:2px 10px;background:#fffaeb;border-color:#e6dcc0;color:#6b5a1e">❓ 迷ったら</button></div>' +
+    '<div id="dExP" style="display:none;border:1px solid #e6dcc0;background:#fffdf7;border-radius:10px;padding:8px;margin:4px 0 6px"><input id="dExQ" class="input" autocomplete="off" placeholder="やったことを一言（例：届出、税務署、調べ）" style="margin-bottom:4px"><div id="dExList" style="max-height:260px;overflow:auto"></div><div class="hint" style="margin-top:4px">押すと、その区分が選ばれます。</div></div>' +
+    '<select id="dCat" class="input">' + catOptsHTML(!!(c && c.id === OFFICE.id), e.catCode) + '</select>' +
+    '<div id="dExHint" class="hint" style="margin-top:3px;' + (catExFor(e.catCode).length ? '' : 'display:none') + '">' + (catExFor(e.catCode).length ? '例：' + catExFor(e.catCode).map(esc).join('、') : '') + '</div></div>' +
     '<div class="fld" id="dProsF" style="display:' + (CAT_PROS.includes(e.catCode) ? '' : 'none') + '"><label for="dPros">見込み客名<b style="color:#b42318">（必須）</b></label><input id="dPros" class="input" list="dProsL" autocomplete="off" placeholder="例）〇〇商事（前に入れた名前は候補に出ます）" value="' + esc(e.pros || '') + '"><datalist id="dProsL">' + prosList().map((p) => '<option value="' + esc(p) + '">').join('') + '</datalist></div>' +
     '<div class="fld"><label for="dMemo" id="dMemoL">' + (CAT_MEMO.includes(e.catCode) ? 'メモ<b style="color:#b42318">（必須）</b>何をしたかを一言' : 'メモ（任意）') + '</label><div id="dMT"></div><textarea id="dMemo" class="input" rows="2">' + esc(e.memo || '') + '</textarea></div>' +
     '<div class="fld"><label for="dTodo">📌 忘れぬように、一言添えますぞ</label><p class="hint" style="margin:0 0 4px">「' + esc(shortName(resById(S.who) || { name: '' })) + '将軍' + 'を徹底的に支えよ」との我が君の厳命ゆえ、忘れ物はこの軍師が引き受けまする。残っていることを書いておけば、片付くまでしかとお知らせいたします。<br>※ ここは' + esc(shortName(resById(S.who) || { name: '' })) + '将軍' + 'とわたくしだけの覚え書き。我が君には届きませぬ。</p><textarea id="dTodo" class="input" rows="1" placeholder="例）不明入金2件、社長に確認">' + esc(e.todo || '') + '</textarea></div>' +
@@ -1383,13 +1415,20 @@ function timelyHTML() {
     return '<tr>' + dot + '<td class="num">' + ok + '</td><td class="num" style="' + (late.length ? 'color:#b42318;font-weight:700' : '') + '">' + late.length + '</td><td class="num">' + nn + '</td><td style="font-size:12px;color:#5c6270">' + late.slice(0, 6).map((x) => shortDate(x.d) + '（' + tlLabel(x) + '）').join('、') + '</td></tr>'; }).join('');
   return '<div class="panel pad"><h2>日報の記録タイミング（直近' + days.length + '営業日）</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>期限内</th><th>遅れ</th><th>うち未入力</th><th>遅れた日</th></tr></thead><tbody>' + rows + '</tbody></table></div><p class="hint" style="margin-top:8px">その日の分を、翌々営業日の0:00までに付けていれば「期限内」です（例：6日の分は、8日になっても未入力なら「遅れ」。土日祝日は数えないので、金曜の分は翌週火曜の0:00が期限）。最初に記録した時刻で判定し、12/1以降の営業日が対象です。Re三郎から取り込んだ（仮）のままの記録は未入力の扱いです。休み・有給の日も未入力として数えるので、日付を見て確認してください。相澤と岡村由樹子さんは対象外です。</p></div>';
 }
+function catExAdminHTML() {
+  const opts = (cur) => catsSorted().filter((x) => !x.hide || x.code === cur).map((x) => '<option value="' + esc(x.code) + '"' + (x.code === cur ? ' selected' : '') + '>' + esc(x.code + ' ' + x.name) + '</option>').join('');
+  const rows = catExList().map((x) => '<tr><td><input class="input" style="width:100%" data-cx="' + x.key + '" data-f="t" value="' + esc(x.t) + '"></td><td><select class="input" data-cx="' + x.key + '" data-f="code">' + opts(x.code) + '</select></td><td><button class="btn sm danger" data-act="cxdel" data-k="' + x.key + '">削除</button></td></tr>').join('');
+  return '<div class="panel pad"><h2>作業区分の具体例</h2><p class="hint" style="margin:0 0 6px">記録の画面の「❓ 迷ったら」と、区分を選んだときの「例：」に出ます。職員から「これはどこ？」と聞かれたら、ここに足してください。</p>' +
+    '<div class="scroll"><table class="t"><thead><tr><th>こんなとき</th><th>区分</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap"><input class="input" id="cxT" placeholder="例）銀行に残高証明を依頼" style="flex:1;min-width:200px"><select class="input" id="cxC" style="max-width:260px"><option value="">区分を選ぶ</option>' + opts('') + '</select><button class="btn sm primary" data-act="cxadd">＋ 例を足す</button></div></div>';
+}
 function adminHTML() {
   const rows = catsSorted().map((x) => '<tr><td><input class="input" style="width:90px" data-cat="' + x.key + '" data-f="code" value="' + esc(x.code) + '"></td><td><input class="input" style="width:100%" data-cat="' + x.key + '" data-f="name" value="' + esc(x.name) + '"></td><td style="white-space:nowrap"><label style="font-size:12px;display:inline-flex;gap:3px;align-items:center;margin-right:6px" title="入力のときの選択肢に出さない（昔の記録はそのまま）"><input type="checkbox" data-act="cathide" data-k="' + x.key + '"' + (x.hide ? ' checked' : '') + '>隠す</label><button class="btn sm danger" data-act="catdel" data-k="' + x.key + '">削除</button></td></tr>').join('');
   const pins = staffList().map((r) => '<tr><td><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + '</td><td>' + (S.pins[r.id] ? '設定済み' : '<span style="color:#8a8f9c">未設定</span>') + '</td><td>' + (S.pins[r.id] ? '<button class="btn sm" data-act="pinreset" data-id="' + esc(r.id) + '">初期化</button>' : '') + '</td></tr>').join('');
   return '<h1>作業区分・設定</h1>' + timelyHTML() +
     '<div class="panel pad"><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">作業区分</h2><button class="btn sm" data-act="catadd">＋ 区分を追加</button></div>' +
     '<div class="scroll"><table class="t"><thead><tr><th>番号</th><th>名前</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<p class="hint" style="margin-top:8px">番号や名前を書き換えると、入力欄から離れたときに保存されます。削除しても、すでに記録した日誌の番号は残ります。</p></div>' +
+    '<p class="hint" style="margin-top:8px">番号や名前を書き換えると、入力欄から離れたときに保存されます。削除しても、すでに記録した日誌の番号は残ります。</p></div>' + catExAdminHTML() +
     '<div class="panel pad"><h2>工数の単価</h2><div class="row"><input class="input" id="rate" style="width:140px;text-align:right" inputmode="numeric" value="' + yen(S.settings.rate) + '"><span>円 / 1時間</span><button class="btn sm primary" data-act="ratesave">保存</button></div><p class="hint" style="margin-top:6px">担当先の損益の「工数金額」に使います。</p></div>' +
     '<div class="panel pad"><h2>暗証番号</h2><div class="scroll"><table class="t"><thead><tr><th>名前</th><th>状態</th><th></th></tr></thead><tbody>' + pins + '</tbody></table></div><p class="hint" style="margin-top:6px">初期化すると、その人は次に入室するときに新しい暗証番号を決めます。</p></div>';
 }
@@ -2183,9 +2222,10 @@ function heihoHTML() {
       '<p>枠は月初から使った順に埋まっていきます。15%枠と5%枠は別々に数えますゆえ、研修で15%を使い切っても、清掃の5%枠は残ります。今月どれだけ使ったかは、我が君の月次功績録に出ます。</p>' +
       HEIHO_H('メモと見込み客名') + '<ul><li><b>【メモ必須】</b>の区分（0099・1005・1006・1099）は、メモが空だと保存できませぬ。何をしたかを一言お書きくだされ（例：「インボイス研修（オンライン）」「日誌郎のマイ定型を整備」）。</li><li><b>新規案件対応（1007）</b>は、メモの代わりに「見込み客名」が必須です。前に入れた名前は候補に出ますゆえ、同じ方は候補から選んでくだされ。表記がそろうと、我が君が見込み客ごとにかかった時間を見られます。</li><li>枠の中の研修・仕組みづくりのメモは、我が君の月次功績録に一覧で並びます。</li></ul>' +
       HEIHO_H('よくある迷い') + HEIHO_T(['こんなとき', '選ぶもの'], [['所内で、A社の件を打ち合わせた', 'クライアント：A社 ／ 0008 社内打ち合わせ'], ['A社の案件のために研修に出た・税務を調べた', 'クライアント：A社 ／ 0007 研修・調べもの'], ['特定のお客さん向けでない研修・勉強', '結びつかない業務 ／ 1005（メモ必須）'], ['朝礼・全体会議', '結びつかない業務 ／ 1004'], ['まだ契約前の方とのやりとり', '結びつかない業務 ／ 1007（見込み客名）'], ['提携先の先生との面談', '結びつかない業務 ／ 1001'], ['机の整理・ゴミ出し', '結びつかない業務 ／ 1002'], ['どれにも当てはまらない雑務', '結びつかない業務 ／ 1099（メモ必須）']]) +
+      '<p>ほかの具体例は、記録の画面の作業区分の右にある<b>「❓ 迷ったら」</b>を押すと一覧で出ます。やったことを一言打てば絞り込め、例を押せばその区分が選ばれまする。区分を選ぶと、その下にも「例：」が出ますゆえ、合っているか確かめてくだされ。</p>' +
       HEIHO_H('前の記録はどうなったか') + '<ul><li>「事務所内」で付けた記録は、「クライアントに結びつかない業務」になりました。</li><li>そのうち、外部研修は1005研修・勉強に、社内打ち合わせは1004全体会議・朝礼に、新規案件対応は1007に、それ以外は1099その他に移しました。</li><li>お客さんを選んで付けた「新規案件対応」「社内業務」は、0099その他に移しました。</li><li>前の記録に足りないメモや見込み客名は、秘書軍師の欄の「見直し」でお知らせします。気づいたときに書き足してくだされ。</li></ul>' +
       '<p>全体会議・朝礼は全員ほぼ同じ時間になりますゆえ、1日に2時間を超えるとわたくしからお声がけいたします。中身に合った区分で付けてくだされ。</p>') +
-    HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['どの作業区分か迷う', '第6章の「よくある迷い」をご覧くだされ。お客さんのためなら、まずそのお客さんを選ぶ'], ['作業区分が選択肢に出てこない', 'クライアント欄を確かめる。お客さんを選んだときと「結びつかない業務」を選んだときで、並ぶ区分が違いまする'], ['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
+    HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['どの作業区分か迷う', '記録の画面の「❓ 迷ったら」を押す。やったことを一言打てば例が出て、押せばその区分が選ばれまする'], ['作業区分が選択肢に出てこない', 'クライアント欄を確かめる。お客さんを選んだときと「結びつかない業務」を選んだときで、並ぶ区分が違いまする'], ['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
 }
 function heihoModal() {
   return '<div style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px" data-act="heihobg"><div class="panel pad" style="max-width:820px;width:100%;background:#fffdf7;border:1px solid #e6dcc0">' +
@@ -2425,6 +2465,10 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
+  if (a === 'exopen') { ev.preventDefault(); const p = $('#dExP'); if (p) { const op = p.style.display === 'none'; p.style.display = op ? '' : 'none'; if (op) { catExPaint(); const q = $('#dExQ'); if (q) q.focus(); } } return; }
+  if (a === 'expick') { ev.preventDefault(); catExPick(t.dataset.code); return; }
+  if (a === 'cxdel' && isAdmin()) { const x = catExList().find((y) => y.key === t.dataset.k); if (x && confirm('「' + x.t + '」を例から消しますか？')) { await remove(ref(db, ROOT + '/settings/catEx/' + t.dataset.k)); toast('消しました'); } return; }
+  if (a === 'cxadd' && isAdmin()) { const tx = (($('#cxT') || {}).value || '').trim(), cd = ($('#cxC') || {}).value || ''; if (!tx || !cd) { toast('例の文と区分を入れてください'); return; } await set(ref(db, ROOT + '/settings/catEx/' + uid()), { t: tx, code: cd, at: Date.now() }); toast('例を足しました'); return; }
   if (/^(mprev|mtpl|mfq|mmore|mtadd|mtcancel|mtfrom|mtsave|mtedit|mtdel|mtup)$/.test(a)) { ev.preventDefault(); await mtAct(a, t); return; }
   if (a === 'heihobg') { if (ev.target === t) { S.heiho = false; render(); } return; }
   if (a === 'heiho') { S.heiho = true; S.heihoNews = LS.get('nippo.heiho.' + S.me, '') < HEIHO_VER; LS.set('nippo.heiho.' + S.me, HEIHO_VER); render(); return; }
@@ -2512,7 +2556,7 @@ document.addEventListener('click', async (ev) => {
 const pad4 = (n) => String(n).padStart(4, '0');
 /* じぶん損益計算書：会社名でしぼる（日本語入力の変換中は待つ） */
 const tqApply = (el) => { S.tQ = el.value; render(); const q = $('#tQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
-document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'tQ' && !ev.isComposing) tqApply(ev.target); });
+document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'tQ' && !ev.isComposing) tqApply(ev.target); if (ev.target && ev.target.id === 'dExQ') catExPaint(); });
 document.addEventListener('compositionend', (ev) => { if (ev.target && ev.target.id === 'tQ') tqApply(ev.target); });
 document.addEventListener('toggle', (ev) => { if (ev.target && ev.target.dataset && ev.target.dataset.man) S.manOpen = ev.target.open; }, true);
 document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === 'hrsText') S.hrsDraft = { key: S.me + '/' + S.date, text: ev.target.value }; });
@@ -2559,6 +2603,7 @@ document.addEventListener('change', async (ev) => {
   }
   if (t.dataset.act === 'plstaff') { S.plStaff = t.value; render(); return; }
   if (t.dataset.act === 'client') { catRefresh(); return; }
+  if (t.dataset.cx && isAdmin()) { const v = t.value.trim(); if (v) { await update(ref(db, ROOT + '/settings/catEx/' + t.dataset.cx), { [t.dataset.f]: v }); toast('保存しました'); } return; }
   if (t.dataset.cat) { const v = t.value.trim(); if (!v) return; await update(ref(db, ROOT + '/categories/' + t.dataset.cat), { [t.dataset.f]: v }); toast('保存しました'); }
 });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'lgPin' || ev.key === 'Enter' && ev.target.id === 'lgPin2') { const b = document.querySelector('[data-act="login"]'); if (b) b.click(); } });
