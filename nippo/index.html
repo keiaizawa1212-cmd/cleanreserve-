@@ -2764,6 +2764,31 @@ function afterRender() {
 }
 
 boot();
+
+/* 最新版の確認：開いたとき・画面に戻ったとき・15分ごとに、公開中の日誌郎と見比べ、違っていれば自動で入れ替える（記録の入力中は閉じるまで待つ） */
+(function () {
+  const cur = () => { const sc = document.querySelector('script[type="module"]'); return sc ? sc.textContent : ''; };
+  try { const sp = new URLSearchParams(location.search); if (sp.has('v')) { sp.delete('v'); const q = sp.toString(); history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash); } } catch (_) {}
+  let busy = false;
+  async function check() {
+    if (busy || location.protocol !== 'https:') return; busy = true;
+    try {
+      const t = await (await fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' })).text();
+      const m = t.match(/<script type="module">([\s\S]*?)<\/script>/);
+      if (!m || m[1] === cur()) return;
+      if (Date.now() - +(sessionStorage.getItem('nippo.upd') || 0) < 60000) return;
+      if (S.dlg) { setTimeout(check, 20000); return; }
+      sessionStorage.setItem('nippo.upd', String(Date.now()));
+      const b = document.createElement('div'); b.textContent = '最新版に切り替えています…';
+      b.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:9999;background:#1f232e;color:#fff;font-size:13px;padding:6px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.2)';
+      document.body.appendChild(b);
+      setTimeout(() => location.replace(location.pathname + '?v=' + Date.now() + location.hash), 400);
+    } catch (_) { } finally { busy = false; }
+  }
+  setTimeout(check, 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setInterval(check, 15 * 60 * 1000);
+})();
 </script>
 </body>
 </html>
