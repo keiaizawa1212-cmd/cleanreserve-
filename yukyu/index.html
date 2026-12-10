@@ -141,8 +141,8 @@ const calcAmt = (ty, base) => Math.floor(Number(base || 0) * CALC[ty].rate);
 /* ---------- 福利厚生（各種インセンティブ手当取決事項 2017.11.25 の勤続手当） ---------- */
 const TICKETS = [
   { k: 't3', y: 3, grp: 't3', sl: 'ボディスリージムのパーソナルジム', l: '勤続3年手当（ボディスリー）', ic: '🏋️', what: '3か月プライベートレッスンコースにかかった費用の半額を補助（最高5万円まで）', cap: 50000, calc: (x) => Math.min(Math.floor(x / 2), 50000), paid: 'かかった費用（円）' },
-  { k: 't3c', y: 3, grp: 't3', sl: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）', l: '勤続3年手当（化粧品セット）', ic: '💄', what: '沼尾先生が厳選してくれた美容商品をプレゼント', cap: 0, calc: () => 0, paid: '',
-    opts: [{ k: 'cosme', l: '💄 化粧品等セット', memo: '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）', noPay: true }] },
+  { k: 't3c', y: 3, grp: 't3', sl: '麻布十番えむクリ沼尾先生厳選化粧品・サプリセット（5万円相当）', l: '勤続3年手当（化粧品・サプリ）', ic: '💄', what: '化粧品とサプリ、どちらがよいかを教えてください。ご希望は私から沼尾先生にお伝えします。ご自身用にも、大切な方への贈り物にもどうぞ。', cap: 0, calc: () => 0, paid: '',
+    opts: [{ k: 'cosme', l: '💄 化粧品・サプリセット', memo: '麻布十番えむクリ沼尾先生厳選化粧品・サプリセット（5万円相当）', noPay: true }] },
   { k: 't5', y: 5, sl: '人間ドック', l: '勤続5年手当', ic: '🩺', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）' },
   { k: 't10', y: 10, sl: '人間ドック＋金一封', l: '勤続10年手当', ic: '🎁', what: '人間ドックを受診したら、受診費用のうち5万円を補助（受診費用が5万円以下の場合はその金額）し、あわせて金一封', cap: 50000, calc: (x) => Math.min(x, 50000), paid: '人間ドックの受診費用（円）', bonus: true },
   { k: 't30', y: 30, sl: 'スペシャルトロフィー', l: '勤続30年手当', ic: '🏆', what: 'マスターオブ三村スペシャルトロフィーを授与', award: true },
@@ -536,7 +536,7 @@ const RULES_HTML = '<div class="rules">' +
   '<li><b>新規顧問先開拓手当</b>：顧問料×2か月分を加算</li>' +
   '<li><b>保険代理店手数料手当</b>：代理店収入×20%を加算（事業年度末に、その事業年度にかかる取次者に一括して支払う）</li></ul>' +
   '<h3>勤続手当（このタブのチケット）</h3><ul>' +
-  '<li><b>勤続3年手当</b>：勤続3年以上在籍した者には、次のどちらかを選んで受けられる。①ボディスリージムでの3か月プライベートレッスンコースにかかった費用の半額（最高5万円まで）の補助 ②麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット（5万円相当）の贈呈。</li>' +
+  '<li><b>勤続3年手当</b>：勤続3年以上在籍した者には、次のどちらかを選んで受けられる。①ボディスリージムでの3か月プライベートレッスンコースにかかった費用の半額（最高5万円まで）の補助 ②麻布十番えむクリ沼尾先生厳選化粧品・サプリセット（5万円相当）の贈呈（化粧品かサプリかを本人の希望で選ぶ）。</li>' +
   '<li><b>勤続5年手当</b>：勤続5年以上在籍し、人間ドックを受診した者には、受診費用のうち5万円を補助する（受診費用が5万円以下の場合はその金額）。</li>' +
   '<li><b>勤続10年手当</b>：勤続10年以上在籍し、人間ドックを受診した者には、受診費用のうち5万円を補助する（受診費用が5万円以下の場合はその金額）と共に金一封を交付する。</li>' +
   '<li><b>勤続30年手当</b>：勤続30年以上在籍した者には、マスターオブ三村スペシャルトロフィーを授与する。</li></ul>' +
@@ -562,7 +562,7 @@ function ticketUseForm() {
     (np ? '<input type="hidden" id="tkPaid" value=""><input type="hidden" id="tkAmt" value=""><div class="fld"><label>内容</label><div style="font-weight:800;color:#1a46d8;padding:8px 0">' + esc(op.memo) + '</div></div>' : '') +
     (np ? '' : '<div class="fld"><label>' + x.paid + ' <span style="color:#b42318">*</span></label><input class="input" id="tkPaid" inputmode="numeric" data-act="tkcalc" value="' + esc(f.paid || '') + '" placeholder="例：140,000"></div>' +
     '<div class="fld"><label>補助額（円）</label><input class="input" id="tkAmt" inputmode="numeric" value="' + esc(f.amt ?? (sub ? sub.toLocaleString('ja-JP') : '')) + '" style="font-weight:800;color:#1a46d8"></div>') +
-    '<div class="fld" style="grid-column:1/-1"><label>メモ（任意）</label><input class="input" id="tkMemo" maxlength="80" value="' + esc(f.memo || '') + '" placeholder="例：〇〇クリニックで受診"></div></div>' +
+    '<div class="fld" style="grid-column:1/-1"><label>' + (x.k === 't3c' ? 'ご希望（化粧品かサプリか）' : 'メモ（任意）') + '</label><input class="input" id="tkMemo" maxlength="80" value="' + esc(f.memo || '') + '" placeholder="' + (x.k === 't3c' ? '例：化粧品を希望／サプリを希望' : '例：〇〇クリニックで受診') + '"></div></div>' +
     '<div class="row" style="margin-top:10px"><span class="hint">' + (np ? '' : '補助の上限 ' + yen(x.cap) + (x.bonus ? '・金一封は相澤さんが承認のときに入れます' : '') + '。') + '相澤さんが承認すると使用済みになります（1回きりです）。</span><span class="grow"></span><button class="btn" data-act="tkcancelform">やめる</button><button class="btn primary" data-act="tkapply">申請する</button></div><p class="err">' + esc(S.tkErr || '') + '</p></div>';
 }
 function ticketTable(rows, opt) {
@@ -778,10 +778,10 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'tkaward') {
     if (!isAppApprover()) return;
-    const rid = t.dataset.rid, tk = ticketOf(t.dataset.k || 't30'), gname = tk.gift ? '化粧品等セットをお渡しした日' : 'マスターオブ三村スペシャルトロフィーを授与した日', d = prompt(nameOf(rid) + 'さんに' + gname + '（例：' + today() + '）', today());
+    const rid = t.dataset.rid, tk = ticketOf(t.dataset.k || 't30'), gname = tk.gift ? '化粧品・サプリセットをお渡しした日' : 'マスターオブ三村スペシャルトロフィーを授与した日', d = prompt(nameOf(rid) + 'さんに' + gname + '（例：' + today() + '）', today());
     if (d === null) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) { toast('日付は 2026-12-01 のように入れてください'); return; }
-    try { await set(ref(db, ROOT + '/tickets/' + uid()), { rid, type: tk.k, kind: 'writeoff', usedOn: d.trim(), amount: '', memo: tk.gift ? '麻布十番えむクリ沼尾先生厳選セレクト化粧品等セット贈呈' : 'マスターオブ三村スペシャルトロフィー授与', status: 'approved', by: S.me, at: Date.now(), approvedBy: S.me, approvedAt: Date.now() }); toast(tk.gift ? 'お渡し済みにしました' : '授与済みにしました'); } catch (e) { toast('できませんでした：' + e.message); }
+    try { await set(ref(db, ROOT + '/tickets/' + uid()), { rid, type: tk.k, kind: 'writeoff', usedOn: d.trim(), amount: '', memo: tk.gift ? '麻布十番えむクリ沼尾先生厳選化粧品・サプリセット贈呈' : 'マスターオブ三村スペシャルトロフィー授与', status: 'approved', by: S.me, at: Date.now(), approvedBy: S.me, approvedAt: Date.now() }); toast(tk.gift ? 'お渡し済みにしました' : '授与済みにしました'); } catch (e) { toast('できませんでした：' + e.message); }
     return;
   }
   if (a === 'wosave') {
