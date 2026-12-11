@@ -204,12 +204,12 @@ const isOfficeName = (s) => s === OFFICE.name || s === '事務所内' || s === '
 /* 作業区分：コードが1で始まるものは「クライアントに結びつかない業務」側 */
 const isOffCode = (code) => /^1/.test(String(code || ''));
 const CAT_ORDER = ['0001', '0002', '0010', '0011', '0003', '0004', '0005', '0006', '0007', '0008'];
-const CAT_MEMO = ['0099', '1005', '1006', '1099'];     /* メモ必須 */
+const CAT_MEMO = ['0099', '1005', '1006', '1099', '9999'];     /* メモ必須 */
 const CAT_PROS = ['1007'];                             /* 見込み客名必須 */
 /* 功績録の扱い：ex=引かない／w15=研修・仕組みづくり（月の勤務の15%まで）／w5=営業・清掃・経理総務（5%まで）／それ以外の結びつかない業務=雑務 */
-const KGRP = { '1004': 'ex', '1007': 'ex', '1008': 'ex', '1009': 'ex', '1005': 'w15', '1006': 'w15', '1001': 'w5', '1002': 'w5', '1003': 'w5' };
+const KGRP = { '1004': 'ex', '1007': 'ex', '1008': 'ex', '9999': 'ex', '1005': 'w15', '1006': 'w15', '1001': 'w5', '1002': 'w5', '1003': 'w5' };
 const KCAP = { w15: 0.15, w5: 0.05 };
-const HEIHO_VER = '2026-12-11c';
+const HEIHO_VER = '2026-12-11d';
 const DEFAULT_CATS = [
   ['0001','往査'],['0002','月次業務'],['0003','法人税・消費税決算業務'],['0004','所得税・消費税申告業務'],
   ['0005','社保・給与業務'],['0006','相続税・贈与税申告業務'],['0007','年調・法調・住民税・償却資産'],['0008','外部研修'],
@@ -286,7 +286,7 @@ const CAT_EX0 = [['0002', '通帳・カード・証憑の入力'], ['0001', 'お
   ['0004', '給与データの受け取り・給与計算'], ['0006', '年末調整書類の配布・回収'], ['0005', '戸籍の収集・財産の評価'], ['0007', 'そのお客さんの税務を調べる'], ['0007', 'そのお客さんの案件のための研修'],
   ['0008', 'そのお客さんの件で、上司に相談・質問'], ['0098', '税務調査の準備・立会い・事後対応'], ['0099', '融資の相談・資金繰り表の作成'],
   ['1001', '提携先の先生との面談'], ['1002', '机の整理・ゴミ出し'], ['1003', '顧問料の請求書・領収書の発行'], ['1004', '朝礼・全体会議'], ['1005', 'お客さん向けでない研修・勉強'], ['1006', '事務所の仕組みづくり（日誌郎の定型づくりなど）'],
-  ['1007', '契約前の方とのやりとり'], ['1008', '採用の面接・求人の準備'], ['1009', '忘年会など事務所の行事'], ['1099', 'どれにも当てはまらない雑務']];
+  ['1007', '契約前の方とのやりとり'], ['1008', '採用の面接・求人の準備'], ['9999', '年末の大掃除・忘年会など、事務所全体のもの'], ['1002', '自分の机まわりの片付け'], ['1099', 'どれにも当てはまらない雑務']];
 function catExList() {
   const v = (S.settings || {}).catEx;
   if (!v) return CAT_EX0.map(([code, t], i) => ({ key: 'd' + i, code, t }));
@@ -400,7 +400,7 @@ function render() {
   if (!S.ready.res || !S.ready.nippo) return;
   if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
   if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
-  if (isAdmin()) { ktSeed(); catSeed(); catSeed3(); catSeed4(); if (S.settings && !(S.settings.ktSeed || {}).catEx1 && !S._cx1) { S._cx1 = true; const up = { 'ktSeed/catEx1': true }; CAT_EX0.forEach(([code, t], i) => { up['catEx/' + uid()] = { code, t, at: Date.now() + i }; }); update(ref(db, ROOT + '/settings'), up).catch(() => { S._cx1 = false; }); } }
+  if (isAdmin()) { ktSeed(); catSeed(); catSeed3(); catSeed4(); catSeed6(); if (S.settings && !(S.settings.ktSeed || {}).catEx1 && !S._cx1) { S._cx1 = true; const up = { 'ktSeed/catEx1': true }; CAT_EX0.forEach(([code, t], i) => { up['catEx/' + uid()] = { code, t, at: Date.now() + i }; }); update(ref(db, ROOT + '/settings'), up).catch(() => { S._cx1 = false; }); } }
   if (!S.who || !isAdmin()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   if (S.view === 'ot' && !canOt()) S.view = 'day';
@@ -476,6 +476,20 @@ function catSeed4() {
   [['0002', '入力業務（入力そのものの時間だけ）'], ['0010', '月次付帯業務（チェック・郵送・資料準備など）'], ['0011', '月次報告面談（来社・訪問・オンライン・電話）'], ['0007', '研修・調べもの（特定のクライアントのため）']].forEach(([c, n]) => { if (byCode[c]) up['categories/' + byCode[c] + '/name'] = n; else up['categories/' + uid()] = { code: c, name: n }; });
   up['settings/ktSeed/cat4'] = true; up['settings/ktSeed/cat5'] = true;
   update(ref(db, ROOT), up).then(() => toast('作業区分の名前を更新しました（月次）')).catch((er) => { S._catSeed4 = false; console.error(er); });
+}
+/* 9999 全体業務（1009 事務所行事をまとめる。2026/12/11） */
+function catSeed6() {
+  const ks = (S.settings && S.settings.ktSeed) || {};
+  if (S._catSeed6 || !S.settings || !ks.cat2 || ks.cat6 || !Object.keys(S.cats || {}).length) return; S._catSeed6 = true;
+  const up = {}, byCode = {}; Object.entries(S.cats).forEach(([k, v]) => { byCode[v.code] = k; });
+  const k = byCode['9999'] || byCode['1009'], nm = '全体業務（大掃除・忘年会など、事務所全体のもの）';
+  if (k) { up['categories/' + k + '/code'] = '9999'; up['categories/' + k + '/name'] = nm; up['categories/' + k + '/hide'] = null; } else up['categories/' + uid()] = { code: '9999', name: nm };
+  if (byCode['9999'] && byCode['1009'] && byCode['1009'] !== byCode['9999']) up['categories/' + byCode['1009'] + '/hide'] = true;
+  Object.entries(S.entries || {}).forEach(([rid, byD]) => Object.entries(byD || {}).forEach(([d, o]) => Object.entries(o || {}).forEach(([id, e]) => { if (e && e.catCode === '1009') up['entries/' + rid + '/' + d + '/' + id + '/catCode'] = '9999'; })));
+  Object.entries(S.settings.catEx || {}).forEach(([key, x]) => { if (x && x.code === '1009') up['settings/catEx/' + key + '/code'] = '9999'; });
+  if (ks.catEx1) { up['settings/catEx/' + uid()] = { code: '9999', t: '年末の大掃除・忘年会など、事務所全体のもの', at: Date.now() }; up['settings/catEx/' + uid()] = { code: '1002', t: '自分の机まわりの片付け', at: Date.now() + 1 }; }
+  up['settings/ktSeed/cat6'] = true;
+  update(ref(db, ROOT), up).then(() => toast('作業区分を更新しました（9999 全体業務）')).catch((er) => { S._catSeed6 = false; console.error(er); });
 }
 function ktSeed() {
   { const ks2 = (S.settings && S.settings.ktSeed) || {};
@@ -886,7 +900,7 @@ async function importResv() {
       const hit = (x.clientId && clientById(x.clientId)) || matchClient(text);
       let clientId = hit ? hit.id : '', clientName = hit ? hit.name : '', catCode = '';
       if (hit && CLIENT_TYPES.includes(x.type)) catCode = DEFAULT_CAT;
-      else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = x.type === '事務所行事' ? '1009' : '1004'; }
+      else if (!hit && OFFICE_TYPES.includes(x.type)) { clientId = OFFICE.id; clientName = OFFICE.name; catCode = x.type === '事務所行事' ? '9999' : '1004'; }
       if (clientId && catCode) filled++;
       upd[ROOT + '/entries/' + S.who + '/' + x.date + '/' + uid()] = { start: x.start, end: x.end, clientId, clientName, catCode, memo: [x.type, text].filter(Boolean).join(' '), srcResv: x.id, ...(Date.now() < kDue(x.date) ? { c0s: x.start, c0e: x.end } : {}), ...(x.type === '会食' ? { noOt: true } : {}), ...(x.date > today() ? { tentative: true } : {}), by: S.me, updatedAt: Date.now() };
     });
@@ -2066,10 +2080,12 @@ function kNonCliHTML(rid, ym) {
   const bar = (nm, u, cap) => { const lim = cap * B, r = lim ? u / lim : 0; return '<div style="font-size:12.5px;margin:3px 0">' + nm + '：' + hrs(u) + ' ／ 枠 ' + hrs(lim) + '（月の勤務の' + Math.round(cap * 100) + '%）' + (u > lim ? '　<b style="color:#b42318">' + hrs(u - lim) + ' 超え → 雑務として数えます</b>' : '　<span style="color:#15803d">枠内</span>') + '<div style="height:6px;background:#eef0f4;border-radius:3px;margin-top:2px"><div style="height:6px;width:' + Math.min(100, Math.round(r * 100)) + '%;background:' + (u > lim ? '#dc2626' : '#c9a227') + ';border-radius:3px"></div></div></div>'; };
   const pr = {}; E.filter((e) => CAT_PROS.includes(e.catCode)).forEach((e) => { const k = String(e.pros || '').trim() || '（名前なし）'; pr[k] = (pr[k] || 0) + dur(e); });
   const prT = Object.keys(pr).length ? '<div style="font-size:12.5px;margin-top:6px"><b>🤝 見込み客ごとの時間</b>：' + Object.entries(pr).sort((a, b) => b[1] - a[1]).map(([k, m]) => esc(k) + ' ' + hrs(m)).join('　／　') + '</div>' : '';
+  const m9 = E.filter((e) => e.catCode === '9999').sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const m9T = m9.length ? '<div style="font-size:12.5px;margin-top:6px"><b>🎍 全体業務（9999）のメモ</b>' + m9.map((e) => '<div style="padding-left:8px">' + e.date.slice(5).replace('-', '/') + '　' + hrs(dur(e)) + '　' + esc(String(e.memo || '（メモなし）')) + '</div>').join('') + '</div>' : '';
   const mm = E.filter((e) => KGRP[e.catCode] === 'w15').sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const mmT = mm.length ? '<div style="font-size:12.5px;margin-top:6px"><b>📚 研修・仕組みづくりのメモ</b>' + mm.map((e) => '<div style="padding-left:8px">' + e.date.slice(5).replace('-', '/') + '　' + esc(catName(e.catCode).replace(/（.*）/, '')) + '　' + hrs(dur(e)) + '　' + esc(String(e.memo || '（メモなし）')) + '</div>').join('') + '</div>' : '';
   return '<div style="font-weight:800;margin-top:12px">■ クライアントに結びつかない業務</div><table class="t" style="font-size:12.5px;margin:4px 0"><thead><tr><th>区分</th><th class="num">時間</th><th>★の扱い</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-    (kSupport(rid) ? '<p class="hint">木村殿は「事務所を支える度」で見ておりますゆえ、枠はかかりませぬ（★の扱いの列は他の方向けの目安です）。</p>' : bar('研修・仕組みづくり', u15, KCAP.w15) + bar('営業・清掃・経理総務', u5, KCAP.w5)) + prT + mmT;
+    (kSupport(rid) ? '<p class="hint">木村殿は「事務所を支える度」で見ておりますゆえ、枠はかかりませぬ（★の扱いの列は他の方向けの目安です）。</p>' : bar('研修・仕組みづくり', u15, KCAP.w15) + bar('営業・清掃・経理総務', u5, KCAP.w5)) + prT + mmT + m9T;
 }
 function ksekiMonthHTML(print) {
   const { rid, ym } = S.kseki, r = resById(rid) || {}, M = kMonthData(rid, ym), P = kMonthData(rid, ymAdd(ym, -1)), done = ymAdd(ym, 1) + '-01' <= today();
@@ -2252,11 +2268,12 @@ function heihoHTML() {
     HEIHO_S('第6章　作業区分の選び方と★の枠 <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>12月11日より、作業区分を作り直しました。大きな分かれ目は一つだけ。<b>「その作業は、特定のお客さんのためか」</b>にございます。</p>' +
       HEIHO_H('最初の分かれ道：クライアント欄') + '<ul><li><b>特定のお客さんのため</b> → クライアント欄でそのお客さんを選ぶ。所内での作業・打ち合わせ・研修でも同じです。</li><li><b>どのお客さんにも結びつかない</b> → 一覧の一番上の「クライアントに結びつかない業務」を選ぶ（「事務所内」と打っても出ます）。</li><li>クライアント欄で選んだ側の作業区分だけが、下の選択肢に並びます。</li></ul>' +
       HEIHO_H('お客さんを選んだときの区分') + HEIHO_T(['コード', '区分', 'こんなとき'], [['0001', '往査（クライアント先での作業込み）', 'お客さんのところへ伺っての作業'], ['0002', '入力業務（入力そのものの時間だけ）', '通帳・カード・証憑などを入力している時間だけ'], ['0010', '月次付帯業務（チェック・郵送・資料準備など）', '入力の前後の作業。チェック、郵送、資料の準備、月次の報告資料づくりなど'], ['0011', '月次報告面談（来社・訪問・オンライン・電話）', '月次の報告・面談。形は問いませぬ'], ['0003', '法人税（所得税）・消費税決算業務', '決算・申告'], ['0004', '社保・給与業務', '給与計算・社会保険'], ['0005', '相続税・贈与税申告業務', '相続・贈与'], ['0006', '年調・法調・住民税・償却資産', '年末の各種手続き'], ['0007', '研修・調べもの（特定のクライアントのため）', 'そのお客さんの案件のための研修や、税務の調べもの'], ['0008', '社内打ち合わせ（特定のクライアントのため）', 'そのお客さんの件での所内の打ち合わせ'], ['0098', '税務調査業務', '税務調査の準備・立会い・事後対応'], ['0099', 'その他【メモ必須】', '上のどれでもない、そのお客さんの作業']]) +
-      HEIHO_H('「クライアントに結びつかない業務」を選んだときの区分') + HEIHO_T(['コード', '区分', '★の扱い'], [['1004', '全体会議・朝礼', '<b style="color:#15803d">引かない</b>'], ['1008', '採用・面接', '<b style="color:#15803d">引かない</b>'], ['1009', '事務所行事', '<b style="color:#15803d">引かない</b>'], ['1007', '新規案件対応【見込み客名必須】', '<b style="color:#15803d">引かない</b>'], ['1005', '研修・勉強（特定のクライアントに紐づかない）【メモ必須】', '15%枠'], ['1006', '事務所全体の仕組みづくり【メモ必須】', '15%枠'], ['1001', '営業や提携先との面談', '5%枠'], ['1002', '所内の整理・清掃', '5%枠'], ['1003', '事務所の経理・総務', '5%枠'], ['1099', 'その他上記に該当しない雑務【メモ必須】', '<b style="color:#b42318">雑務として引く</b>']]) +
-      HEIHO_H('★の枠とは') + '<p>「お客さんに結びつかない時間＝悪」ではございませぬ。我が君は、研修や仕組みづくりこそ推していきたいとのお考えです。そこで、次のように扱います。</p><ol><li><b>引かない</b>：全体会議・朝礼、採用・面接、事務所行事、新規案件対応。事務所として必要な時間ゆえ、★の計算から外します。</li><li><b>15%枠</b>：研修・勉強と、仕組みづくり。合わせて<b>その月の勤務時間の15%まで</b>は、お客さんの仕事と同じに数えます（月160時間なら約24時間、週6時間ほど）。</li><li><b>5%枠</b>：営業・提携先との面談、整理・清掃、経理・総務。合わせて<b>月の勤務時間の5%まで</b>はお客さんの仕事と同じに数えます（月160時間なら約8時間、週2時間ほど）。</li><li><b>枠を超えた分と1099</b>：雑務として数え、「雑務の少なさ」などの★が下がります。</li></ol>' +
+      HEIHO_H('「クライアントに結びつかない業務」を選んだときの区分') + HEIHO_T(['コード', '区分', '★の扱い'], [['1004', '全体会議・朝礼', '<b style="color:#15803d">引かない</b>'], ['1008', '採用・面接', '<b style="color:#15803d">引かない</b>'], ['1007', '新規案件対応【見込み客名必須】', '<b style="color:#15803d">引かない</b>'], ['1005', '研修・勉強（特定のクライアントに紐づかない）【メモ必須】', '15%枠'], ['1006', '事務所全体の仕組みづくり【メモ必須】', '15%枠'], ['1001', '営業や提携先との面談', '5%枠'], ['1002', '所内の整理・清掃', '5%枠'], ['1003', '事務所の経理・総務', '5%枠'], ['1099', 'その他上記に該当しない雑務【メモ必須】', '<b style="color:#b42318">雑務として引く</b>'], ['9999', '全体業務（大掃除・忘年会など、事務所全体のもの）【メモ必須】', '<b style="color:#15803d">引かない</b>']]) +
+      HEIHO_H('★の枠とは') + '<p>「お客さんに結びつかない時間＝悪」ではございませぬ。我が君は、研修や仕組みづくりこそ推していきたいとのお考えです。そこで、次のように扱います。</p><ol><li><b>引かない</b>：全体会議・朝礼、採用・面接、新規案件対応、全体業務（9999）。事務所として必要な時間ゆえ、★の計算から外します。</li><li><b>15%枠</b>：研修・勉強と、仕組みづくり。合わせて<b>その月の勤務時間の15%まで</b>は、お客さんの仕事と同じに数えます（月160時間なら約24時間、週6時間ほど）。</li><li><b>5%枠</b>：営業・提携先との面談、整理・清掃、経理・総務。合わせて<b>月の勤務時間の5%まで</b>はお客さんの仕事と同じに数えます（月160時間なら約8時間、週2時間ほど）。</li><li><b>枠を超えた分と1099</b>：雑務として数え、「雑務の少なさ」などの★が下がります。</li></ol>' +
       '<p>枠は月初から使った順に埋まっていきます。15%枠と5%枠は別々に数えますゆえ、研修で15%を使い切っても、清掃の5%枠は残ります。今月どれだけ使ったかは、我が君の月次功績録に出ます。</p>' +
-      HEIHO_H('メモと見込み客名') + '<ul><li><b>【メモ必須】</b>の区分（0099・1005・1006・1099）は、メモが空だと保存できませぬ。何をしたかを一言お書きくだされ（例：「インボイス研修（オンライン）」「日誌郎のマイ定型を整備」）。</li><li><b>新規案件対応（1007）</b>は、メモの代わりに「見込み客名」が必須です。前に入れた名前は候補に出ますゆえ、同じ方は候補から選んでくだされ。表記がそろうと、我が君が見込み客ごとにかかった時間を見られます。</li><li>枠の中の研修・仕組みづくりのメモは、我が君の月次功績録に一覧で並びます。</li></ul>' +
-      HEIHO_H('よくある迷い') + HEIHO_T(['こんなとき', '選ぶもの'], [['所内で、A社の件を打ち合わせた', 'クライアント：A社 ／ 0008 社内打ち合わせ'], ['A社の案件のために研修に出た・税務を調べた', 'クライアント：A社 ／ 0007 研修・調べもの'], ['特定のお客さん向けでない研修・勉強', '結びつかない業務 ／ 1005（メモ必須）'], ['朝礼・全体会議', '結びつかない業務 ／ 1004'], ['まだ契約前の方とのやりとり', '結びつかない業務 ／ 1007（見込み客名）'], ['提携先の先生との面談', '結びつかない業務 ／ 1001'], ['机の整理・ゴミ出し', '結びつかない業務 ／ 1002'], ['どれにも当てはまらない雑務', '結びつかない業務 ／ 1099（メモ必須）']]) +
+      HEIHO_H('9999 全体業務 <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>') + '<p>年末の大掃除や忘年会のように、事務所の皆で取り組むものは「9999 全体業務」で付けてくだされ。★の計算から外しますゆえ、稼働率も雑務の少なさも下がりませぬ。残業になっても、残業の説明は下がりませぬ。記入の期限でも、埋まった時間として数えまする。</p><p>ただし、何をしたかを一言、メモに必ずお書きくだされ（例：「年末大掃除」「忘年会」）。</p><p>これは事務所の皆のための、我が君が認めた特別の区分にございます。日々の雑務を付ける場所ではございませぬゆえ、普段の片付けは「1002 所内の整理・清掃」、どれにも当てはまらぬ雑務は「1099」へ。正直に付けてくだされば、それが一番の功績にございます。なお、これまでの「1009 事務所行事」は、この9999にまとめました。</p>' +
+      HEIHO_H('メモと見込み客名') + '<ul><li><b>【メモ必須】</b>の区分（0099・1005・1006・1099・9999）は、メモが空だと保存できませぬ。何をしたかを一言お書きくだされ（例：「インボイス研修（オンライン）」「日誌郎のマイ定型を整備」）。</li><li><b>新規案件対応（1007）</b>は、メモの代わりに「見込み客名」が必須です。前に入れた名前は候補に出ますゆえ、同じ方は候補から選んでくだされ。表記がそろうと、我が君が見込み客ごとにかかった時間を見られます。</li><li>枠の中の研修・仕組みづくりのメモは、我が君の月次功績録に一覧で並びます。</li></ul>' +
+      HEIHO_H('よくある迷い') + HEIHO_T(['こんなとき', '選ぶもの'], [['所内で、A社の件を打ち合わせた', 'クライアント：A社 ／ 0008 社内打ち合わせ'], ['A社の案件のために研修に出た・税務を調べた', 'クライアント：A社 ／ 0007 研修・調べもの'], ['特定のお客さん向けでない研修・勉強', '結びつかない業務 ／ 1005（メモ必須）'], ['朝礼・全体会議', '結びつかない業務 ／ 1004'], ['まだ契約前の方とのやりとり', '結びつかない業務 ／ 1007（見込み客名）'], ['提携先の先生との面談', '結びつかない業務 ／ 1001'], ['自分の机まわりの整理・ゴミ出し', '結びつかない業務 ／ 1002'], ['年末の大掃除・忘年会（全員で）', '結びつかない業務 ／ 9999（メモ必須）'], ['どれにも当てはまらない雑務', '結びつかない業務 ／ 1099（メモ必須）']]) +
       '<p>ほかの具体例は、記録の画面の作業区分の右にある<b>「❓ 迷ったら」</b>を押すと一覧で出ます。やったことを一言打てば絞り込め、例を押せばその区分が選ばれまする。区分を選ぶと、その下にも「例：」が出ますゆえ、合っているか確かめてくだされ。</p>' +
       HEIHO_H('前の記録はどうなったか') + '<ul><li>「事務所内」で付けた記録は、「クライアントに結びつかない業務」になりました。</li><li>そのうち、外部研修は1005研修・勉強に、社内打ち合わせは1004全体会議・朝礼に、新規案件対応は1007に、それ以外は1099その他に移しました。</li><li>お客さんを選んで付けた「新規案件対応」「社内業務」は、0099その他に移しました。</li><li>前の記録に足りないメモや見込み客名は、秘書軍師の欄の「見直し」でお知らせします。気づいたときに書き足してくだされ。</li></ul>' +
       '<p>全体会議・朝礼は全員ほぼ同じ時間になりますゆえ、1日に2時間を超えるとわたくしからお声がけいたします。中身に合った区分で付けてくだされ。</p>') +
@@ -2265,7 +2282,7 @@ function heihoHTML() {
 function heihoModal() {
   return '<div style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px" data-act="heihobg"><div class="panel pad" style="max-width:820px;width:100%;background:#fffdf7;border:1px solid #e6dcc0">' +
     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:18px;flex:1">📜 軍師の兵法書</b><button class="btn sm" data-act="heihoclose">閉じる</button></div>' +
-    '<div class="hint" style="margin-bottom:4px">AIzawa秘書軍師の使い方。読みたい章を押すと開きます。</div>' + (S.heihoNews ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.7"><b style="color:#b42318">📢 加筆のお知らせ（12/11）</b><br>作業区分が新しくなり、「クライアントに結びつかない業務」と★の枠のしくみが加わりました。<b>第6章　作業区分の選び方と★の枠</b>に記しましたゆえ、ぜひご一読くだされ。<br>また、日誌の<b>記入の期限（翌営業日の17:00までに勤務時間をすべて埋める）</b>を設けました。埋まりきらなかった日は★が上限5になります。<b>第5章「記入の期限と★」</b>をご覧くだされ。</div>' : '') + heihoHTML() +
+    '<div class="hint" style="margin-bottom:4px">AIzawa秘書軍師の使い方。読みたい章を押すと開きます。</div>' + (S.heihoNews ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.7"><b style="color:#b42318">📢 加筆のお知らせ（12/11）</b><br>作業区分が新しくなり、「クライアントに結びつかない業務」と★の枠のしくみが加わりました。<b>第6章　作業区分の選び方と★の枠</b>に記しましたゆえ、ぜひご一読くだされ。<br>大掃除や忘年会など事務所全体のものは、新しい<b>「9999 全体業務」</b>で付けられます（★に影響しませぬ。第6章）。<br>また、日誌の<b>記入の期限（翌営業日の17:00までに勤務時間をすべて埋める）</b>を設けました。埋まりきらなかった日は★が上限5になります。<b>第5章「記入の期限と★」</b>をご覧くだされ。</div>' : '') + heihoHTML() +
     '<div style="text-align:right;margin-top:8px"><button class="btn sm" data-act="heihoclose">閉じる</button></div></div></div>';
 }
 /* ===== 申告月の先読み（期限の約1か月前と2週間前に1回ずつ）・粗利の赤字ペース警告（週の最初の出勤日だけ／期の3か月目から／承知で止める） ===== */
@@ -2316,6 +2333,7 @@ function oopsList(rid, d) {
   for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) { const a = E[i], b = E[j]; if (toMin(a.start) < toMin(b.end) && toMin(b.start) < toMin(a.end)) out.push('⏱ ' + a.start + '〜' + a.end + ' と ' + b.start + '〜' + b.end + ' が重なっております'); }
   E.forEach((e) => { if (dur(e) >= 300) out.push('⌛ ' + e.start + '〜' + e.end + '（' + hrs(dur(e)) + '）が1件で長すぎまする。分けて記録すると、お客さんごとの時間がはっきりします'); if (!e.catCode) out.push('🏷 ' + e.start + '〜' + e.end + ' に作業区分がございませぬ'); if (CAT_MEMO.includes(e.catCode) && !String(e.memo || '').trim()) out.push('✍ ' + e.start + '〜' + e.end + '（' + catName(e.catCode) + '）はメモが必要な区分。何をしたかを一言お書きくだされ'); if (CAT_PROS.includes(e.catCode) && !String(e.pros || '').trim()) out.push('🤝 ' + e.start + '〜' + e.end + ' の新規案件対応に、見込み客名がございませぬ'); });
   { const m4 = E.filter((e) => e.catCode === '1004').reduce((a, e) => a + dur(e), 0); if (m4 > 120) out.push('🏯 全体会議・朝礼が ' + hrs(m4) + '。会議以外の作業が混ざっておりませぬか。中身に合った区分に分けてくだされ'); }
+  { const m9 = E.filter((e) => e.catCode === '9999').reduce((a, e) => a + dur(e), 0); if (m9 > 180) out.push('🎍 全体業務が ' + hrs(m9) + '。事務所全体のもの以外が混ざっておりませぬか。中身に合った区分でございましょうか'); }
   const fin = d < today() || (d === today() && kUnlocked(rid, d));
   if (fin && !isOffDay(d) && !fullLeave(rid, d)) {
     const need = ivSub(workIvOf(rid), leaveIv(rid, d)), cov = E.map((e) => [toMin(e.start), toMin(e.end)]);
