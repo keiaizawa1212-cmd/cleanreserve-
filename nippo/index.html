@@ -2462,6 +2462,24 @@ function kojoLineHTML(rid, d, boss) {
   }
   return rows.join('');
 }
+/* 戦の記録（前年比較）：落城した日（刻限の何日前か）と、決算の記録時間を、前年の同じ城と並べる */
+function kojoBefore(ts, dl) { return ts ? kojoDays(ymd(new Date(ts)), dl) : null; }
+const kojoBeforeTxt = (n) => n == null ? '' : n > 0 ? '刻限の' + n + '日前' : n === 0 ? '刻限当日' : '刻限の' + (-n) + '日後';
+function kojoRecHTML(ym, c, dl, pdl) {
+  const k = kojoRec(ym, c.id), pk = kojoRec(ymAdd(ym, -12), c.id);
+  const b = kojoBefore(k.done, dl), pb = kojoBefore(pk.done, pdl), ke = kessanEst(c, ym + '-01'), h1 = (m) => (Math.round(m / 6) / 10) + 'h';
+  let now = k.done ? '<b>' + ymd(new Date(k.done)).slice(5).replace('-', '/') + ' 落城</b>（' + kojoBeforeTxt(b) + '）' + (pb != null ? (b > pb ? '　前年より' + (b - pb) + '日早い' : b < pb ? '　前年より' + (pb - b) + '日遅い' : '　前年と同じ') : '') : '';
+  now += (now ? '　' : '') + '決算の記録 ' + h1(ke.now) + (ke.prev ? (ke.now && k.done ? (ke.now < ke.prev ? '（前年より' + h1(ke.prev - ke.now) + '短縮）' : ke.now > ke.prev ? '（前年より' + h1(ke.now - ke.prev) + '多い）' : '') : '') : '');
+  const prev = '前年：' + (pk.done ? ymd(new Date(pk.done)).slice(5).replace('-', '/') + ' 落城（' + kojoBeforeTxt(pb) + '）' : '落城の記録なし') + (ke.prev ? '・決算の記録 ' + h1(ke.prev) : '');
+  return '<tr style="' + (k.done ? 'opacity:.5' : '') + '"><td></td><td colspan="3" style="font-size:12px;color:#5c6270;padding-top:0;border-top:none">今年：' + now + '　／　' + prev + '</td></tr>';
+}
+const kojoPrevDl = (ym, g) => g.key === 'ind' ? firstWorkOnOrAfter((+ym.slice(0, 4) - 1) + '-03-15') : monthEnd(ymAdd(ym, -12));
+function kojoAvgTxt(ym, list, dl, pdl) {
+  const avg = (a) => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+  const now = list.map((c) => kojoBefore(kojoRec(ym, c.id).done, dl)).filter((x) => x != null), prev = list.map((c) => kojoBefore(kojoRec(ymAdd(ym, -12), c.id).done, pdl)).filter((x) => x != null);
+  const a = avg(now), pa = avg(prev);
+  return '<div style="font-size:12.5px;color:#5c6270;margin:-2px 0 8px">今年：' + (now.length ? list.length + '城中' + now.length + '城落城、平均で' + kojoBeforeTxt(a) : 'まだ落城なし') + '　／　前年：' + (prev.length ? prev.length + '城落城、平均で' + kojoBeforeTxt(pa) : '記録なし') + '</div>';
+}
 /* タブ「攻城」 */
 function kojoHTML() {
   const ym = S.kojoYm || ymOf(today()), d = today(), adm = isAdmin(), mine = S.kojoMine == null ? !(adm || kSupport(S.me)) : S.kojoMine, G = kojoGroups(ym);
@@ -2482,12 +2500,12 @@ function kojoHTML() {
       return '<tr style="' + (k.done ? 'opacity:.5' : '') + (k.gen === S.me && !adm ? ';background:#fffaeb' : '') + '"><td style="width:92px">' + (can ? '<button class="btn sm" data-act="kojodone" data-ym="' + ym + '" data-c="' + c.id + '">' + (k.done ? '✅ 落城' : '☐ 落城') + '</button>' : (k.done ? '✅ 落城' : '')) + '</td>' +
         '<td>' + esc(c.name) + '</td><td style="color:#5c6270;font-size:12.5px">' + esc(fy) + '</td><td>' +
         (adm ? '<span style="font-size:12.5px;color:#5c6270;margin-right:4px">出陣：</span><select class="input" data-act="kojogen" data-ym="' + ym + '" data-c="' + c.id + '" style="min-width:130px' + (k.gen ? '' : ';color:#b45309') + '"><option value="">（将軍未決定）</option>' + staff.map((r) => '<option value="' + esc(r.id) + '"' + (String(k.gen) === String(r.id) ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' + (kojoRec(ymAdd(ym, -12), c.id).gen ? '<span style="font-size:11.5px;color:#8a8f9c;margin-left:6px">前年：' + esc(nm(kojoRec(ymAdd(ym, -12), c.id).gen)) + '</span>' : '')
-          : (k.gen ? '将軍：' + esc(nm(k.gen)) : '<span style="color:#9aa0ac">将軍未決定</span>')) + '</td></tr>';
+          : (k.gen ? '将軍：' + esc(nm(k.gen)) : '<span style="color:#9aa0ac">将軍未決定</span>')) + '</td></tr>' + kojoRecHTML(ym, c, g.dl, kojoPrevDl(ym, g));
     }).join('');
     h += '<div class="panel pad" style="border:1px solid ' + (red ? '#fca5a5' : '#e6dcc0') + '"><div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b style="font-size:15px">' + (g.label || '申告') + '（刻限 ' + g.dl.slice(5).replace('-', '/') + '）</b>' +
       '<span>残る城 <b style="font-size:18px">あと' + left + '城</b>／' + g.list.length + '城 ' + kojoBar((g.list.length - left) / g.list.length * 100, '#16a34a') + '</span>' +
       '<span style="color:' + (red ? '#b42318' : '#92400e') + '">刻限まで <b style="font-size:18px">' + (d <= g.dl ? 'あと' + dd + '日' : '刻限を過ぎました') + '</b>' + (d <= g.dl ? '（営業日' + bd + '）' : '') + ' ' + kojoBar(pass / mon * 100, red ? '#dc2626' : '#d4a017') + '</span>' +
-      (!left ? '<b style="color:#15803d">全城平定にございます</b>' : '') + '</div>' +
+      (!left ? '<b style="color:#15803d">全城平定にございます</b>' : '') + '</div>' + kojoAvgTxt(ym, g.list, g.dl, kojoPrevDl(ym, g)) +
       (rows ? '<div class="scroll"><table class="t"><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">あなたが将軍の城はございませぬ。「自分が将軍の城だけ」を外すと全部見られます。</p>') + '</div>';
   });
   return h;
