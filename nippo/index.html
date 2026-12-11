@@ -2281,7 +2281,7 @@ function heihoHTML() {
     HEIHO_S('第7章　攻城（申告月の会社） <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>申告の期限がある会社を<b>「城」</b>、その申告を最後まで見届ける責任者を<b>「将軍」</b>と呼びまする。</p>' +
       HEIHO_H('城とは') + '<ul><li>源五郎で、申告月がその月になっている会社が、その月の城です。</li><li>刻限（期限）は、その月の末日です。個人の確定申告は3月の城で、刻限は3/15（土日祝なら次の平日）。3月は「個人の確定申告」と「法人などの申告」の二手に分かれまする。</li></ul>' +
       HEIHO_H('将軍とは') + '<ul><li>我が君が、月初に城ごとに将軍を選ばれます。将軍は毎年選び直しです。</li><li>将軍に選ばれた方の軍師の欄には、いちばん上に「🏯 今月の攻城」の1行が出ます。自分が将軍の城がない月は出ませぬ。</li><li>1行には<b>「残る城 あと◯城」</b>と<b>「刻限まで あと◯日（営業日◯）」</b>の二つのゲージが並びます。刻限まで残り5営業日を切ると赤くなりまする。</li><li>月の最後の週には、来月の城の数も小さく予告いたします。</li></ul>' +
-      HEIHO_H('落城の付け方') + '<ul><li>上のタブ「🏯 攻城」を開き、申告を終えた城の「☐ 落城」を押してくだされ。押せるのは、その城の将軍と我が君だけです。間違えたら、もう一度押せば取り消せまする。</li><li>すべての城を落とすと「全城平定にございます」と出ます。</li><li>「自分が将軍の城だけ」のチェックを外すと、その月の城を全部見られます。</li></ul>') +
+      HEIHO_H('落城の付け方') + '<ul><li>申告を終えたら、木村殿にお知らせくだされ。木村殿が上のタブ「🏯 攻城」で、その城の「☐ 落城」を押します。間違えたら、もう一度押せば取り消せまする。</li><li>木村殿の軍師の欄には、その月の城がすべて出ます。</li><li>すべての城を落とすと「全城平定にございます」と出ます。</li><li>「自分が将軍の城だけ」のチェックを外すと、その月の城を全部見られます。</li></ul>') +
     HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['どの作業区分か迷う', '記録の画面の「❓ 迷ったら」を押す。やったことを一言打てば例が出て、押せばその区分が選ばれまする'], ['作業区分が選択肢に出てこない', 'クライアント欄を確かめる。お客さんを選んだときと「結びつかない業務」を選んだときで、並ぶ区分が違いまする'], ['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
 }
 function heihoModal() {
@@ -2436,11 +2436,11 @@ function kojoGroups(ym) {
 const kojoRec = (ym, cid) => (((S.kojo || {})[ym] || {})[cid]) || {};
 function kojoBiz(from, to) { let n = 0, x = from; for (let i = 0; i < 400 && x <= to; i++, x = addDays(x, 1)) if (!isOffDay(x)) n++; return n; }
 const kojoDays = (from, to) => Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5);
-const kojoCan = (ym, cid) => isAdmin() || kojoRec(ym, cid).gen === S.me;
+const kojoCan = () => isAdmin() || kSupport(S.me);   /* 落城を押せるのは木村さん（と管理者） */
 function kojoBar(pct, col) { return '<span style="display:inline-block;vertical-align:middle;width:90px;height:7px;background:#eef0f4;border-radius:4px;overflow:hidden"><span style="display:block;height:7px;width:' + Math.max(0, Math.min(100, Math.round(pct))) + '%;background:' + col + '"></span></span>'; }
 /* 軍師の欄のいちばん上に出す1行（相澤さんは全部、職員は自分が将軍の城だけ。無ければ出さない） */
 function kojoLineHTML(rid, d, boss) {
-  const ym = ymOf(d), all = boss || (isAdmin() && rid === S.me), rows = [];
+  const ym = ymOf(d), all = boss || (isAdmin() && rid === S.me) || kSupport(rid), rows = [];
   kojoGroups(ym).forEach((g) => {
     if (d > g.dl) return;
     const L = all ? g.list : g.list.filter((c) => kojoRec(ym, c.id).gen === rid);
@@ -2464,14 +2464,14 @@ function kojoLineHTML(rid, d, boss) {
 }
 /* タブ「攻城」 */
 function kojoHTML() {
-  const ym = S.kojoYm || ymOf(today()), d = today(), adm = isAdmin(), mine = S.kojoMine == null ? !adm : S.kojoMine, G = kojoGroups(ym);
+  const ym = S.kojoYm || ymOf(today()), d = today(), adm = isAdmin(), mine = S.kojoMine == null ? !(adm || kSupport(S.me)) : S.kojoMine, G = kojoGroups(ym);
   const staff = staffList(), nm = (rid) => { const r = staff.find((x) => String(x.id) === String(rid)) || resById(rid); return r ? String(r.name) : ''; };
   let h = '<h1>🏯 攻城（申告月の会社）</h1><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
     '<button class="btn sm" data-act="kojoym" data-n="-1">◀</button><b style="font-size:16px">' + ym.slice(0, 4) + '年' + (+ym.slice(5)) + '月の攻城</b><button class="btn sm" data-act="kojoym" data-n="1">▶</button>' +
     (ym !== ymOf(today()) ? '<button class="btn sm" data-act="kojoym" data-n="0">今月へ</button>' : '') + '<span class="grow"></span>' +
     '<label style="font-size:13px;display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-act="kojomine"' + (mine ? ' checked' : '') + '>自分が将軍の城だけ</label>' +
     (adm ? '<button class="btn sm" data-act="kojocopy">前年の将軍を写す</button>' : '') + '</div>' +
-    '<p class="hint" style="margin:0 0 10px">城＝源五郎の申告月がこの月の会社です。城を落としたら（申告を終えたら）、その城の将軍か相澤さんが「落城」を押してくだされ。' + (adm ? '将軍は右の欄で選べます（毎年選び直し）。' : '') + '</p>';
+    '<p class="hint" style="margin:0 0 10px">城＝源五郎の申告月がこの月の会社です。申告を終えたら木村殿にお知らせくだされ。木村殿が「落城」を押します。' + (adm ? '将軍は右の欄で選べます（毎年選び直し）。' : '') + '</p>';
   if (!G.length) return h + '<div class="panel pad">この月の城はございませぬ。</div>';
   G.forEach((g) => {
     const L = mine ? g.list.filter((c) => kojoRec(ym, c.id).gen === S.me) : g.list;
