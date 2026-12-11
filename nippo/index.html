@@ -209,7 +209,7 @@ const CAT_PROS = ['1007'];                             /* 見込み客名必須 
 /* 功績録の扱い：ex=引かない／w15=研修・仕組みづくり（月の勤務の15%まで）／w5=営業・清掃・経理総務（5%まで）／それ以外の結びつかない業務=雑務 */
 const KGRP = { '1004': 'ex', '1007': 'ex', '1008': 'ex', '9999': 'ex', '1005': 'w15', '1006': 'w15', '1001': 'w5', '1002': 'w5', '1003': 'w5' };
 const KCAP = { w15: 0.15, w5: 0.05 };
-const HEIHO_VER = '2026-12-11d';
+const HEIHO_VER = '2026-12-11e';
 const DEFAULT_CATS = [
   ['0001','往査'],['0002','月次業務'],['0003','法人税・消費税決算業務'],['0004','所得税・消費税申告業務'],
   ['0005','社保・給与業務'],['0006','相続税・贈与税申告業務'],['0007','年調・法調・住民税・償却資産'],['0008','外部研修'],
@@ -366,7 +366,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -405,13 +405,14 @@ function render() {
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   if (S.view === 'ot' && !canOt()) S.view = 'day';
   const r = meRes();
-  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ['coach', '💬 ひとこと'], ...(canOt() ? [['ot', '残業']] : []), ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ['kojo', '🏯 攻城'], ['coach', '💬 ひとこと'], ...(canOt() ? [['ot', '残業']] : []), ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
   let body = '';
   if (S.view === 'day') body = dayHTML();
   else if (S.view === 'agg') body = aggHTML();
   else if (S.view === 'pl') body = S.plClient ? plDetailHTML() : plListHTML();
   else if (S.view === 'tacct') body = tacctHTML();
   else if (S.view === 'ot') body = otHTML();
+  else if (S.view === 'kojo') body = kojoHTML();
   else if (S.view === 'coach') body = coachHTML();
   else if (S.view === 'admin') body = adminHTML();
   if (S.view === 'agg' || S.view === 'tacct' || (S.view === 'pl' && !S.plClient)) body = kindBarHTML() + body;
@@ -2277,12 +2278,16 @@ function heihoHTML() {
       '<p>ほかの具体例は、記録の画面の作業区分の右にある<b>「❓ 迷ったら」</b>を押すと一覧で出ます。やったことを一言打てば絞り込め、例を押せばその区分が選ばれまする。区分を選ぶと、その下にも「例：」が出ますゆえ、合っているか確かめてくだされ。</p>' +
       HEIHO_H('前の記録はどうなったか') + '<ul><li>「事務所内」で付けた記録は、「クライアントに結びつかない業務」になりました。</li><li>そのうち、外部研修は1005研修・勉強に、社内打ち合わせは1004全体会議・朝礼に、新規案件対応は1007に、それ以外は1099その他に移しました。</li><li>お客さんを選んで付けた「新規案件対応」「社内業務」は、0099その他に移しました。</li><li>前の記録に足りないメモや見込み客名は、秘書軍師の欄の「見直し」でお知らせします。気づいたときに書き足してくだされ。</li></ul>' +
       '<p>全体会議・朝礼は全員ほぼ同じ時間になりますゆえ、1日に2時間を超えるとわたくしからお声がけいたします。中身に合った区分で付けてくだされ。</p>') +
+    HEIHO_S('第7章　攻城（申告月の会社） <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>申告の期限がある会社を<b>「城」</b>、その申告を最後まで見届ける責任者を<b>「将軍」</b>と呼びまする。</p>' +
+      HEIHO_H('城とは') + '<ul><li>源五郎で、申告月がその月になっている会社が、その月の城です。</li><li>刻限（期限）は、その月の末日です。個人の確定申告は3月の城で、刻限は3/15（土日祝なら次の平日）。3月は「個人の確定申告」と「法人などの申告」の二手に分かれまする。</li></ul>' +
+      HEIHO_H('将軍とは') + '<ul><li>我が君が、月初に城ごとに将軍を選ばれます。将軍は毎年選び直しです。</li><li>将軍に選ばれた方の軍師の欄には、いちばん上に「🏯 今月の攻城」の1行が出ます。自分が将軍の城がない月は出ませぬ。</li><li>1行には<b>「残る城 あと◯城」</b>と<b>「刻限まで あと◯日（営業日◯）」</b>の二つのゲージが並びます。刻限まで残り5営業日を切ると赤くなりまする。</li><li>月の最後の週には、来月の城の数も小さく予告いたします。</li></ul>' +
+      HEIHO_H('落城の付け方') + '<ul><li>上のタブ「🏯 攻城」を開き、申告を終えた城の「☐ 落城」を押してくだされ。押せるのは、その城の将軍と我が君だけです。間違えたら、もう一度押せば取り消せまする。</li><li>すべての城を落とすと「全城平定にございます」と出ます。</li><li>「自分が将軍の城だけ」のチェックを外すと、その月の城を全部見られます。</li></ul>') +
     HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['どの作業区分か迷う', '記録の画面の「❓ 迷ったら」を押す。やったことを一言打てば例が出て、押せばその区分が選ばれまする'], ['作業区分が選択肢に出てこない', 'クライアント欄を確かめる。お客さんを選んだときと「結びつかない業務」を選んだときで、並ぶ区分が違いまする'], ['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
 }
 function heihoModal() {
   return '<div style="position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:60;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 12px" data-act="heihobg"><div class="panel pad" style="max-width:820px;width:100%;background:#fffdf7;border:1px solid #e6dcc0">' +
     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><b style="font-size:18px;flex:1">📜 軍師の兵法書</b><button class="btn sm" data-act="heihoclose">閉じる</button></div>' +
-    '<div class="hint" style="margin-bottom:4px">AIzawa秘書軍師の使い方。読みたい章を押すと開きます。</div>' + (S.heihoNews ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.7"><b style="color:#b42318">📢 加筆のお知らせ（12/11）</b><br>作業区分が新しくなり、「クライアントに結びつかない業務」と★の枠のしくみが加わりました。<b>第6章　作業区分の選び方と★の枠</b>に記しましたゆえ、ぜひご一読くだされ。<br>大掃除や忘年会など事務所全体のものは、新しい<b>「9999 全体業務」</b>で付けられます（★に影響しませぬ。第6章）。<br>また、日誌の<b>記入の期限（翌営業日の17:00までに勤務時間をすべて埋める）</b>を設けました。埋まりきらなかった日は★が上限5になります。<b>第5章「記入の期限と★」</b>をご覧くだされ。</div>' : '') + heihoHTML() +
+    '<div class="hint" style="margin-bottom:4px">AIzawa秘書軍師の使い方。読みたい章を押すと開きます。</div>' + (S.heihoNews ? '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:8px 12px;margin:6px 0;font-size:13px;line-height:1.7"><b style="color:#b42318">📢 加筆のお知らせ（12/11）</b><br>作業区分が新しくなり、「クライアントに結びつかない業務」と★の枠のしくみが加わりました。<b>第6章　作業区分の選び方と★の枠</b>に記しましたゆえ、ぜひご一読くだされ。<br>申告月の会社を「城」、責任者を「将軍」として見届ける<b>「🏯 攻城」</b>を始めました（第7章）。<br>大掃除や忘年会など事務所全体のものは、新しい<b>「9999 全体業務」</b>で付けられます（★に影響しませぬ。第6章）。<br>また、日誌の<b>記入の期限（翌営業日の17:00までに勤務時間をすべて埋める）</b>を設けました。埋まりきらなかった日は★が上限5になります。<b>第5章「記入の期限と★」</b>をご覧くだされ。</div>' : '') + heihoHTML() +
     '<div style="text-align:right;margin-top:8px"><button class="btn sm" data-act="heihoclose">閉じる</button></div></div></div>';
 }
 /* ===== 申告月の先読み（期限の約1か月前と2週間前に1回ずつ）・粗利の赤字ペース警告（週の最初の出勤日だけ／期の3か月目から／承知で止める） ===== */
@@ -2405,18 +2410,87 @@ function horenHTML(rid, days, list) {
   const L = { v: '予言', r: 'ご忠告', p: 'ご報告', y: '見直し', b: 'ご提案', g: 'お見事' }, LC = { v: '#efe6f3;color:#6b3f87', p: '#ede9fe;color:#6d28d9', r: '#fee2e2;color:#b42318', y: '#fef3c7;color:#92400e', b: '#e0ebff;color:#1a46d8', g: '#dcfce7;color:#15803d' };
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
-    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (BOSS ? '' : horenDefsHTML(rid)) +
+    '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1])) + '</div></div></div>' + (isDay ? kojoLineHTML(BOSS ? S.me : rid, days[0], BOSS) : '') + (BOSS ? '' : horenDefsHTML(rid)) +
     (BOSS ? repBossHTML() : '') +
     '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = rAll || !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
       (own ? '<button class="btn sm" data-act="hread" data-p="' + pk + '" data-k="' + id + '" style="flex:none;height:fit-content;white-space:nowrap">' + (done ? '✓ 読みました' : '☐ 読んだ') + '</button>' : '<span style="flex:none;font-size:11.5px;white-space:nowrap;color:' + (done ? '#15803d' : '#9aa0ac') + '">' + (done ? '✓ 既読' : '未読') + '</span>') + '</div>'; }).join('') +
-    (isDay ? senHTML(BOSS ? S.me : rid, days[0]) : '') +
     (isDay ? checkHTML(BOSS ? S.me : rid, days[0]) : '') +
     (!BOSS && isDay ? todoHTML(rid, days[0]) : '') +
     (!BOSS && isDay ? repSelfHTML(rid, days[0]) : '') +
     (ZI ? '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:#e0f2fe;color:#0369a1">雑談</span><div style="flex:1;min-width:0"><div style="font-size:13.5px;font-weight:700">' + ZI[0] + '</div><div style="font-size:13px;color:#4b5563;line-height:1.7">' + fx(ZI[1]) + '</div></div></div>' : '') +
     (BOSS ? ksekiBossHTML(days[0]) : (isDay ? ksekiSelfHTML(rid, days[0]) : '')) +
     '</div>';
+}
+/* ===== 攻城：申告月の会社（城）と、相澤さんが月ごとに決める申告完了責任者（将軍） =====
+   城＝源五郎の申告月がその月の会社。個人（確定申告）は3月の城で、刻限は3/15（土日祝なら次の平日）。法人などは月末が刻限。
+   nippo/kojo/{申告月 yyyy-mm}/{会社id} = { gen: 将軍のrid, done: 落城の時刻, by: 押した人 } */
+const KOJO_RED = 5;   /* 刻限まで残り何営業日を切ったら赤くするか */
+function kojoGroups(ym) {
+  const m = +ym.slice(5, 7), y = ym.slice(0, 4), cs = (S.clients || []).filter((c) => c.active !== false && filingMonthOf(c) === m);
+  const ind = cs.filter((c) => c.fiscalMonth === 'individual'), corp = cs.filter((c) => c.fiscalMonth !== 'individual'), out = [];
+  if (ind.length) out.push({ key: 'ind', label: '個人の確定申告', dl: firstWorkOnOrAfter(y + '-03-15'), list: ind });
+  if (corp.length) out.push({ key: 'corp', label: ind.length ? '法人などの申告' : '', dl: monthEnd(ym), list: corp });
+  return out;
+}
+const kojoRec = (ym, cid) => (((S.kojo || {})[ym] || {})[cid]) || {};
+function kojoBiz(from, to) { let n = 0, x = from; for (let i = 0; i < 400 && x <= to; i++, x = addDays(x, 1)) if (!isOffDay(x)) n++; return n; }
+const kojoDays = (from, to) => Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 864e5);
+const kojoCan = (ym, cid) => isAdmin() || kojoRec(ym, cid).gen === S.me;
+function kojoBar(pct, col) { return '<span style="display:inline-block;vertical-align:middle;width:90px;height:7px;background:#eef0f4;border-radius:4px;overflow:hidden"><span style="display:block;height:7px;width:' + Math.max(0, Math.min(100, Math.round(pct))) + '%;background:' + col + '"></span></span>'; }
+/* 軍師の欄のいちばん上に出す1行（相澤さんは全部、職員は自分が将軍の城だけ。無ければ出さない） */
+function kojoLineHTML(rid, d, boss) {
+  const ym = ymOf(d), all = boss || (isAdmin() && rid === S.me), rows = [];
+  kojoGroups(ym).forEach((g) => {
+    if (d > g.dl) return;
+    const L = all ? g.list : g.list.filter((c) => kojoRec(ym, c.id).gen === rid);
+    if (!L.length) return;
+    const left = L.filter((c) => !kojoRec(ym, c.id).done).length, bd = kojoBiz(d, g.dl), dd = kojoDays(d, g.dl), red = left && bd <= KOJO_RED;
+    const und = all ? g.list.filter((c) => !kojoRec(ym, c.id).gen).length : 0;
+    rows.push('<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:7px 10px;margin-top:8px;border-radius:10px;border:1px solid ' + (left ? (red ? '#fca5a5;background:#fef2f2' : '#e6dcc0;background:#fff') : '#bbf7d0;background:#f0fdf4') + '">' +
+      '<b>🏯 今月の攻城' + (g.label ? '（' + g.label + '）' : '') + '</b>' +
+      (left ? '<span>' + (all ? '' : '将軍として ') + '残る城 <b>あと' + left + '城</b>／' + L.length + '城</span>' + kojoBar((L.length - left) / L.length * 100, '#16a34a') +
+        '<span style="color:' + (red ? '#b42318' : '#92400e') + '">刻限 ' + g.dl.slice(5).replace('-', '/') + 'まで <b>あと' + dd + '日</b>（営業日' + bd + '）</span>'
+        : '<span style="color:#15803d">全城平定にございます。刻限まで' + dd + '日を残しての見事な戦ぶり</span>') +
+      (und ? '<span style="color:#b45309">将軍の決まらぬ城が' + und + 'つ。ご采配を</span>' : '') +
+      '<button class="btn sm" data-act="view" data-v="kojo" style="margin-left:auto">攻城を見る</button></div>');
+  });
+  /* 月の最後の週は、来月の城を小さく予告 */
+  if (d >= addDays(monthEnd(ym), -6)) {
+    const nym = ymAdd(ym, 1), n = kojoGroups(nym).reduce((a, g) => a + (all ? g.list : g.list.filter((c) => kojoRec(nym, c.id).gen === rid)).length, 0);
+    if (n) rows.push('<div style="font-size:12px;color:#8a7a2e;margin-top:4px">📜 来月（' + (+nym.slice(5)) + '月）は' + (all ? '' : '将軍として ') + n + '城の攻城にございます。</div>');
+  }
+  return rows.join('');
+}
+/* タブ「攻城」 */
+function kojoHTML() {
+  const ym = S.kojoYm || ymOf(today()), d = today(), adm = isAdmin(), mine = S.kojoMine == null ? !adm : S.kojoMine, G = kojoGroups(ym);
+  const staff = staffList(), nm = (rid) => { const r = staff.find((x) => String(x.id) === String(rid)) || resById(rid); return r ? String(r.name) : ''; };
+  let h = '<h1>🏯 攻城（申告月の会社）</h1><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px">' +
+    '<button class="btn sm" data-act="kojoym" data-n="-1">◀</button><b style="font-size:16px">' + ym.slice(0, 4) + '年' + (+ym.slice(5)) + '月の攻城</b><button class="btn sm" data-act="kojoym" data-n="1">▶</button>' +
+    (ym !== ymOf(today()) ? '<button class="btn sm" data-act="kojoym" data-n="0">今月へ</button>' : '') + '<span class="grow"></span>' +
+    '<label style="font-size:13px;display:inline-flex;gap:4px;align-items:center"><input type="checkbox" data-act="kojomine"' + (mine ? ' checked' : '') + '>自分が将軍の城だけ</label>' +
+    (adm ? '<button class="btn sm" data-act="kojocopy">前年の将軍を写す</button>' : '') + '</div>' +
+    '<p class="hint" style="margin:0 0 10px">城＝源五郎の申告月がこの月の会社です。城を落としたら（申告を終えたら）、その城の将軍か相澤さんが「落城」を押してくだされ。' + (adm ? '将軍は右の欄で選べます（毎年選び直し）。' : '') + '</p>';
+  if (!G.length) return h + '<div class="panel pad">この月の城はございませぬ。</div>';
+  G.forEach((g) => {
+    const L = mine ? g.list.filter((c) => kojoRec(ym, c.id).gen === S.me) : g.list;
+    const left = g.list.filter((c) => !kojoRec(ym, c.id).done).length, bd = d <= g.dl ? kojoBiz(d, g.dl) : 0, dd = d <= g.dl ? kojoDays(d, g.dl) : 0, red = left && d <= g.dl && bd <= KOJO_RED;
+    const mon = Math.max(1, kojoDays(ym + '-01', g.dl)), pass = Math.max(0, Math.min(mon, kojoDays(ym + '-01', d)));
+    const rows = L.slice().sort((a, b) => (!!kojoRec(ym, a.id).done - !!kojoRec(ym, b.id).done) || ((kojoRec(ym, b.id).gen === S.me) - (kojoRec(ym, a.id).gen === S.me)) || String(a.name).localeCompare(String(b.name), 'ja')).map((c) => {
+      const k = kojoRec(ym, c.id), can = kojoCan(ym, c.id), fy = c.fiscalMonth === 'individual' ? '個人' : (c.fiscalMonth ? c.fiscalMonth + '月決算' : '');
+      return '<tr style="' + (k.done ? 'opacity:.5' : '') + (k.gen === S.me && !adm ? ';background:#fffaeb' : '') + '"><td style="width:92px">' + (can ? '<button class="btn sm" data-act="kojodone" data-ym="' + ym + '" data-c="' + c.id + '">' + (k.done ? '✅ 落城' : '☐ 落城') + '</button>' : (k.done ? '✅ 落城' : '')) + '</td>' +
+        '<td>' + esc(c.name) + '</td><td style="color:#5c6270;font-size:12.5px">' + esc(fy) + '</td><td>' +
+        (adm ? '<select class="input" data-act="kojogen" data-ym="' + ym + '" data-c="' + c.id + '" style="min-width:130px' + (k.gen ? '' : ';color:#b45309') + '"><option value="">（将軍未決定）</option>' + staff.map((r) => '<option value="' + esc(r.id) + '"' + (String(k.gen) === String(r.id) ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' + (kojoRec(ymAdd(ym, -12), c.id).gen ? '<span style="font-size:11.5px;color:#8a8f9c;margin-left:6px">前年：' + esc(nm(kojoRec(ymAdd(ym, -12), c.id).gen)) + '</span>' : '')
+          : (k.gen ? '将軍：' + esc(nm(k.gen)) : '<span style="color:#9aa0ac">将軍未決定</span>')) + '</td></tr>';
+    }).join('');
+    h += '<div class="panel pad" style="border:1px solid ' + (red ? '#fca5a5' : '#e6dcc0') + '"><div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b style="font-size:15px">' + (g.label || '申告') + '（刻限 ' + g.dl.slice(5).replace('-', '/') + '）</b>' +
+      '<span>残る城 <b style="font-size:18px">あと' + left + '城</b>／' + g.list.length + '城 ' + kojoBar((g.list.length - left) / g.list.length * 100, '#16a34a') + '</span>' +
+      '<span style="color:' + (red ? '#b42318' : '#92400e') + '">刻限まで <b style="font-size:18px">' + (d <= g.dl ? 'あと' + dd + '日' : '刻限を過ぎました') + '</b>' + (d <= g.dl ? '（営業日' + bd + '）' : '') + ' ' + kojoBar(pass / mon * 100, red ? '#dc2626' : '#d4a017') + '</span>' +
+      (!left ? '<b style="color:#15803d">全城平定にございます</b>' : '') + '</div>' +
+      (rows ? '<div class="scroll"><table class="t"><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">あなたが将軍の城はございませぬ。「自分が将軍の城だけ」を外すと全部見られます。</p>') + '</div>';
+  });
+  return h;
 }
 /* 雑談（毎日1件、秘書軍師の欄の最後に）。くじ引きではなく日付で順番に回すので、近い日にかぶらない。事務所の実際の様子に触れる話は、相澤から頼まれたものだけ入れる */
 const ZATSU = { mon: ["週の初めでございますな。今週もどうぞよろしくお願いいたします。", "月曜日でございます。週末の疲れは残っておりませぬか。無理のない立ち上がりで参りましょう。", "週明けの陣中は、どこか空気が引き締まりますな。今週も皆さまのご武運をお祈りしております。", "昨日、我が君と「今週も皆が元気に過ごせるとよい」と話しておりました。どうぞよろしくお願いいたします。", "新しい一週間の始まりでございます。まずは今週の段取りを、ひとつ確かめてみるのもよいかと存じます。", "月曜日の朝は、孔明も羽扇を整えてから軍議に臨んだのではと、つい想像してしまいます。今週もよろしくお願いいたします。", "週の初めは、皆さまのお顔がそろうと安心いたします。今週も一緒に参りましょう。", "今週もいよいよ始まりますな。困ったことがあれば、どうぞ早めにお声がけくださいませ。"], fri: ["金曜日でございますな。今週もお疲れさまでございました。どうぞ良い週末を。", "一週間、まことにお疲れさまでございました。週末はゆっくり英気を養ってくださいませ。", "金曜日でございます。我が君とも「今週も皆よく頑張ってくれた」と話しておりました。", "週の終わりでございますな。来週の自分に一言、日報で申し送っておくのもよいかと存じます。", "今週もあと少しでございます。週末はご家族やご友人と、どうぞ楽しくお過ごしください。", "金曜日の夕方は、陣中にもどこかほっとした空気が流れますな。今週もお疲れさまでございました。", "一週間の戦、まことにお見事でございました。週明けまで、しっかりお休みくださいませ。", "週末は、三国志の一冊でもいかがでしょう。……と、軍師はつい勧めたくなってしまいます。お疲れさまでございました。"], neg: ["昨日、我が君と「今月も皆よく頑張ってくれている」と話しておりました。まことに、頭の下がる思いでございます。", "我が君が「最近は皆の日報が読みやすくなった」と、しみじみ申されておりました。", "昨夜は我が君と、「皆が体を壊さぬように」と話しておりました。どうかご自愛くださいませ。", "繁忙の折、我が君と「皆に無理をさせすぎぬように」と話しておりました。困ったことがあれば、遠慮なく。", "一人ひとりの地道な仕事が、軍全体を支えております。いつもまことにありがとうございます。", "目立たぬ仕事ほど、実は軍を支えているもの。皆さまの日々のお働きに、感謝申し上げます。", "昨日、我が君と「この軍は良い将に恵まれた」と話しておりました。", "お客様からの信頼は、皆さまの毎日の積み重ねの賜物でございます。いつもありがとうございます。", "忙しい日が続いておりますな。合間に深呼吸ひとつ、どうぞお忘れなく。", "昨日、我が君と「皆が助け合ってくれるから回っている」と話しておりました。", "慣れた仕事ほど、疲れは気づかぬうちにたまるもの。今日は少し早めに休まれてはいかがでしょう。", "皆さまが日報を書いてくださるおかげで、わたくしも軍の様子がよく分かります。ありがとうございます。", "昨日は遅くまで残られた将もおられました。どうかご無理のなきよう。", "我が君と、「皆の笑顔が一番の戦力だ」と話しておりました。今日も一日、よろしくお願いいたします。", "一つの仕事を最後までやり切るのは、それだけで立派な武功でございます。お疲れさまでございます。"], zat: ["昨日、我が君と三国志で一番好きな場面の話になりました。我が君は桃園の誓い、わたくしは三顧の礼。皆さまはいかがでしょう。", "孔明は羽扇を手放さなかったと申しますが、わたくしも最近は、この扇がないと落ち着きませぬ。", "昨日、我が君と「三国志で一緒に働くなら誰がよいか」という話になりました。わたくしは迷わず趙雲と申し上げました。", "三国志の英雄たちも、きっと日々の記録に苦労したことでしょう。陳寿には頭が上がりませぬ。", "昨日、我が君と「関羽と張飛、上司にするならどちらか」で盛り上がってしまいました。答えはまだ出ておりませぬ。", "わたくし、実は軍議より、軍議のあとのお茶の時間のほうが好きでございます。", "昨日、我が君と「赤壁の戦いで、もし風が吹かなかったら」という話になりました。歴史は、小さなことで大きく変わるものでございますな。", "曹操は詩人でもあったと申します。忙しい中でも、好きなことを持っておくのは大切でございますな。", "昨日、我が君と、三国志の武将で一番字がきれいなのは誰かという話になりました。皆さまはどなただと思われますか。", "孔明が作った木牛流馬、今ならどんな道具になるのでしょう。わたくしは、きっと便利な表計算だと思っております。", "昨日、我が君と「劉備はなぜあれほど人に好かれたのか」という話になりました。やはり、人の話をよく聞いたからでしょうか。", "軍師というのは、案外地味な仕事でございます。毎日こうして日報を拝見するのが、わたくしの何よりの楽しみでございます。", "昨日、我が君と、三国志で一番の苦労人は誰かという話になりました。わたくしは、陰で軍を支えた兵站の者たちだと思っております。", "張飛は酒好きで知られますが、わたくしはもっぱらお茶派でございます。", "昨日、我が君と「五丈原の孔明は、最後に何を思っていたのか」としんみり話しておりました。", "会議室の内装が新しくなりましたな。作戦を練る部屋が整うと、軍議にも身が入るというものでございます。", "新しくなった会議室は、お客様をお迎えするにも気持ちがようございますな。使ったあとは、次の方のために元通りに。", "昨日、我が君と「AIを使って、無駄な作業をどんどん減らしていきたい」と話しておりました。わたくしも、その先陣を務める所存でございます。", "孔明が木牛流馬で兵糧運びを楽にしたように、今はAIが手間を減らしてくれる時代。「これは仕組みにできそう」と思う作業があれば、ぜひお聞かせくださいませ。", "かく言うわたくしもAIでございます。面倒な作業ほど、遠慮なくお任せいただければと存じます。", "我が君は「紙から電子へ移れるかが、これからの分かれ目」と申しておられました。書類を一枚スキャンするごとに、軍は身軽になってまいります。", "紙の書類は重く、探すのにも手間がかかるもの。電子に移すことは、未来の自分と仲間への贈り物でございます。", "慣れ親しんだ道具を変えるのは勇気がいるもの。それでも、時代に合わせて武器を持ち替えてきた将こそが、生き残ってまいりました。"], sea: {"1": ["新しい年でございますな。本年もどうぞよろしくお願いいたします。", "寒さが一段と厳しくなってまいりました。温かくしてお過ごしくださいませ。", "年明けは、一年の段取りを考えるのに良い時期でございますな。我が君とも、今年の陣立てを少し話しておりました。", "1月も半ばを過ぎると、確定申告の足音が聞こえてまいりますな。", "寒い朝は、外回りの将のご苦労が身にしみます。お気をつけてお出かけください。", "法定調書や償却資産の時期でございますな。皆さま、まことにお疲れさまでございます。", "繁忙期も本番でございますな。孔明も長い北伐では、兵の休息を大切にしたと申します。皆さまもどうかご自愛を。"], "2": ["2月に入りましたな。確定申告の季節、いよいよ本番でございます。", "寒さの中にも、少しずつ日が長くなってまいりましたな。", "節分も過ぎ、暦の上では春でございます。とはいえ、まだまだ冷えますので、ご自愛くださいませ。", "確定申告の時期は、陣中も慌ただしゅうございますな。皆さま、どうかご無理なさらず。", "梅のつぼみがふくらむ頃でございます。春はもうすぐそこでございますな。", "昨日、我が君と「この時期を乗り切れば、春が来る」と話しておりました。", "繁忙期の真っただ中でございますな。我が君とも「皆が無理をしすぎぬように」と話しておりました。"], "3": ["3月に入りましたな。確定申告もいよいよ大詰めでございます。", "桜の便りが届き始めましたな。確定申告を乗り越えたら、ゆっくり花でも見たいものでございます。", "年度末でございます。何かと慌ただしい時期ですが、どうぞお体を大切に。", "確定申告、まことにお疲れさまでございました。昨日、我が君とも「皆よく頑張った」と話しておりました。", "春分を過ぎ、日が長くなってまいりましたな。", "3月決算のお客様も多い時期でございますな。もうひと踏ん張りでございます。", "繁忙期も折り返しを過ぎましたな。5月まで、あと一息でございます。"], "4": ["4月、新しい年度の始まりでございますな。", "桜の季節でございます。皆さまは、もうお花見に行かれましたか。", "新年度は、新しいことを始めるのに良い時期でございますな。", "春の陽気に、つい眠くなってしまいますな。午後の一服も大切でございます。", "4月は何かと環境が変わる時期。お客様のところでも、新しい顔ぶれがあるやもしれませぬ。", "ゴールデンウィークが近づいてまいりましたな。皆さまのご予定はいかがでしょう。", "繁忙期もいよいよ終盤でございます。最後まで、足元をすくわれぬよう参りましょう。"], "5": ["5月に入りましたな。新緑がまぶしい季節でございます。", "連休明けは、体が重く感じるものでございます。どうぞ無理のない立ち上がりを。", "3月決算の申告の時期でございますな。皆さま、まことにお疲れさまでございます。", "風が心地よい季節でございますな。外回りも少し楽になりましたでしょうか。", "五月晴れの日は、陣中の空気も明るくなるようでございます。", "昨日、我が君と「この時期は一年で一番過ごしやすい」と話しておりました。", "半年続いた繁忙期も、いよいよ締めくくりでございますな。皆さま、本当にお疲れさまでございました。"], "6": ["6月に入りましたな。梅雨の季節でございます。", "足元の悪い中、外回りの将は本当にご苦労さまでございます。", "じめじめした日が続きますな。書類が湿気ないよう、お気をつけくださいませ。", "紫陽花がきれいな季節でございますな。", "梅雨の晴れ間は、なんだか得をした気分になりますな。", "1年の折り返しが近づいてまいりました。前半の振り返りをしてみるのもよいかと存じます。"], "7": ["7月に入りましたな。暑さが本格的になってまいりました。", "暑い日が続きますな。こまめに水分をとってくださいませ。", "労働保険の年度更新や算定の時期でございますな。皆さま、お疲れさまでございます。", "夏の日差しの中、外回りの将には頭が下がります。どうぞお気をつけて。", "七夕でございますな。皆さまは、どんな願いごとをされましたか。", "夏バテにはお気をつけくださいませ。わたくしは、冷たいお茶が手放せませぬ。"], "8": ["8月に入りましたな。夏本番でございます。", "お盆の時期でございますな。皆さま、ゆっくりお休みになれましたか。", "暑さで集中が途切れやすい時期でございます。適度に休みながら参りましょう。", "夏休みのご予定はいかがでしょう。英気を養うのも、将の大切な務めでございます。", "夕立の多い季節でございますな。折りたたみ傘をお忘れなく。", "残暑が厳しゅうございますな。どうぞお体を大切に。"], "9": ["9月に入りましたな。少しずつ秋の気配がしてまいりました。", "朝晩が涼しくなってまいりましたな。季節の変わり目、体調を崩されませぬよう。", "秋は、学びの季節とも申します。何か新しいことを始めるのも良いかもしれませぬ。", "台風の多い時期でございます。お出かけの際はお気をつけくださいませ。", "9月決算のお客様も多い時期でございますな。", "秋の夜長には、三国志の読み返しなどいかがでしょう。"], "10": ["10月に入りましたな。過ごしやすい季節になってまいりました。", "実りの秋でございますな。皆さまの日々の積み重ねも、きっと実を結びましょう。", "年末調整の準備が始まる頃でございますな。", "秋晴れの日は、外回りも気持ちがよいものでございますな。", "衣替えの季節でございます。朝晩の寒暖差にお気をつけくださいませ。", "今年も残り3か月。我が君と「一年は早い」と話しておりました。"], "11": ["11月に入りましたな。年末に向けて、少しずつ慌ただしくなってまいります。", "紅葉が見頃の季節でございますな。", "年末調整の書類が集まり始める頃でございますな。皆さま、どうぞよろしくお願いいたします。", "寒くなってまいりました。風邪などひかれませぬよう、ご自愛くださいませ。", "今年も残すところ2か月でございます。やり残しはございませぬか。", "勤労感謝の日も近うございますな。皆さまの日々のお働きに、心より感謝申し上げます。"], "12": ["師走に入りましたな。我が君と「一年は早い」と、しみじみ話しておりました。", "今朝はずいぶん冷え込みましたな。陣中でも、温かいお茶が手放せませぬ。", "年末調整の季節でございますな。皆さま、まことにお疲れさまでございます。", "年の瀬が近づいてまいりました。今年一年、まことにありがとうございました。", "忘年会の季節でございますな。お酒はほどほどに……と、張飛殿にも申し上げたいところでございます。", "今年もあとわずか。来年の陣立ても、少しずつ考えてまいりましょう。", "12月から5月までは、この軍の繁忙期でございます。長丁場ゆえ、息切れせぬよう参りましょう。"]}, fb: ["今日も一日、どうぞよろしくお願いいたします。皆さまのお働きを、陣中より見守っております。", "日々の積み重ねこそが軍の力。今日の一歩も、きっと明日の糧となりましょう。", "午後は眠くなりがちでございますな。席を立って少し体を伸ばすだけでも、頭が冴えてまいります。", "陣中が静かな日は、わたくしもつい書を読みふけってしまいます。", "焦らず、一つずつ片付けてまいりましょう。それが結局は一番の近道でございます。", "仕事の合間の一杯のお茶は、軍師にとっても大切な休息でございます。", "今日できたことを一つ思い出してみると、案外たくさんあるものでございます。", "困ったときは、一人で抱えずに。軍は助け合うためにあるものでございます。", "皆さまの日報を拝見するたび、この軍の層の厚さを感じます。", "今日も無事に一日を終えられますよう。お疲れの出ませぬよう、ご自愛くださいませ。"], day: { '2026-12-11': ['調練の一週間', '一週間、お疲れさまでございました。いまの日誌郎と功績録は、いわば本戦前の調練にございます。★の付け方も区分の決まりも、調練の中で手直ししている最中。我が君も、どこが陣の要となるかを、この調練を通じてじっくりと見計らっておられることでしょう。この調子でまいれば、本戦（本格運用）は1月からとなりましょう。皆さまはこの12月のうちに、勝手を覚えておいてくだされ。調練で転ぶのは恥ではございませぬ。分からぬことはもちろん、「ここが使いにくい」「こうしてほしい」といった我が君への改善のご要望も、遠慮なく「我が君へご報告」の欄からお寄せくだされ。皆さまの声で、陣はより強くなりまする。'], '2026-12-08': ['昨日の陣中にて', '昨日、我が君と「JDLだけに頼らぬ陣立て」について話しておりました。新しい道具に慣れるのは骨が折れますが、それもまた新たな武器となりましょう。'], '2026-12-09': ['本日の陣中にて', '本日は軍の忘年会でございますな。一年の労をねぎらい合う、大切な宴でございます。皆さま、どうぞ楽しいひとときを。……お酒はほどほどに、と張飛殿にも申し上げておきます。'], '2026-12-10': ['昨日の陣中にて', '昨夜の忘年会、皆さまお疲れさまでございました。たまには陣を離れて語らうのも、軍の結束を固める良い機会でございますな。今日は無理のないよう参りましょう。'] }, tit: ["昨日の陣中にて", "陣中こぼれ話", "軍師のひとりごと", "我が君との四方山話"] };
@@ -2518,6 +2592,9 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
+  if (a === 'kojoym') { const n = +t.dataset.n; S.kojoYm = n ? ymAdd(S.kojoYm || ymOf(today()), n) : ymOf(today()); render(); return; }
+  if (a === 'kojodone') { const ym = t.dataset.ym, cid = t.dataset.c; if (!kojoCan(ym, cid)) return; const k = kojoRec(ym, cid); await update(ref(db, ROOT + '/kojo/' + ym + '/' + cid), k.done ? { done: null, by: null } : { done: Date.now(), by: S.me }); toast(k.done ? '落城を取り消しました' : '落城にございます'); return; }
+  if (a === 'kojocopy' && isAdmin()) { const ym = S.kojoYm || ymOf(today()), up = {}; let n = 0; kojoGroups(ym).forEach((g) => g.list.forEach((c) => { const pg = kojoRec(ymAdd(ym, -12), c.id).gen; if (pg && !kojoRec(ym, c.id).gen) { up[ROOT + '/kojo/' + ym + '/' + c.id + '/gen'] = pg; n++; } })); if (!n) { toast('写せる前年の将軍がございませぬ'); return; } await update(ref(db), up); toast(n + '城に前年の将軍を写しました'); return; }
   if (a === 'exopen') { ev.preventDefault(); const p = $('#dExP'); if (p) { const op = p.style.display === 'none'; p.style.display = op ? '' : 'none'; if (op) { catExPaint(); const q = $('#dExQ'); if (q) q.focus(); } } return; }
   if (a === 'expick') { ev.preventDefault(); catExPick(t.dataset.code); return; }
   if (a === 'cxdel' && isAdmin()) { const x = catExList().find((y) => y.key === t.dataset.k); if (x && confirm('「' + x.t + '」を例から消しますか？')) { await remove(ref(db, ROOT + '/settings/catEx/' + t.dataset.k)); toast('消しました'); } return; }
@@ -2618,6 +2695,8 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.act === 'otpay') { S.otPay = t.value; render(); return; }
   if (t.dataset.minashi !== undefined && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')) || 0; await set(ref(db, ROOT + '/settings/minashi/' + t.dataset.minashi), v || null); toast('みなし残業を' + (v ? v + '時間に' : 'なしに') + 'しました'); return; }
   if (t.id === 'dCat') { catFields(); mtPaint(); }
+  if (t.dataset.act === 'kojomine') { S.kojoMine = t.checked; render(); return; }
+  if (t.dataset.act === 'kojogen' && isAdmin()) { await update(ref(db, ROOT + '/kojo/' + t.dataset.ym + '/' + t.dataset.c), { gen: t.value || null }); toast(t.value ? '将軍を決めました' : '将軍を外しました'); return; }
   if (t.dataset.act === 'cathide' && isAdmin()) { await update(ref(db, ROOT + '/categories/' + t.dataset.k), { hide: t.checked ? true : null }); toast(t.checked ? '選択肢から隠しました' : '選択肢に戻しました'); return; }
   if (t.dataset.act === 'kwho') { if (S.kseki) { S.kseki.rid = t.value; render(); } return; }
   if (t.dataset.act === 'coachwho') { S.coachWho = t.value; render(); return; }
