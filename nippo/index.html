@@ -2280,7 +2280,7 @@ function heihoHTML() {
       '<p>全体会議・朝礼は全員ほぼ同じ時間になりますゆえ、1日に2時間を超えるとわたくしからお声がけいたします。中身に合った区分で付けてくだされ。</p>') +
     HEIHO_S('第7章　攻城（申告月の会社） <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>申告の期限がある会社を<b>「城」</b>、その申告を最後まで見届ける責任者を<b>「将軍」</b>と呼びまする。</p>' +
       HEIHO_H('城とは') + '<ul><li>源五郎で、申告月がその月になっている会社が、その月の城です。</li><li>刻限（期限）は、その月の末日です。個人の確定申告は3月の城で、刻限は3/15（土日祝なら次の平日）。3月は「個人の確定申告」と「法人などの申告」の二手に分かれまする。</li></ul>' +
-      HEIHO_H('将軍とは') + '<ul><li>我が君が、月初に城ごとに将軍を選ばれます。将軍は毎年選び直しです。</li><li>将軍に選ばれた方の軍師の欄には、いちばん上に「🏯 今月の攻城」の1行が出ます。自分が将軍の城がない月は出ませぬ。</li><li>1行には<b>「残る城 あと◯城」</b>と<b>「刻限まで あと◯日（営業日◯）」</b>の二つのゲージが並びます。刻限まで残り5営業日を切ると赤くなりまする。</li><li>月の最後の週には、来月の城の数も小さく予告いたします。</li></ul>' +
+      HEIHO_H('将軍とは') + '<ul><li>我が君が、月初に城ごとに将軍と、その称号（征東将軍・鎮西将軍など）を選ばれます。将軍は毎年選び直しです。</li><li>将軍に選ばれた方の軍師の欄には、いちばん上に「🏯 今月の攻城」の1行が出ます。自分が将軍の城がない月は出ませぬ。</li><li>1行には<b>「残る城 あと◯城」</b>と<b>「刻限まで あと◯日（営業日◯）」</b>の二つのゲージが並びます。刻限まで残り5営業日を切ると赤くなりまする。</li><li>月の最後の週には、来月の城の数も小さく予告いたします。</li></ul>' +
       HEIHO_H('落城の付け方') + '<ul><li>申告を終えたら、木村殿にお知らせくだされ。木村殿が上のタブ「🏯 攻城」で、その城の「☐ 落城」を押します。間違えたら、もう一度押せば取り消せまする。</li><li>木村殿の軍師の欄には、その月の城がすべて出ます。</li><li>すべての城を落とすと「全城平定にございます」と出ます。</li><li>「自分が将軍の城だけ」のチェックを外すと、その月の城を全部見られます。</li></ul>') +
     HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['どの作業区分か迷う', '記録の画面の「❓ 迷ったら」を押す。やったことを一言打てば例が出て、押せばその区分が選ばれまする'], ['作業区分が選択肢に出てこない', 'クライアント欄を確かめる。お客さんを選んだときと「結びつかない業務」を選んだときで、並ぶ区分が違いまする'], ['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
 }
@@ -2425,6 +2425,7 @@ function horenHTML(rid, days, list) {
 /* ===== 攻城：申告月の会社（城）と、相澤さんが月ごとに決める申告完了責任者（将軍） =====
    城＝源五郎の申告月がその月の会社。個人（確定申告）は3月の城で、刻限は3/15（土日祝なら次の平日）。法人などは月末が刻限。
    nippo/kojo/{申告月 yyyy-mm}/{会社id} = { gen: 将軍のrid, done: 落城の時刻, by: 押した人 } */
+const KOJO_TITLES = ['大将軍', '驃騎将軍', '車騎将軍', '衛将軍', '前将軍', '後将軍', '左将軍', '右将軍', '征東将軍', '征西将軍', '征南将軍', '征北将軍', '鎮東将軍', '鎮西将軍', '鎮南将軍', '鎮北将軍', '安国将軍', '揚武将軍', '討逆将軍', '偏将軍'];   /* 城ごとに選ぶ称号（意味はなく、遊び心） */
 const KOJO_RED = 5;   /* 刻限まで残り何営業日を切ったら赤くするか */
 function kojoGroups(ym) {
   const m = +ym.slice(5, 7), y = ym.slice(0, 4), cs = (S.clients || []).filter((c) => c.active !== false && filingMonthOf(c) === m);
@@ -2499,8 +2500,8 @@ function kojoHTML() {
       const k = kojoRec(ym, c.id), can = kojoCan(ym, c.id), fy = c.fiscalMonth === 'individual' ? '個人' : (c.fiscalMonth ? c.fiscalMonth + '月決算' : '');
       return '<tr style="' + (k.done ? 'opacity:.5' : '') + (k.gen === S.me && !adm ? ';background:#fffaeb' : '') + '"><td style="width:92px">' + (can ? '<button class="btn sm" data-act="kojodone" data-ym="' + ym + '" data-c="' + c.id + '">' + (k.done ? '✅ 落城' : '☐ 落城') + '</button>' : (k.done ? '✅ 落城' : '')) + '</td>' +
         '<td>' + esc(c.name) + '</td><td style="color:#5c6270;font-size:12.5px">' + esc(fy) + '</td><td>' +
-        (adm ? '<span style="font-size:12.5px;color:#5c6270;margin-right:4px">出陣：</span><select class="input" data-act="kojogen" data-ym="' + ym + '" data-c="' + c.id + '" style="min-width:130px' + (k.gen ? '' : ';color:#b45309') + '"><option value="">（将軍未決定）</option>' + staff.map((r) => '<option value="' + esc(r.id) + '"' + (String(k.gen) === String(r.id) ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' + (kojoRec(ymAdd(ym, -12), c.id).gen ? '<span style="font-size:11.5px;color:#8a8f9c;margin-left:6px">前年：' + esc(nm(kojoRec(ymAdd(ym, -12), c.id).gen)) + '</span>' : '')
-          : (k.gen ? '将軍：' + esc(nm(k.gen)) : '<span style="color:#9aa0ac">将軍未決定</span>')) + '</td></tr>' + kojoRecHTML(ym, c, g.dl, kojoPrevDl(ym, g));
+        (adm ? '<span style="font-size:12.5px;color:#5c6270;margin-right:4px">出陣：</span><select class="input" data-act="kojott" data-ym="' + ym + '" data-c="' + c.id + '" style="min-width:110px;margin-right:4px"><option value="">将軍</option>' + KOJO_TITLES.map((x) => '<option' + (k.tt === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select><select class="input" data-act="kojogen" data-ym="' + ym + '" data-c="' + c.id + '" style="min-width:130px' + (k.gen ? '' : ';color:#b45309') + '"><option value="">（将軍未決定）</option>' + staff.map((r) => '<option value="' + esc(r.id) + '"' + (String(k.gen) === String(r.id) ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '</select>' + (kojoRec(ymAdd(ym, -12), c.id).gen ? '<span style="font-size:11.5px;color:#8a8f9c;margin-left:6px">前年：' + esc((kojoRec(ymAdd(ym, -12), c.id).tt || '将軍') + ' ' + nm(kojoRec(ymAdd(ym, -12), c.id).gen)) + '</span>' : '')
+          : (k.gen ? esc((k.tt || '将軍') + ' ' + nm(k.gen)) : '<span style="color:#9aa0ac">将軍未決定</span>')) + '</td></tr>' + kojoRecHTML(ym, c, g.dl, kojoPrevDl(ym, g));
     }).join('');
     h += '<div class="panel pad" style="border:1px solid ' + (red ? '#fca5a5' : '#e6dcc0') + '"><div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><b style="font-size:15px">' + (g.label || '申告') + '（刻限 ' + g.dl.slice(5).replace('-', '/') + '）</b>' +
       '<span>残る城 <b style="font-size:18px">あと' + left + '城</b>／' + g.list.length + '城 ' + kojoBar((g.list.length - left) / g.list.length * 100, '#16a34a') + '</span>' +
@@ -2612,7 +2613,7 @@ document.addEventListener('click', async (ev) => {
   if (a === 'ovclose' && ev.target !== t) return;
   if (a === 'kojoym') { const n = +t.dataset.n; S.kojoYm = n ? ymAdd(S.kojoYm || ymOf(today()), n) : ymOf(today()); render(); return; }
   if (a === 'kojodone') { const ym = t.dataset.ym, cid = t.dataset.c; if (!kojoCan(ym, cid)) return; const k = kojoRec(ym, cid); await update(ref(db, ROOT + '/kojo/' + ym + '/' + cid), k.done ? { done: null, by: null } : { done: Date.now(), by: S.me }); toast(k.done ? '落城を取り消しました' : '落城にございます'); return; }
-  if (a === 'kojocopy' && isAdmin()) { const ym = S.kojoYm || ymOf(today()), up = {}; let n = 0; kojoGroups(ym).forEach((g) => g.list.forEach((c) => { const pg = kojoRec(ymAdd(ym, -12), c.id).gen; if (pg && !kojoRec(ym, c.id).gen) { up[ROOT + '/kojo/' + ym + '/' + c.id + '/gen'] = pg; n++; } })); if (!n) { toast('写せる前年の将軍がございませぬ'); return; } await update(ref(db), up); toast(n + '城に前年の将軍を写しました'); return; }
+  if (a === 'kojocopy' && isAdmin()) { const ym = S.kojoYm || ymOf(today()), up = {}; let n = 0; kojoGroups(ym).forEach((g) => g.list.forEach((c) => { const pr = kojoRec(ymAdd(ym, -12), c.id), pg = pr.gen; if (pg && !kojoRec(ym, c.id).gen) { up[ROOT + '/kojo/' + ym + '/' + c.id + '/gen'] = pg; if (pr.tt) up[ROOT + '/kojo/' + ym + '/' + c.id + '/tt'] = pr.tt; n++; } })); if (!n) { toast('写せる前年の将軍がございませぬ'); return; } await update(ref(db), up); toast(n + '城に前年の将軍を写しました'); return; }
   if (a === 'exopen') { ev.preventDefault(); const p = $('#dExP'); if (p) { const op = p.style.display === 'none'; p.style.display = op ? '' : 'none'; if (op) { catExPaint(); const q = $('#dExQ'); if (q) q.focus(); } } return; }
   if (a === 'expick') { ev.preventDefault(); catExPick(t.dataset.code); return; }
   if (a === 'cxdel' && isAdmin()) { const x = catExList().find((y) => y.key === t.dataset.k); if (x && confirm('「' + x.t + '」を例から消しますか？')) { await remove(ref(db, ROOT + '/settings/catEx/' + t.dataset.k)); toast('消しました'); } return; }
@@ -2714,6 +2715,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.minashi !== undefined && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')) || 0; await set(ref(db, ROOT + '/settings/minashi/' + t.dataset.minashi), v || null); toast('みなし残業を' + (v ? v + '時間に' : 'なしに') + 'しました'); return; }
   if (t.id === 'dCat') { catFields(); mtPaint(); }
   if (t.dataset.act === 'kojomine') { S.kojoMine = t.checked; render(); return; }
+  if (t.dataset.act === 'kojott' && isAdmin()) { await update(ref(db, ROOT + '/kojo/' + t.dataset.ym + '/' + t.dataset.c), { tt: t.value || null }); toast(t.value ? t.value + 'を授けました' : '称号を外しました'); return; }
   if (t.dataset.act === 'kojogen' && isAdmin()) { await update(ref(db, ROOT + '/kojo/' + t.dataset.ym + '/' + t.dataset.c), { gen: t.value || null }); toast(t.value ? '将軍を決めました' : '将軍を外しました'); return; }
   if (t.dataset.act === 'cathide' && isAdmin()) { await update(ref(db, ROOT + '/categories/' + t.dataset.k), { hide: t.checked ? true : null }); toast(t.checked ? '選択肢から隠しました' : '選択肢に戻しました'); return; }
   if (t.dataset.act === 'kwho') { if (S.kseki) { S.kseki.rid = t.value; render(); } return; }
