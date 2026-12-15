@@ -618,10 +618,11 @@ function tbandHTML(rid, days) {
     ds = []; for (let d = from < TL_START ? TL_START : from; d <= to && ds.length < 800; d = addDays(d, 1)) ds.push(d);
     lab = mode === 'm' ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5)) + '月のみ' : '2026年12月〜' + (+ym.slice(0, 4)) + '年' + (+ym.slice(5)) + '月の累計';
   }
-  let cl = 0, nc = 0, miss = 0; const byCat = {}, byCli = {};
+  let cl = 0, nc = 0, miss = 0, lv = 0; const byCat = {}, byCli = {};
   ds.forEach((d) => {
     dayEntries(rid, d).forEach((e) => { const m = dur(e); if (!m) return; if (e.clientId && e.clientId !== OFFICE.id) { cl += m; const k = (clientById(e.clientId) || {}).name || e.clientName || '会社'; byCli[k] = (byCli[k] || 0) + m; } else { nc += m; const k = e.catCode ? (catName(e.catCode) || e.catCode) : '区分なし'; byCat[k] = (byCat[k] || 0) + m; } });
     miss += dayGaps(rid, d).miss.reduce((x, [a, b]) => x + b - a, 0);
+    if (!isOffDay(d)) { const hh = hoursOf(rid), w = (noLunchOf(rid) ? [[hh.s, hh.e]] : [[hh.s, 12 * 60], [13 * 60, hh.e]]).filter(([x, y]) => y > x), len = (iv) => iv.reduce((x, [a, b]) => x + b - a, 0); lv += len(w) - len(ivSub(w, leaveIv(rid, d))); }   /* 有給・休暇（勤務時間に重なる分）。ゲージには入れない */
   });
   const tot = cl + nc + miss, pc = (x) => tot ? Math.round(x / tot * 100) : 0, h = (m) => (Math.round(m / 6) / 10) + 'h';
   const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, m]) => esc(k) + ' ' + h(m)).join('・');
@@ -632,7 +633,7 @@ function tbandHTML(rid, days) {
     '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="color:#085041">⏱ 時間の内訳</b>' +
     '<span style="display:inline-flex;border:1px solid #d5d9e3;border-radius:6px;overflow:hidden">' + btn('d', 'その日') + btn('m', '単月') + btn('c', '累計') + '</span>' +
     '<span style="color:#085041;font-weight:700;font-size:13px">' + lab + '</span></div>' +
-    '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:13px"><span style="color:#0f6e56">売上に結びつく <b>' + h(cl) + '（' + pc(cl) + '%）</b></span><span style="color:#854f0b">結びつかない <b>' + h(nc) + '（' + pc(nc) + '%）</b></span><span style="color:#6b7280">未入力 <b>' + h(miss) + '（' + pc(miss) + '%）</b></span></div>' +
+    '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:13px"><span style="color:#0f6e56">売上に結びつく <b>' + h(cl) + '（' + pc(cl) + '%）</b></span><span style="color:#854f0b">結びつかない <b>' + h(nc) + '（' + pc(nc) + '%）</b>' + (lv ? '<span style="color:#6b7280;font-weight:400">　＋ 有給休暇 <b>' + h(lv) + '</b>（ゲージ外）</span>' : '') + '</span><span style="color:#6b7280">未入力 <b>' + h(miss) + '（' + pc(miss) + '%）</b></span></div>' +
     '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:5px;background:#eef0f4"><div style="width:' + pc(cl) + '%;background:#1d9e75"></div><div style="width:' + pc(nc) + '%;background:#ef9f27"></div><div style="width:' + pc(miss) + '%;background:#d1d1d1"></div></div>' +
     note +
     ((nc || cl) ? '<div style="font-size:12px;line-height:1.7;margin-top:4px;color:#374151">' + (nc ? '<span style="color:#6b7280">結びつかない内訳</span> ' + top(byCat, 8) : '') + (nc && cl ? '　' : '') + (cl ? '<span style="color:#6b7280">結びつく上位</span> ' + top(byCli, 3) + (nCli > 3 ? ' ほか' + (nCli - 3) + '社' : '') : '') + '</div>' : '') +
