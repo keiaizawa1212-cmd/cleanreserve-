@@ -840,7 +840,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 72;
+var APP_VERSION = 73;
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -3224,6 +3224,63 @@ function bindStaticEvents(){
     var tb = q('#telBtn'); if (tb) tb.classList.toggle('on', name === 'tel');
   };
   switchView(typeof currentView === 'string' ? currentView : 'list');
+})();
+</script>
+<!-- v73：来所案内の文面（螺旋階段の入口）。左の「新規電話対応」の下のボタンから開き、ワンクリックでコピー -->
+<style>
+#gmOv{position:fixed;inset:0;z-index:9000;background:rgba(20,24,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+#gmOv .box{background:#fff;border-radius:16px;max-width:620px;width:100%;max-height:88vh;overflow:auto;padding:18px 20px;box-shadow:0 16px 48px rgba(0,0,0,.25)}
+#gmOv .hd{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+#gmOv .hd b{font-size:16px}
+#gmOv .x{margin-left:auto;border:1px solid #c9ccd8;background:#fff;border-radius:999px;padding:4px 12px;font-weight:700;cursor:pointer}
+#gmOv .it{border:1px solid #e2e4ee;border-radius:12px;padding:10px 12px;margin-top:10px}
+#gmOv .it .t{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13.5px;color:#1a46d8}
+#gmOv .it .t button{margin-left:auto;border:1px solid #1a46d8;background:#1a46d8;color:#fff;border-radius:999px;padding:4px 14px;font-weight:700;font-size:12.5px;cursor:pointer}
+#gmOv .it .t button.ok{background:#16a34a;border-color:#16a34a}
+#gmOv .it .b{white-space:pre-wrap;font-size:13.5px;line-height:1.75;color:#2b2f3a;margin-top:6px;cursor:pointer}
+#gmOv .note{font-size:11.5px;color:#6b7280;margin-top:10px}
+</style>
+<script>
+(function () {
+  var MSGS = [
+    ['① メール・LINE（予約確認・新規の方向け）', 'ご予約ありがとうございます。当日の入口は、建物外側の螺旋階段を上がった先です。\n螺旋階段が大変、または不安な場合は、普通の階段からもご案内できます。お気軽にお知らせください。\n到着されましたら、インターホンを押してください。'],
+    ['② 短い版（リマインド用）', '明日◯時にお待ちしております。入口は螺旋階段の上です。螺旋階段が大変でしたら、普通の階段もご案内できますので、遠慮なくお申し付けください。'],
+    ['③ 既存のお客様向け（入口が変わったお知らせ）', 'いつもありがとうございます。入口を、外の螺旋階段側に変更いたしました。\n螺旋階段が不安な場合は、これまでどおり普通の階段もご利用いただけます。お気軽にお声がけください。'],
+    ['④ 雨・夜などのひとこと追加用', 'お足元の悪い中、恐れ入ります。螺旋階段が不安でしたら、普通の階段からもご案内します。']
+  ];
+  function copy(text, btn) {
+    function done() { btn.textContent = '✓ コピーしました'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'コピー'; btn.classList.remove('ok'); }, 1800); }
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, function () { fallback(); }); } else fallback();
+    function fallback() { var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) { alert('コピーできませんでした。文章を選択してコピーしてください。'); } ta.remove(); }
+  }
+  function open() {
+    if (document.getElementById('gmOv')) return;
+    var ov = document.createElement('div'); ov.id = 'gmOv';
+    var box = document.createElement('div'); box.className = 'box';
+    box.innerHTML = '<div class="hd"><b>📝 来所案内の文面</b><button type="button" class="x">閉じる</button></div>';
+    MSGS.forEach(function (m) {
+      var it = document.createElement('div'); it.className = 'it';
+      var t = document.createElement('div'); t.className = 't'; t.textContent = m[0];
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = 'コピー'; t.appendChild(b);
+      var body = document.createElement('div'); body.className = 'b'; body.textContent = m[1];
+      b.addEventListener('click', function () { copy(m[1], b); });
+      body.addEventListener('click', function () { copy(m[1], b); });
+      it.appendChild(t); it.appendChild(body); box.appendChild(it);
+    });
+    var note = document.createElement('div'); note.className = 'note'; note.textContent = '「コピー」または文章をクリックすると、そのまま貼り付けられます。②の「◯時」は送る前に時刻へ直してください。';
+    box.appendChild(note);
+    ov.appendChild(box); document.body.appendChild(ov);
+    ov.addEventListener('click', function (e) { if (e.target === ov) ov.remove(); });
+    box.querySelector('.x').addEventListener('click', function () { ov.remove(); });
+  }
+  function add() {
+    var tb = document.getElementById('telBtn'); if (!tb || document.getElementById('guideMsgBtn')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'guidebtn'; b.id = 'guideMsgBtn'; b.style.marginTop = '6px';
+    b.textContent = '来所案内の文面（螺旋階段）'; b.addEventListener('click', open);
+    tb.after(b);
+  }
+  add();
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { var o = document.getElementById('gmOv'); if (o) o.remove(); } });
 })();
 </script>
 <!-- 誕生日・入所記念日のお祝い（v66）：本人の端末にだけ紙吹雪とメッセージ。ほかの人にはタブの横に小さくお知らせ。
