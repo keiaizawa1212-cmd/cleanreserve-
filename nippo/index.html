@@ -606,6 +606,38 @@ function blocksHTML(rid, list) {
   }).join('');
 }
 const hm = (min) => Math.floor(min / 60) + '時間' + (min % 60 ? (min % 60) + '分' : '');
+/* 時間の内訳の帯（日誌郎の上）：売上に結びつく時間（会社を選んだ記録）／結びつかない時間／勤務時間の未入力。
+   その日（範囲表示ならその期間）・単月・累計（2026年12月から）を切り替え */
+const tbMode = () => S.tbMode || LS.get('nippo.tbMode', 'd');
+function tbandHTML(rid, days) {
+  const mode = tbMode(), td = today(), ym = S.date.slice(0, 7);
+  let ds, lab;
+  if (mode === 'd') { ds = days; lab = days.length > 1 ? 'この期間' : 'この日：' + shortDate(days[0]); }
+  else {
+    const from = mode === 'm' ? ym + '-01' : TL_START, mEnd = addDays(ymAdd(ym, 1) + '-01', -1), to = mEnd < td ? mEnd : td;
+    ds = []; for (let d = from < TL_START ? TL_START : from; d <= to && ds.length < 800; d = addDays(d, 1)) ds.push(d);
+    lab = mode === 'm' ? (+ym.slice(0, 4)) + '年' + (+ym.slice(5)) + '月のみ' : '2026年12月〜' + (+ym.slice(0, 4)) + '年' + (+ym.slice(5)) + '月の累計';
+  }
+  let cl = 0, nc = 0, miss = 0; const byCat = {}, byCli = {};
+  ds.forEach((d) => {
+    dayEntries(rid, d).forEach((e) => { const m = dur(e); if (!m) return; if (e.clientId && e.clientId !== OFFICE.id) { cl += m; const k = (clientById(e.clientId) || {}).name || e.clientName || '会社'; byCli[k] = (byCli[k] || 0) + m; } else { nc += m; const k = e.catCode ? (catName(e.catCode) || e.catCode) : '区分なし'; byCat[k] = (byCat[k] || 0) + m; } });
+    miss += dayGaps(rid, d).miss.reduce((x, [a, b]) => x + b - a, 0);
+  });
+  const tot = cl + nc + miss, pc = (x) => tot ? Math.round(x / tot * 100) : 0, h = (m) => (Math.round(m / 6) / 10) + 'h';
+  const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, m]) => esc(k) + ' ' + h(m)).join('・');
+  const btn = (k, l) => '<button data-act="tbmode" data-k="' + k + '" style="border:0;border-radius:0;padding:3px 12px;font-size:12.5px;font-weight:700;cursor:pointer;' + (mode === k ? 'background:#1f232e;color:#fff' : 'background:#fff;color:#4a4f5e') + (k !== 'd' ? ';border-left:1px solid #d5d9e3' : '') + '">' + l + '</button>';
+  const nCli = Object.keys(byCli).length;
+  const note = mode === 'd' && days.includes(td) ? '<div style="font-size:11.5px;color:#6b7280;margin-top:4px">今日の分は今の時刻までで計算しています</div>' : '';
+  return '<div style="border:1px solid #9fe1cb;background:#f3fbf8;border-radius:10px;padding:8px 12px;margin:6px 0 8px">' +
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><b style="color:#085041">⏱ 時間の内訳</b>' +
+    '<span style="display:inline-flex;border:1px solid #d5d9e3;border-radius:6px;overflow:hidden">' + btn('d', 'その日') + btn('m', '単月') + btn('c', '累計') + '</span>' +
+    '<span style="color:#085041;font-weight:700;font-size:13px">' + lab + '</span></div>' +
+    '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:13px"><span style="color:#0f6e56">売上に結びつく <b>' + h(cl) + '（' + pc(cl) + '%）</b></span><span style="color:#854f0b">結びつかない <b>' + h(nc) + '（' + pc(nc) + '%）</b></span><span style="color:#6b7280">未入力 <b>' + h(miss) + '（' + pc(miss) + '%）</b></span></div>' +
+    '<div style="display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:5px;background:#eef0f4"><div style="width:' + pc(cl) + '%;background:#1d9e75"></div><div style="width:' + pc(nc) + '%;background:#ef9f27"></div><div style="width:' + pc(miss) + '%;background:#d1d1d1"></div></div>' +
+    note +
+    ((nc || cl) ? '<div style="font-size:12px;line-height:1.7;margin-top:4px;color:#374151">' + (nc ? '<span style="color:#6b7280">結びつかない内訳</span> ' + top(byCat, 8) : '') + (nc && cl ? '　' : '') + (cl ? '<span style="color:#6b7280">結びつく上位</span> ' + top(byCli, 3) + (nCli > 3 ? ' ほか' + (nCli - 3) + '社' : '') : '') + '</div>' : '') +
+    '</div>';
+}
 function dayHTML() {
   const rid = S.who, r = resById(rid) || {}, days = rangeDays(), multi = days.length > 1;
   const byDay = days.map((d) => ({ d, list: dayEntries(rid, d) }));
@@ -636,7 +668,7 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button><button class="btn" data-act="heiho" style="margin-left:6px;background:#fffaeb;border-color:#e6dcc0;color:#6b5a1e;font-weight:800">📜 軍師の兵法書' + (LS.get('nippo.heiho.' + S.me, '') < HEIHO_VER ? '<span style="margin-left:6px;background:#dc2626;color:#fff;font-size:11px;border-radius:999px;padding:1px 7px">🆕 加筆あり</span>' : '') + '</button></div>' +
-    (rid === S.me ? hcBannerHTML() : '') + missHTML(rid, days) +
+    tbandHTML(rid, days) + (rid === S.me ? hcBannerHTML() : '') + missHTML(rid, days) +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
@@ -2683,6 +2715,7 @@ document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('[data-act]'); if (!t) return;
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
+  if (a === 'tbmode') { S.tbMode = t.dataset.k; LS.set('nippo.tbMode', S.tbMode); render(); return; }
   if (a === 'kojosub') { S.kojoSub = t.dataset.k; if (t.dataset.k !== 'gungi') S.gungiSeenAt = null; render(); return; }
   if (a === 'gungiopen') { S.view = 'kojo'; S.kojoSub = 'gungi'; S.gungiSeenAt = null; render(); return; }
   if (a === 'gungikind') { S.gungiKind = t.dataset.k; render(); return; }
