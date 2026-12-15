@@ -156,12 +156,13 @@ async function boot() {
   db = getDatabase(app);
   onValue(ref(db, 'nippo/pins/' + ADMIN_ID), (s) => { S.pinHash = s.val(); const saved = LS.get('motojime.ok', null); S.ok = !!(saved && S.pinHash && saved === S.pinHash); S.ready.pin = true; dataRender(); });
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).map((r) => (r ? { id: String(r.id), name: String(r.name || ''), color: r.color || '' } : null)).filter(Boolean); S.ready.res = true; dataRender(); });
-  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.clients = v.clients || {}; S.staff = v.staff || {}; S.fields = { clients: toArr(v.fields && v.fields.clients), staff: toArr(v.fields && v.fields.staff) }; S.ready.master = true; dataRender(); });
+  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.clients = v.clients || {}; S.migr = v.migr || {}; S.staff = v.staff || {}; S.fields = { clients: toArr(v.fields && v.fields.clients), staff: toArr(v.fields && v.fields.staff) }; S.ready.master = true; dataRender(); });
 }
 const toArr = (x) => (Array.isArray(x) ? x.filter(Boolean) : x && typeof x === 'object' ? Object.values(x) : null);
 
 /* 入力中は描き直しを待つ（書きかけが消えないように） */
 function dataRender() {
+  shimeFixMaybe();
   const a = document.activeElement;
   if (a && a.closest && a.closest('#app') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && S.ok) { S.pending = true; return; }
   render();
@@ -295,7 +296,7 @@ async function shimeSync(id, rec, on, was) {
   let cid = rec.shimeId, i = cid ? cs.findIndex((c) => c.id === cid) : -1;
   if (i < 0) { i = cs.findIndex((c) => norm(c.name) === norm(rec.name)); if (i >= 0) cid = cs[i].id; }
   const indiv = rec.fiscalMonth === 'individual';
-  const month = Number(indiv ? 3 : rec.fiscalMonth);   /* 〆太郎は月を数値で比べるので、文字ではなく数値で入れる */
+  const month = Number(indiv ? 3 : filingOf(rec));   /* 〆太郎の「月」は申告月（＝請求月）。数値で比べるので数値で入れる */
   let msg = '';
   if (on) {
     if (i >= 0) { const o = cs[i], n = Object.assign({}, o, { name: rec.name, kana: rec.kana || o.kana || '', month, tax: indiv }); rec.shimeId = cid; if (o.name === n.name && o.kana === n.kana && Number(o.month) === month && typeof o.month === 'number' && !!o.tax === indiv) return ''; cs[i] = n; }
@@ -313,6 +314,37 @@ async function shimeSync(id, rec, on, was) {
   return msg;
 }
 
+/* 〆太郎の得意先の「月」を、源五郎の申告月にまとめて合わせる（以前は決算月を入れていたための直し） */
+async function shimeFixAll() {
+  const a = await (await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + GK_KEY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+  const H = { Authorization: 'Bearer ' + a.idToken, 'Content-Type': 'application/json' };
+  const j = await (await fetch(GK_DOC, { headers: H })).json();
+  const data = fsObj(((j.fields || {}).data || {}).mapValue ? j.fields.data.mapValue.fields : {});
+  const cs = data.customers || [];
+  if (!cs.length) return 0;
+  let n = 0;
+  Object.values(S.clients || {}).forEach((c) => {
+    if (!c || !appsOf(c).shime) return;
+    let i = c.shimeId ? cs.findIndex((x) => x.id === c.shimeId) : -1;
+    if (i < 0) i = cs.findIndex((x) => norm(x.name) === norm(c.name));
+    if (i < 0) return;
+    const indiv = c.fiscalMonth === 'individual', month = Number(indiv ? 3 : filingOf(c));
+    if (Number(cs[i].month) === month && typeof cs[i].month === 'number') return;
+    cs[i] = Object.assign({}, cs[i], { month }); n++;
+  });
+  if (!n) return 0;
+  const enc = (c) => ({ mapValue: { fields: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, fsv(v)])) } });
+  const body = { fields: { data: { mapValue: { fields: { customers: { arrayValue: { values: cs.map(enc) } }, settings: { mapValue: { fields: { updatedAt: fsv(new Date().toISOString()) } } } } } } } };
+  const r = await fetch(GK_DOC + '?updateMask.fieldPaths=data.customers&updateMask.fieldPaths=data.settings.updatedAt', { method: 'PATCH', headers: H, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('〆太郎に書き込めませんでした（' + r.status + '）');
+  return n;
+}
+function shimeFixMaybe() {
+  if (!S.ok || !S.ready.master || S.shimeFixing || (S.migr && S.migr.shimeFiling)) return;
+  S.shimeFixing = true;
+  shimeFixAll().then((n) => { set(ref(db, ROOT + '/migr/shimeFiling'), Date.now()); if (n) toast('〆太郎の得意先' + n + '件の月を申告月に合わせました'); })
+    .catch((e) => toast('〆太郎の月合わせに失敗：' + e.message));
+}
 
 /* ----- CSVで書き出す・読み込む（Excelで入力してまとめて登録） ----- */
 const CSV_BASE = ['ID', '会社名・お名前', 'ふりがな', '区分', '決算月', '申告月', '業種', '状態', '顧問料（月額）', '決算料'];
@@ -489,7 +521,7 @@ document.addEventListener('click', async (ev) => {
     if (!/^\d{4}$/.test(p)) { toast('数字4桁で入れてください'); return; }
     const h = await sha('nippo:' + ADMIN_ID + ':' + p);
     if (h !== S.pinHash) { toast('暗証番号が違います'); return; }
-    LS.set('motojime.ok', h); S.ok = true; render(); return;
+    LS.set('motojime.ok', h); S.ok = true; render(); shimeFixMaybe(); return;
   }
   if (a === 'logout') { LS.del('motojime.ok'); S.ok = false; render(); return; }
   if (a === 'view') { S.view = t.dataset.v; render(); return; }
