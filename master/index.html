@@ -14,7 +14,7 @@
       master/fields/clients, master/fields/staff … あとから足した項目の定義
   ・担当者の「名前・色」は Re三郎の設定（meta/resources）をそのまま使う（ここで変えるとRe三郎・日誌郎にも反映）。
   ・割二郎の担当者、日誌郎の担当区分（入力・決算・レビュー）は各アプリ側で別に持つ（ここでは扱わない）。
-  ・編集できるのは相澤さんだけ（日誌郎の暗証番号で入る）。
+  ・編集できるのは相澤さん・木村さん（日誌郎のそれぞれの暗証番号で入る）。
 -->
 <style>
 :root{--bg:#f2f3f7;--panel:#fff;--ink:#1f232e;--sub:#5c6270;--line:#c9ccd8;--line2:#e3e5ee;--stripe:#f4f5fa;--blue:#1a46d8}
@@ -84,6 +84,7 @@ const CAP_CFG = { apiKey:"AIzaSyB729tKtfdqu8gXddqSSywoYLfg5T8o6JU", authDomain:"
 const GK_KEY = 'AIzaSyDPrynTVKW3f1ZIiZnfnXIew5ix39PlEhE';
 const GK_DOC = 'https://firestore.googleapis.com/v1/projects/gekanjo-84221/databases/(default)/documents/gekanjo_workspace/main';
 const ADMIN_ID = 'r4';                       // 相澤さん（日誌郎の暗証番号で入る）
+const LOGIN_IDS = [['r4', '相澤さん'], ['r10', '木村さん']];   // 源五郎に入れる人（日誌郎の各自の暗証番号）
 const NOT_STAFF = ['会議室', 'プラウド貸出'];
 
 /* 最初から用意しておく「足せる項目」。画面の「項目の設定」から追加・名前変更・削除できる */
@@ -154,7 +155,9 @@ let db, fsdb;
 async function boot() {
   try { await Promise.all([signInAnonymously(getAuth(app)), signInAnonymously(getAuth(capApp))]); fsdb = getFirestore(capApp); } catch (e) { $('#app').innerHTML = '<p style="padding:40px;color:#b42318">接続できませんでした：' + esc(e.message) + '</p>'; return; }
   db = getDatabase(app);
-  onValue(ref(db, 'nippo/pins/' + ADMIN_ID), (s) => { S.pinHash = s.val(); const saved = LS.get('motojime.ok', null); S.ok = !!(saved && S.pinHash && saved === S.pinHash); S.ready.pin = true; dataRender(); });
+  S.pins = {};
+  const pinCheck = () => { if (LOGIN_IDS.some(([id]) => !(id in S.pins))) return; const saved = LS.get('motojime.ok', null), who = LS.get('motojime.who', ADMIN_ID); S.who = who; S.pinHash = S.pins[ADMIN_ID]; S.ok = !!(saved && S.pins[who] && saved === S.pins[who]); S.ready.pin = true; dataRender(); };
+  LOGIN_IDS.forEach(([id]) => onValue(ref(db, 'nippo/pins/' + id), (s) => { S.pins[id] = s.val() || null; pinCheck(); }));
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).map((r) => (r ? { id: String(r.id), name: String(r.name || ''), color: r.color || '' } : null)).filter(Boolean); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.clients = v.clients || {}; S.migr = v.migr || {}; S.dl = v.deadlines || {}; S.dlSet = v.dlSet || {}; S.jz = v.jizen || {}; S.dlDone = v.dlDone || {}; S.staff = v.staff || {}; S.fields = { clients: toArr(v.fields && v.fields.clients), staff: toArr(v.fields && v.fields.staff) }; S.ready.master = true; dataRender(); });
 }
@@ -180,15 +183,16 @@ function render() {
   const nNeed = clientList().filter((c) => regState(c) === 'need').length;
   const tabs = [['clients', 'お客さん'], ['dl', '📅 期限・お知らせ' + (nNeed ? ' 🔴' : '')], ['staff', '担当者'], ['fields', '項目の設定']];
   app.innerHTML = '<div class="tabbar"><span class="brand">源五郎</span><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
-    '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span><span class="chip">相澤さんで入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
+    '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span><span class="chip">' + esc((LOGIN_IDS.find(([id]) => id === S.who) || [0, '相澤さん'])[1]) + 'で入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
     '<div class="wrap">' + (S.view === 'clients' ? clientsHTML() : S.view === 'dl' ? dlTabHTML() : S.view === 'staff' ? staffHTML() : fieldsHTML()) + '</div>';
 }
 
 function loginHTML() {
-  return '<div class="panel login"><h1 style="margin-bottom:6px">源五郎</h1><p class="hint" style="margin-bottom:16px">事務所の共通マスター（お客さん・担当者）です。編集できるのは相澤さんだけです。</p>' +
-    (S.pinHash ? '<div class="fld"><label for="pin">相澤さんの暗証番号（日誌郎と同じ4桁）</label><input id="pin" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
-      '<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn primary" data-act="login">入る</button></div>'
-      : '<p class="hint">先に日誌郎で相澤さんの暗証番号を決めてください。</p>') + '</div>';
+  const who = LS.get('motojime.who', ADMIN_ID);
+  return '<div class="panel login"><h1 style="margin-bottom:6px">源五郎</h1><p class="hint" style="margin-bottom:16px">事務所の共通マスター（お客さん・担当者）です。編集できるのは相澤さん・木村さんです。</p>' +
+    '<div class="fld"><label for="who">入る人</label><select id="who" class="input">' + LOGIN_IDS.map(([id, l]) => '<option value="' + id + '"' + (id === who ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+    '<div class="fld" style="margin-top:10px"><label for="pin">暗証番号（日誌郎と同じ4桁）</label><input id="pin" class="input" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>' +
+    '<div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn primary" data-act="login">入る</button></div></div>';
 }
 
 /* ----- お客さん ----- */
@@ -645,9 +649,11 @@ document.addEventListener('click', async (ev) => {
   if (a === 'login') {
     const p = ($('#pin') || {}).value || '';
     if (!/^\d{4}$/.test(p)) { toast('数字4桁で入れてください'); return; }
-    const h = await sha('nippo:' + ADMIN_ID + ':' + p);
-    if (h !== S.pinHash) { toast('暗証番号が違います'); return; }
-    LS.set('motojime.ok', h); S.ok = true; render(); shimeFixMaybe(); return;
+    const who = ($('#who') || {}).value || ADMIN_ID;
+    if (!S.pins[who]) { toast('先に日誌郎で暗証番号を決めてください'); return; }
+    const h = await sha('nippo:' + who + ':' + p);
+    if (h !== S.pins[who]) { toast('暗証番号が違います'); return; }
+    LS.set('motojime.ok', h); LS.set('motojime.who', who); S.who = who; S.ok = true; render(); shimeFixMaybe(); return;
   }
   if (a === 'logout') { LS.del('motojime.ok'); S.ok = false; render(); return; }
   if (a === 'view') { S.view = t.dataset.v; render(); return; }
