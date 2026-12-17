@@ -132,12 +132,12 @@ const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSO
 async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); }
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
 const colorName = (c) => (COLORS.find((x) => x[0] === String(c || '').toLowerCase()) || [, ''])[1];
-const kindOf = (c) => (c.fiscalMonth === 'individual' ? 'indiv' : 'corp');
+const kindOf = (c) => (c.kind === 'partner' ? 'partner' : c.fiscalMonth === 'individual' ? 'indiv' : 'corp');
 /* 個人の区分：biz＝事業・不動産所得あり、other＝それ以外（年金・給与・譲渡など）。未設定は「個人（未区分）」 */
-const KIND3 = [['corp', '法人'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）']];
-const kind3Of = (c) => (kindOf(c) === 'corp' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other') ? c.indivType : 'indiv');
+const KIND3 = [['corp', '法人'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['partner', '提携・関係先']];
+const kind3Of = (c) => (kindOf(c) === 'partner' ? 'partner' : kindOf(c) === 'corp' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other') ? c.indivType : 'indiv');
 const kindLabel = (c) => { const k = kind3Of(c); return k === 'indiv' ? '個人（未区分）' : KIND3.find((x) => x[0] === k)[1]; };
-const filingOf = (c) => { if (c.filingMonth) return Number(c.filingMonth); if (c.fiscalMonth === 'individual') return 3; const f = Number(c.fiscalMonth) || 3; return ((f - 1 + 2) % 12) + 1; };
+const filingOf = (c) => { if (c.kind === 'partner') return 0; if (c.filingMonth) return Number(c.filingMonth); if (c.fiscalMonth === 'individual') return 3; const f = Number(c.fiscalMonth) || 3; return ((f - 1 + 2) % 12) + 1; };
 
 /* ---------- 状態 ---------- */
 const S = {
@@ -203,11 +203,11 @@ function clientsHTML() {
   const q = hira(S.q);
   const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)));
   const extra = fieldsOf('clients').slice(0, 2);
-  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) === 'indiv' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + filingOf(c) + '月</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
+  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
   return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
-    '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人すべて'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人すべて'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['partner', '提携・関係先']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
     '<button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
@@ -218,7 +218,7 @@ function clientFormHTML() {
   if (S.imp) return importHTML();
   if (!S.sel) return '<div class="panel pad"><p class="hint">左の一覧から会社を選ぶと、ここで編集できます。</p></div>';
   const isNew = S.sel === '__new', c = isNew ? { name: '', fiscalMonth: 3 } : (S.clients[S.sel] || {});
-  const indiv = !isNew && kindOf(c) === 'indiv';
+  const indiv = !isNew && kindOf(c) === 'indiv', partner = !isNew && kindOf(c) === 'partner';
   const months = (v) => Array.from({ length: 12 }, (_, i) => '<option value="' + (i + 1) + '"' + (Number(v) === i + 1 ? ' selected' : '') + '>' + (i + 1) + '月</option>').join('');
   const ext = c.ext || {};
   return '<div class="panel pad"><div class="row" style="margin-bottom:10px"><h2 style="margin:0;flex:1">' + (isNew ? 'お客さんを追加' : esc(c.name)) + '</h2>' + (isNew ? '' : '<span class="hint">ID: ' + esc(S.sel) + '</span>') + '</div>' +
@@ -227,13 +227,13 @@ function clientFormHTML() {
     '<label class="fld full"><span>会社名・お名前</span><input class="input" id="c_name" value="' + esc(c.name) + '"></label>' +
     '<label class="fld"><span>ふりがな</span><input class="input" id="c_kana" value="' + esc(c.kana || '') + '"></label>' +
     '<label class="fld"><span>区分</span><select class="input" id="c_kind" data-act="ckind">' + (isNew ? '' : kind3Of(c) === 'indiv' ? '<option value="indiv" selected>個人（未区分）</option>' : '') + KIND3.map(([k, l]) => '<option value="' + k + '"' + (!isNew && kind3Of(c) === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
-    '<label class="fld"><span>決算月</span><select class="input" id="c_fiscal"' + (indiv ? ' disabled' : '') + '>' + months(indiv ? 12 : c.fiscalMonth) + '</select></label>' +
-    '<label class="fld"><span>申告月</span><select class="input" id="c_filing">' + months(filingOf(c)) + '</select></label>' +
+    '<label class="fld"><span>決算月</span><select class="input" id="c_fiscal"' + (indiv || partner ? ' disabled' : '') + '>' + months(indiv ? 12 : c.fiscalMonth) + '</select></label>' +
+    '<label class="fld"><span>申告月</span><select class="input" id="c_filing"' + (partner ? ' disabled' : '') + '>' + months(filingOf(c)) + '</select></label>' +
     '<label class="fld"><span>業種</span><input class="input" id="c_industry" value="' + esc(c.industry || '') + '"></label>' +
     '<label class="fld"><span>状態</span><select class="input" id="c_active"><option value="1"' + (c.active === false ? '' : ' selected') + '>契約中</option><option value="0"' + (c.active === false ? ' selected' : '') + '>休止・解約</option></select></label>' +
     '<div class="sec full">反映先（チェックしたアプリにこのお客さんを出す）</div>' +
-    '<div class="full row" style="gap:6px 16px">' + APPS.map(([k, l]) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700"><input type="checkbox" id="c_app_' + k + '" style="width:18px;height:18px"' + (appsOf(c, isNew)[k] ? ' checked' : '') + '>' + l + '</label>').join('') + '</div>' +
-    '<p class="hint full" style="margin-top:-4px">外したとき：Re三郎・日誌郎は一覧に出なくなるだけ。割二郎は確認のうえ削除。〆太郎は請求データがある会社は外せません。</p>' +
+    '<div class="full row" style="gap:6px 16px">' + APPS.map(([k, l]) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700"><input type="checkbox" id="c_app_' + k + '" style="width:18px;height:18px"' + (!partner && appsOf(c, isNew)[k] ? ' checked' : '') + (partner ? ' disabled' : '') + '>' + l + '</label>').join('') + '</div>' +
+    '<p class="hint full" style="margin-top:-4px">「提携・関係先」はどのアプリにも出しません（源五郎の贈答・年賀状だけで使います）。外したとき：Re三郎・日誌郎は一覧に出なくなるだけ。割二郎は確認のうえ削除。〆太郎は請求データがある会社は外せません。</p>' +
     '<div class="sec full">報酬</div>' +
     '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
     '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
@@ -258,18 +258,18 @@ function fieldInput(id, f, v) {
 }
 async function clientSave() {
   const name = $('#c_name').value.trim(); if (!name) { toast('会社名を入れてください'); return; }
-  const kv = $('#c_kind').value, indiv = kv !== 'corp';
+  const kv = $('#c_kind').value, partner = kv === 'partner', indiv = kv !== 'corp' && !partner;
   const ext = {}; fieldsOf('clients').forEach((f) => { const v = ($('#cx_' + f.key) || {}).value; if (v && v.trim()) ext[f.key] = v.trim(); });
   const isNew = S.sel === '__new', id = isNew ? 'm' + uid() : S.sel, prev = isNew ? {} : (S.clients[id] || {});
   const rec = Object.assign({}, prev, {
-    name, kana: $('#c_kana').value.trim(), fiscalMonth: indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: Number($('#c_filing').value),
+    name, kana: $('#c_kana').value.trim(), fiscalMonth: partner ? null : indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: partner ? null : Number($('#c_filing').value), kind: partner ? 'partner' : null,
     industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value),
     contractDate: $('#c_contract').value || null, feeRevisedAt: $('#c_feeRev').value || null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
     indivType: (kv === 'biz' || kv === 'other') ? kv : (indiv ? (prev.indivType || null) : null),
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
   const before = appsOf(prev, isNew && false), apps = {};
-  APPS.forEach(([k]) => { apps[k] = !!($('#c_app_' + k) || {}).checked; });
+  APPS.forEach(([k]) => { apps[k] = partner ? false : !!($('#c_app_' + k) || {}).checked; });   /* 提携・関係先はどのアプリにも出さない */
   if (isNew) APPS.forEach(([k]) => { before[k] = false; });
   rec.apps = apps;
   const msgs = [];
@@ -764,7 +764,7 @@ document.addEventListener('change', (ev) => {
   if (a === 'gyear') { S.gY = +t.value; render(); return; }
   if (a === 'dlfre') { dlReadForm(); render(); return; }
   if (a === 'showoff') { S.showOff = t.checked; render(); return; }
-  if (a === 'ckind') { const f = $('#c_fiscal'); if (f) f.disabled = t.value !== 'corp'; return; }
+  if (a === 'ckind') { const f = $('#c_fiscal'), fl = $('#c_filing'), pt = t.value === 'partner'; if (f) f.disabled = t.value !== 'corp'; if (fl) fl.disabled = pt; APPS.forEach(([k]) => { const e = $('#c_app_' + k); if (e) { e.disabled = pt; if (pt) e.checked = false; } }); return; }
   if (a === 'fl' || a === 'ft' || a === 'fw') {
     const k = t.dataset.k, i = +t.dataset.i, arr = fieldsOf(k).map((x) => ({ ...x }));
     if (a === 'fl') { if (!t.value.trim()) { toast('項目名を入れてください'); return; } arr[i].label = t.value.trim(); }
