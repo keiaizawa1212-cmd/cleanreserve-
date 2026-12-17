@@ -159,7 +159,7 @@ async function boot() {
   const pinCheck = () => { if (LOGIN_IDS.some(([id]) => !(id in S.pins))) return; const saved = LS.get('motojime.ok', null), who = LS.get('motojime.who', ADMIN_ID); S.who = who; S.pinHash = S.pins[ADMIN_ID]; S.ok = !!(saved && S.pins[who] && saved === S.pins[who]); S.ready.pin = true; dataRender(); };
   LOGIN_IDS.forEach(([id]) => onValue(ref(db, 'nippo/pins/' + id), (s) => { S.pins[id] = s.val() || null; pinCheck(); }));
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).map((r) => (r ? { id: String(r.id), name: String(r.name || ''), color: r.color || '' } : null)).filter(Boolean); S.ready.res = true; dataRender(); });
-  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.clients = v.clients || {}; S.migr = v.migr || {}; S.dl = v.deadlines || {}; S.dlSet = v.dlSet || {}; S.jz = v.jizen || {}; S.dlDone = v.dlDone || {}; S.staff = v.staff || {}; S.fields = { clients: toArr(v.fields && v.fields.clients), staff: toArr(v.fields && v.fields.staff) }; S.ready.master = true; dataRender(); });
+  onValue(ref(db, ROOT), (s) => { const v = s.val() || {}; S.clients = v.clients || {}; S.migr = v.migr || {}; S.dl = v.deadlines || {}; S.dlSet = v.dlSet || {}; S.jz = v.jizen || {}; S.dlDone = v.dlDone || {}; S.gifts = v.gifts || {}; S.staff = v.staff || {}; S.fields = { clients: toArr(v.fields && v.fields.clients), staff: toArr(v.fields && v.fields.staff) }; S.ready.master = true; dataRender(); });
 }
 const toArr = (x) => (Array.isArray(x) ? x.filter(Boolean) : x && typeof x === 'object' ? Object.values(x) : null);
 
@@ -181,10 +181,10 @@ function render() {
   if (!(S.ready.pin && S.ready.res && S.ready.master)) { app.innerHTML = '<p style="padding:40px;text-align:center;color:#5c6270">読み込み中…</p>'; return; }
   if (!S.ok) { app.innerHTML = loginHTML(); return; }
   const nNeed = clientList().filter((c) => regState(c) === 'need').length;
-  const tabs = [['clients', 'お客さん'], ['dl', '📅 期限・お知らせ' + (nNeed ? ' 🔴' : '')], ['staff', '担当者'], ['fields', '項目の設定']];
+  const tabs = [['clients', 'お客さん'], ['dl', '📅 期限・お知らせ' + (nNeed ? ' 🔴' : '')], ['gift', '🎁 贈答'], ['staff', '担当者'], ['fields', '項目の設定']];
   app.innerHTML = '<div class="tabbar"><span class="brand">源五郎</span><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
     '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span><span class="chip">' + esc((LOGIN_IDS.find(([id]) => id === S.who) || [0, '相澤さん'])[1]) + 'で入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
-    '<div class="wrap">' + (S.view === 'clients' ? clientsHTML() : S.view === 'dl' ? dlTabHTML() : S.view === 'staff' ? staffHTML() : fieldsHTML()) + '</div>';
+    '<div class="wrap">' + (S.view === 'clients' ? clientsHTML() : S.view === 'dl' ? dlTabHTML() : S.view === 'gift' ? giftTabHTML() : S.view === 'staff' ? staffHTML() : fieldsHTML()) + '</div>';
 }
 
 function loginHTML() {
@@ -212,7 +212,7 @@ function clientsHTML() {
     '<button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
     '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
-    '<div>' + clientFormHTML() + (S.sel && S.sel !== '__new' && !S.imp ? dlClientHTML(S.sel) : '') + '</div></div>';
+    '<div>' + clientFormHTML() + (S.sel && S.sel !== '__new' && !S.imp ? dlClientHTML(S.sel) + giftClientHTML(S.sel) : '') + '</div></div>';
 }
 function clientFormHTML() {
   if (S.imp) return importHTML();
@@ -641,6 +641,58 @@ async function dlFormSave(cid, none) {
   try { await update(ref(db), upd); S.dlForm = null; S.dlF = null; toast(S.dlMsg); render(); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 
+/* ---------- 贈答（お歳暮・お中元・年賀状）：master/gifts/{id} = { year, type, dir(send/recv), cid, name, to, item, price, ship, total, date, vendor, orderNo, by, thx, at } ---------- */
+const GTYPES = [['oseibo', 'お歳暮'], ['ochugen', 'お中元'], ['nenga', '年賀状']];
+const gtName = (k) => (GTYPES.find((x) => x[0] === k) || [0, k])[1];
+const thxName = (g) => (g.type === 'nenga' ? '返信' : 'お礼状');
+const whoName = () => (LOGIN_IDS.find(([id]) => id === S.who) || [0, '相澤さん'])[1].replace('さん', '');
+const giftList = () => Object.entries(S.gifts || {}).map(([id, g]) => ({ id, ...g })).filter((g) => g && g.year);
+const gKey = (g) => (g.cid ? g.cid : 'n:' + norm(String(g.name || '').normalize('NFKC')));
+const gName = (g) => (g.cid && S.clients[g.cid] ? S.clients[g.cid].name : g.name || '');
+const mdS = (d) => (d ? (+d.slice(5, 7)) + '/' + (+d.slice(8)) : '');
+function giftRowHTML(g, withYear) {
+  const thx = g.dir === 'recv' ? ' <button class="btn sm" data-act="gthx" data-id="' + esc(g.id) + '"' + (g.thx ? ' style="color:#3b6d11"' : ' style="color:#a32d2d"') + '>' + (g.thx ? '☑ ' + thxName(g) + ' ' + esc(mdS(g.thx)) : '□ ' + thxName(g)) + '</button>' : '';
+  const amt = g.dir === 'send' && g.total ? '　' + yen(g.total) + '円' + (g.ship ? '<span class="muted" style="font-size:12px">（うち送料 ' + yen(g.ship) + '）</span>' : '') : '';
+  return '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0"><span class="chip" style="' + (g.dir === 'send' ? 'background:#e6f1fb;color:#0c447c;border-color:#b5d4f4' : 'background:#eaf3de;color:#27500a;border-color:#c0dd97') + '">' + (withYear ? g.year + ' ' + gtName(g.type) + ' ' : '') + (g.dir === 'send' ? '送付' : '受領') + '</span>' +
+    '<span>' + (g.date ? esc(mdS(g.date)) + '　' : '') + esc(g.item || '') + amt + (g.to ? '<span class="muted" style="font-size:12px">　宛：' + esc(g.to) + '</span>' : '') + (g.vendor ? '<span class="muted" style="font-size:12px">　' + esc(g.vendor) + (g.orderNo ? ' ' + esc(g.orderNo) : '') + '</span>' : '') + (g.by ? '<span class="muted" style="font-size:12px">　（' + esc(g.by) + '）</span>' : '') + '</span>' + thx +
+    '<span class="grow"></span><button class="btn sm danger" data-act="gdel" data-id="' + esc(g.id) + '">削除</button></div>';
+}
+function giftFormHTML(id, free) {
+  const y = new Date().getFullYear(), t = todayStr();
+  return '<div class="row" style="gap:6px;margin-top:8px;padding-top:8px;border-top:1px dashed #e3e5ee">' + (free ? '<input class="input" id="' + id + '_name" placeholder="贈り先（お客さん以外）" style="width:180px">' : '') +
+    '<select class="input" id="' + id + '_y">' + [y - 1, y, y + 1].map((v) => '<option' + (v === (S.gY || y) ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+    '<select class="input" id="' + id + '_t">' + GTYPES.map(([k, l]) => '<option value="' + k + '"' + (k === (S.gT || 'oseibo') ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<select class="input" id="' + id + '_d"><option value="recv">受領</option><option value="send">送付</option></select>' +
+    '<input class="input" id="' + id + '_date" type="date" value="' + t + '"><input class="input" id="' + id + '_item" placeholder="品物" style="width:160px"><input class="input" id="' + id + '_amt" placeholder="金額（送付・送料込）" inputmode="numeric" style="width:150px;text-align:right">' +
+    '<button class="btn" data-act="' + (free ? 'gaddn' : 'gadd') + '" data-id="' + esc(id) + '">追加</button></div>';
+}
+function giftClientHTML(cid) {
+  const L = giftList().filter((g) => g.cid === cid).sort((a, b) => b.year - a.year || String(a.type).localeCompare(String(b.type)) || String(a.dir).localeCompare(String(b.dir)));
+  return '<div class="panel pad" style="margin-top:14px"><h2 style="margin:0 0 6px">🎁 贈答（お歳暮・お中元・年賀状）</h2>' + (L.length ? L.map((g) => giftRowHTML(g, true)).join('') : '<p class="hint">記録はありません。</p>') + giftFormHTML('gc_' + cid, false).replace('data-id="gc_' + esc(cid) + '"', 'data-id="' + esc(cid) + '"') + '</div>';
+}
+function giftTabHTML() {
+  const y = S.gY || new Date().getFullYear(), t = S.gT || 'oseibo', all = giftList();
+  const L = all.filter((g) => +g.year === +y && g.type === t), prev = all.filter((g) => +g.year === y - 1 && g.type === t && g.dir === 'send');
+  const recv = L.filter((g) => g.dir === 'recv'), send = L.filter((g) => g.dir === 'send');
+  const noThx = recv.filter((g) => !g.thx), sentKeys = new Set(send.map(gKey)), miss = [...new Map(prev.filter((g) => !sentKeys.has(gKey(g))).map((g) => [gKey(g), gName(g)])).values()];
+  const groups = {}; L.forEach((g) => { (groups[gKey(g)] = groups[gKey(g)] || []).push(g); });
+  const keys = Object.keys(groups).sort((a, b) => { const na = groups[a].some((g) => g.dir === 'recv' && !g.thx) ? 0 : 1, nb = groups[b].some((g) => g.dir === 'recv' && !g.thx) ? 0 : 1; return na - nb || gName(groups[a][0]).localeCompare(gName(groups[b][0]), 'ja'); });
+  const stat = (lab, v, sub, red) => '<div style="background:#f4f5fa;border-radius:8px;padding:8px 12px;min-width:150px"><div class="hint">' + lab + '</div><div style="font-size:20px;font-weight:800">' + v + '</div><div style="font-size:12px;color:' + (red ? '#a32d2d' : '#5c6270') + '">' + sub + '</div></div>';
+  return '<div class="row"><h1>🎁 贈答</h1><select class="input" data-act="gyear">' + [y - 2, y - 1, y, y + 1].map((v) => '<option' + (v === y ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+    GTYPES.map(([k, l]) => '<button class="btn' + (k === t ? ' primary' : '') + '" data-act="gtype" data-v="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="row" style="gap:10px;margin:8px 0">' + stat('受領', recv.length + '件', noThx.length ? (t === 'nenga' ? '返信' : 'お礼状') + 'まだ ' + noThx.length + '件' : 'すべて済み', noThx.length) + stat('送付', send.length + '件', '計 ' + yen(send.reduce((a, g) => a + (g.total || 0), 0)) + '円（送料込）') + '</div>' +
+    (miss.length ? '<div class="panel pad" style="background:#fdf3e2;border-color:#f0d39a;color:#854f0b"><b>去年は送ったのに今年まだ：' + miss.length + '件</b>　' + miss.map(esc).join('、') + '</div>' : '') +
+    '<div class="panel pad">' + (keys.length ? keys.map((k) => { const xs = groups[k], c = xs[0].cid; return '<div style="border-bottom:1px solid #e3e5ee;padding:6px 0"><b>' + (c ? '<a href="#" data-act="gopen" data-id="' + esc(c) + '" style="color:inherit">' + esc(gName(xs[0])) + '</a>' : esc(gName(xs[0])) + ' <span class="chip">お客さん以外</span>') + '</b>' + xs.sort((a, b) => String(b.dir).localeCompare(String(a.dir))).map((g) => giftRowHTML(g, false)).join('') + '</div>'; }).join('') : '<p class="hint">この年・種類の記録はありません。会社の画面の「🎁 贈答」か、下の欄から追加できます。</p>') +
+    '<div class="sec" style="margin-top:12px">お客さん以外の贈り先を追加</div>' + giftFormHTML('gn', true) + '</div>';
+}
+async function giftAdd(prefix, cid, name) {
+  const g = (k) => ($('#' + prefix + '_' + k) || {}).value || '';
+  const dir = g('d'), amt = num(g('amt'));
+  if (!cid && !name.trim()) { toast('贈り先を入れてください'); return; }
+  const rec = { year: +g('y'), type: g('t'), dir, cid: cid || '', name: cid ? (S.clients[cid] || {}).name || '' : name.trim(), item: g('item').trim(), date: g('date') || '', total: dir === 'send' ? amt : 0, by: whoName(), thx: null, at: Date.now() };
+  try { await set(ref(db, ROOT + '/gifts/g' + uid()), rec); S.gY = rec.year; S.gT = rec.type; toast('追加しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
+}
+
 /* ---------- 操作 ---------- */
 document.addEventListener('input', (ev) => { const t = ev.target, k = t.dataset && t.dataset.calc; if (!k) return; const cf = CALC_FIELD[k], o = document.getElementById(t.id + '_calc'); if (o) o.textContent = cf[1](t.value) ? cf[0] + ' ' + cf[1](t.value) : ''; });
 document.addEventListener('click', async (ev) => {
@@ -657,6 +709,12 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'logout') { LS.del('motojime.ok'); S.ok = false; render(); return; }
   if (a === 'view') { S.view = t.dataset.v; render(); return; }
+  if (a === 'gtype') { S.gT = t.dataset.v; render(); return; }
+  if (a === 'gopen') { ev.preventDefault(); S.view = 'clients'; S.imp = null; S.sel = t.dataset.id; render(); return; }
+  if (a === 'gadd') { await giftAdd('gc_' + t.dataset.id, t.dataset.id, ''); return; }
+  if (a === 'gaddn') { await giftAdd('gn', '', ($('#gn_name') || {}).value || ''); return; }
+  if (a === 'gthx') { const id = t.dataset.id, x = (S.gifts || {})[id]; if (!x) return; try { await set(ref(db, ROOT + '/gifts/' + id + '/thx'), x.thx ? null : todayStr()); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
+  if (a === 'gdel') { const id = t.dataset.id, x = (S.gifts || {})[id]; if (!x) return; if (!confirm('この贈答の記録（' + (x.name || '') + '・' + gtName(x.type) + '・' + (x.dir === 'send' ? '送付' : '受領') + '）を削除します。よろしいですか？')) return; try { await set(ref(db, ROOT + '/gifts/' + id), null); toast('削除しました'); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
   if (a === 'csel') { if (S.imp && !S.imp.done) return; S.imp = null; S.sel = t.dataset.id; render(); return; }
   if (a === 'cnew') { S.imp = null; S.sel = '__new'; render(); return; }
   if (a === 'cclose') { S.sel = null; render(); return; }
@@ -703,6 +761,7 @@ document.addEventListener('change', (ev) => {
   const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
   if (a === 'kind') { S.kind = t.value; render(); return; }
   if (a === 'dlfilter') { S.dlFilter = t.value; render(); return; }
+  if (a === 'gyear') { S.gY = +t.value; render(); return; }
   if (a === 'dlfre') { dlReadForm(); render(); return; }
   if (a === 'showoff') { S.showOff = t.checked; render(); return; }
   if (a === 'ckind') { const f = $('#c_fiscal'); if (f) f.disabled = t.value !== 'corp'; return; }
