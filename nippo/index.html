@@ -613,8 +613,8 @@ const hm = (min) => Math.floor(min / 60) + '時間' + (min % 60 ? (min % 60) + '
 /* 担当先の期限の帯（源五郎の予定納税・事前確定届出・その他）：その人が決算申告担当の会社だけ。
    期限の月の1日から出す（12月末→1/4期限なら12/1から）。超過で未対応なら出し続ける。見るだけで、チェックは源五郎 */
 function dlBandHTML(rid) {
-  const td = today(), done = S.dlDone || {}, allMode = isAdmin() && rid === S.me;   /* 相澤さんは全社の期限を出す */
   const canGen = isAdmin() || /木村/.test(String((meRes() || {}).name || ''));
+  const td = today(), done = S.dlDone || {}, allMode = canGen && rid === S.me;   /* 相澤さん・木村さんは全社の期限を出し、その場で対応完了を付けられる */
   const bossOf = (cid) => { const c = S.clients.find((k) => k.id === cid); return c ? staffList().filter((r) => rolesOf(c, r.id).includes('ks')).map(shortName).join('・') : ''; };
   const L = Object.entries(S.dl || {}).map(([id, x]) => ({ id, ...x })).concat(Object.entries(S.jz || {}).map(([id, x]) => ({ id, ...x, kind: 'jizen', amt: 0, pay: '', done: done[id] || null })))
     .filter((x) => x && x.due && x.cid).filter((x) => { const c = S.clients.find((k) => k.id === x.cid); return c && (allMode || rolesOf(c, rid).includes('ks')); })
@@ -628,7 +628,7 @@ function dlBandHTML(rid) {
   const rest = L.filter((x) => x.due >= td).sort((a, b) => (a.due + a.cname).localeCompare(b.due + b.cname));
   const wk = addDays(td, 7), soon = rest.filter((x) => x.due <= wk), later = rest.filter((x) => x.due > wk);
   const box = (ttl, xs, red) => xs.length ? '<div style="font-size:12px;font-weight:800;color:' + (red ? '#a32d2d' : '#5c6270') + ';margin:8px 0 2px">' + ttl + '</div><div style="border:1px solid ' + (red ? '#f09595' : '#e3e5ee') + ';background:' + (red ? '#fff7f7' : '#fff') + ';border-radius:8px;padding:6px 10px;font-size:13px">' + xs.map(row).join('') + dlNoticeHTML(xs) + '</div>' : '';
-  return '<div class="panel pad" style="margin-bottom:10px"><div class="row" style="gap:8px"><b>📅 担当先の期限</b><span class="hint">' + (allMode ? '全社（相澤さんはすべて表示。予定納税・届出）' : esc(shortName(resById(rid) || { name: '' })) + 'さんが決算申告担当の会社（予定納税・届出）') + '</span><span class="grow"></span>' + (canGen ? '<a class="btn sm" href="../master/" target="_blank" rel="noopener">源五郎で全部見る・チェックする</a>' : '') + '</div>' +
+  return '<div class="panel pad" style="margin-bottom:10px"><div class="row" style="gap:8px"><b>📅 担当先の期限</b><span class="hint">' + (allMode ? '全社（予定納税・届出）。□を押すと対応完了' : esc(shortName(resById(rid) || { name: '' })) + 'さんが決算申告担当の会社（予定納税・届出）') + '</span><span class="grow"></span>' + (canGen ? '<a class="btn sm" href="../master/" target="_blank" rel="noopener">源五郎で全部見る・チェックする</a>' : '') + '</div>' +
     box('⚠ 期限超過・未対応', over, true) + box('今週（' + md(wk) + 'まで）', soon) + box('その先（今月お知らせ中の分）', later) +
     (over.length ? '<div class="hint" style="margin-top:6px">軍師より：期限を過ぎたものがございまする。木村殿にご確認くだされ。</div>' : L.some((x) => !x.done && ['hojin', 'chiho', 'shohi'].includes(x.kind)) ? '<div class="hint" style="margin-top:6px">軍師より：予定納税のお客さまへのご案内はお済みでございまするか。「📋 ご案内文」をお使いくだされ。チェック（対応完了）は木村殿が源五郎で付けまする。</div>' : (canGen ? '<div class="hint" style="margin-top:6px">□を押すと対応完了（源五郎・メールにもそのまま反映）。もう一度押すと取り消せます。</div>' : '<div class="hint" style="margin-top:6px">チェック（対応完了）は木村さんが源五郎で付けます。□のまま気になるものは木村さんに声をかけてください。</div>')) + '</div>';
 }
