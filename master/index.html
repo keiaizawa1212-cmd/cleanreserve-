@@ -570,7 +570,7 @@ function dlTabHTML() {
     '<select class="input" data-act="dlfilter">' + [['2m', '2か月先まで'], ['3m', '3か月先まで'], ['all', 'すべて（済みも）'], ['todo', '未依頼のみ（期限超過も）']].map(([k, l]) => '<option value="' + k + '"' + (f === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
     (need.length ? '<div class="panel pad" style="border-color:#f09595;background:#fff7f7"><b style="color:#a32d2d">🔴 予定納税 未登録（申告月が終わった会社）' + need.length + '社</b><p class="hint" style="margin:4px 0 6px">申告が済んだら、納付税額一覧表の右端「来期予定納付額」を会社の画面で登録してください。予定納税が無ければ「該当なし」を押せば消えます。</p>' + need.map((c) => '<button class="btn sm" data-act="dlopen" data-id="' + esc(c.id) + '" style="margin:2px">' + esc(c.name) + '（' + filingOf(c) + '月申告）</button>').join('') + '</div>' : '') +
     '<div class="panel pad">' + (g || '<p class="hint">この期間の期限はありません。</p>') + '</div>' +
-    '<div class="panel pad"><h2>メールのお知らせ</h2><div class="row"><span class="hint">毎朝（平日）、期限の14日前・5日前・当日と、期限を過ぎて未依頼のものを1通にまとめて送ります。</span></div>' +
+    '<div class="panel pad"><h2>メールのお知らせ</h2><div class="row"><span class="hint">毎朝（平日）、期限の月の1日（12月末期限なら12/1）・5日前・当日と、期限を過ぎて未対応が残っている日に、1通にまとめて送ります。チェック（依頼済み）したものは、次のメールから「☑ 対応済み」と表示されます。</span></div>' +
     '<div class="row" style="margin-top:8px"><label class="fld" style="flex:1"><span>宛先（カンマ区切りで複数可）</span><input class="input" id="dl_to" value="' + esc(set.to || 'mimura@pro-tax.jp') + '"></label><button class="btn" data-act="dlsetsave" style="align-self:flex-end">保存</button></div>' +
     '<p class="hint" style="margin-top:6px">最終送信：' + (set.lastSent ? esc(set.lastSent.replace(/-/g, '/')) + (set.lastCount != null ? '（' + set.lastCount + '件）' : '') : '<b style="color:#a32d2d">まだ送っていません（GASの設定がまだのようです）</b>') + '</p></div>';
 }
