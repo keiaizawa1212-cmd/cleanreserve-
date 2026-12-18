@@ -257,6 +257,10 @@ const staffList = () => S.resources.filter((r) => !NOT_STAFF.includes(norm(r.nam
 const resById = (id) => S.resources.find((r) => r.id === id);
 const meRes = () => (S.me ? resById(S.me) : null);
 const isAdmin = () => { const r = meRes(); return !!r && norm(r.name) === ADMIN; };
+/* 日誌郎（タイムライン）だけ全員を見られる人：相澤さん（管理者）と北村さん。北村さんは見るだけ（他の人の記録は直せない） */
+const canViewAll = () => isAdmin() || /北村/.test(String((meRes() || {}).name || ''));
+const viewOnly = () => !isAdmin() && S.who !== S.me;
+const voToast = () => { toast('他の人の日誌は見るだけです'); };
 // 担当：キャパ担当＝割二郎の担当者、役割は日誌側で登録（nippo/roles）
 const isPrimary = (c, rid) => !!c.staff && norm(c.staff) === norm((resById(rid) || {}).name);
 // 担当の役割（nippo/roles/会社ID/人ID = {in, ks, rv}）。false＝外したキャパ担当。未登録のキャパ担当は決算申告担当扱い
@@ -405,11 +409,11 @@ function render() {
   if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
   if (!S.me) { $('#app').innerHTML = loginHTML(); return; }
   if (isAdmin()) { ktSeed(); catSeed(); catSeed3(); catSeed4(); catSeed6(); if (S.settings && !(S.settings.ktSeed || {}).catEx1 && !S._cx1) { S._cx1 = true; const up = { 'ktSeed/catEx1': true }; CAT_EX0.forEach(([code, t], i) => { up['catEx/' + uid()] = { code, t, at: Date.now() + i }; }); update(ref(db, ROOT + '/settings'), up).catch(() => { S._cx1 = false; }); } }
-  if (!S.who || !isAdmin()) S.who = S.me;
+  if (!S.who || !canViewAll()) S.who = S.me;
   if (!isAdmin() && (S.view === 'agg' || S.view === 'admin')) S.view = 'day';
   if (S.view === 'ot' && !canOt()) S.view = 'day';
   const r = meRes();
-  const tabs = [['day', isAdmin() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ['kojo', '🏯 攻城'], ['coach', '💬 ひとこと'], ...(canOt() ? [['ot', '残業']] : []), ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
+  const tabs = [['day', canViewAll() ? '日誌郎（全員）' : '日誌郎'], ...(isAdmin() ? [['agg', '工数集計']] : []), ['pl', '担当先の損益'], ['tacct', 'じぶん損益計算書'], ['kojo', '🏯 攻城'], ['coach', '💬 ひとこと'], ...(canOt() ? [['ot', '残業']] : []), ...(isAdmin() ? [['admin', '作業区分・設定']] : [])];
   let body = '';
   if (S.view === 'day') body = dayHTML();
   else if (S.view === 'agg') body = aggHTML();
@@ -712,7 +716,7 @@ function dayHTML() {
   const nSlots = (H1 - H0) * 60 / SLOT;
   let hours = ''; for (let h = H0; h < H1; h++) hours += '<div>' + pad(h) + ':00</div>';
   let slots = ''; for (let i = 0; i < nSlots; i++) slots += '<div class="slot' + (i % 2 ? ' h' : '') + '" style="left:' + (i / nSlots * 100) + '%;width:' + (100 / nSlots) + '%"></div>';
-  const whoSel = isAdmin() ? '<select class="input" data-act="who">' + staffList().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === rid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' : '';
+  const whoSel = canViewAll() ? '<select class="input" data-act="who">' + staffList().map((x) => '<option value="' + esc(x.id) + '"' + (x.id === rid ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select>' : '';
   /* 行の高さ：日数が多いほど細く（1日=120px → 1週間≈50px → 1か月≈30px） */
   const rowH = multi ? Math.max(26, Math.min(80, Math.round(360 / days.length))) : 120;
   const rowCls = multi ? ' multi' + (rowH < 56 ? ' compact' : '') + (rowH < 34 ? ' tiny' : '') : '';
@@ -912,6 +916,7 @@ function dlgHTML() {
     '<div class="dlg-f">' + (d.isNew ? '' : '<button class="btn danger" data-act="del">削除</button>' + (e.clientId && e.clientId !== OFFICE.id && clientById(e.clientId) ? '<button class="btn" data-act="togo" data-id="' + esc(e.clientId) + '" style="color:#1a46d8;font-weight:800;margin-left:6px">🧾 この会社のじぶん損益計算書</button>' : '') + '<span class="grow"></span>') + '<button class="btn" data-act="close">キャンセル</button><button class="btn primary" data-act="save">保存</button></div></div></div>';
 }
 function openNew(startMin, endMin, date) {
+  if (viewOnly()) { voToast(); return; }
   const e = { start: fromMin(startMin), end: fromMin(Math.min(endMin, H1 * 60)), clientId: '', catCode: '', memo: '', date: date || S.date };
   S.dlg = { isNew: true, e }; render(); setTimeout(() => { const x = $('#dClient'); if (x) x.focus(); }, 30);
 }
@@ -946,6 +951,7 @@ async function saveDlgBody() {
   { const rt = (($('#dRep') || {}).value || '').trim(), rk = (document.querySelector('input[name="dRepK"]:checked') || {}).value || '報告', pr = d.e.rep || null;
     if (rt) { if (pr && pr.t === rt && pr.k === rk) rec.rep = pr; else { rec.rep = { t: rt, k: rk, at: Date.now() }; if (pr) rec.rep.edited = true; repSent = true; } } }
   const id = d.isNew ? uid() : d.e.id;
+  if (viewOnly()) { voToast(); return; }
   try { await set(ref(db, ROOT + '/entries/' + S.who + '/' + (d.e.date || S.date) + '/' + id), rec); S.dlg = null; toast(repSent ? '保存しました。我が君にお届けしました' : '保存しました'); render();
     if (repSent && MAIL_URL) { const r = rec.rep, nm = (resById(S.who) || {}).name || '', cat = (catsSorted().find((x) => x.code === rec.catCode) || {}).name || '';
       const text = (REP_K[r.k] || REP_K['報告'])[0] + r.k + (r.edited ? '（修正）' : '') + '　' + nm + ' さんから我が君へのご報告です。\n種類：' + r.k + '\n顧客：' + rec.clientName + (cat ? '（' + cat + '）' : '') + '\n日時：' + repAt(r.at) + '\n\n' + r.t;
@@ -984,6 +990,7 @@ function matchClient(text) {
   return best;
 }
 async function importResv() {
+  if (viewOnly()) { voToast(); return; }
   try {
     const snap = await get(ref(db, 'reservations'));
     const days = rangeDays(), multi = days.length > 1, inRange = new Set(days);
@@ -2838,7 +2845,7 @@ document.addEventListener('click', async (ev) => {
     case 'otcsv': otCsv(); break;
     case 'gapnew': if (Date.now() - (S.gapDragAt || 0) < 400) break; openNew(+t.dataset.s, +t.dataset.e, t.dataset.date); break;
     case 'new': { const n = new Date(), m = Math.max(H0 * 60, Math.min((H1 - 1) * 60, n.getHours() * 60 - (n.getHours() * 60) % SLOT)); openNew(m, m + 60); break; }
-    case 'edit': { if (Date.now() - (S.rzAt || 0) < 400) break;  const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
+    case 'edit': { if (Date.now() - (S.rzAt || 0) < 400) break; if (viewOnly()) { voToast(); break; }  const e = dayEntries(S.who, t.dataset.date || S.date).find((x) => x.id === t.dataset.id); if (e) { S.dlg = { isNew: false, e }; render(); } break; }
     case 'close': case 'ovclose': S.dlg = null; render(); break;
     case 'save': saveDlg(); break;
     case 'hrssave': hrsSave(false); break;
@@ -2848,7 +2855,7 @@ document.addEventListener('click', async (ev) => {
     case 'hcdel': { if (!confirm('このコメントを削除しますか？')) break; await remove(ref(db, ROOT + '/hcomments/' + t.dataset.rid + '/' + t.dataset.d + '/' + t.dataset.id)); toast('削除しました'); break; }
     case 'hcgo': S.date = t.dataset.d; S.dateTo = ''; S.view = 'day'; S.who = S.me; render(); setTimeout(() => { const x = $('#hcText'); if (x) x.scrollIntoView({ block: 'center' }); }, 50); break;
     case 'hrstpl': hrsInsert(+t.dataset.i); break;
-    case 'del': if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + (S.dlg.e.date || S.date) + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
+    case 'del': if (viewOnly()) { voToast(); break; } if (confirm('この記録を削除しますか？')) { await remove(ref(db, ROOT + '/entries/' + S.who + '/' + (S.dlg.e.date || S.date) + '/' + S.dlg.e.id)); S.dlg = null; toast('削除しました'); render(); } break;
     case 'import': importResv(); break;
     case 'aggmode': S.aggMode = t.dataset.v; render(); break;
     case 'csv': exportCsv(); break;
@@ -3069,6 +3076,7 @@ function afterRender() {
         blk.classList.remove('rzing'); S.rzAt = Date.now();
         const ns = fromMin(s0), ne = fromMin(e0);
         if (ns === e.start && ne === e.end) return;
+        if (viewOnly()) { voToast(); render(); return; }
         try { await update(ref(db, ROOT + '/entries/' + S.who + '/' + date + '/' + id), { start: ns, end: ne, tentative: null, createdAt: e.createdAt || (e.tentative ? Date.now() : (e.updatedAt || Date.now())), ...(((c0) => c0 ? { c0s: c0[0], c0e: c0[1] } : {})(kC0(date, e.tentative ? null : e, ns, ne))), by: S.me, updatedAt: Date.now() }); toast(ns + '〜' + ne + ' に変えました'); }
         catch (err) { toast('保存できませんでした：' + err.message); render(); }
       };
