@@ -745,6 +745,8 @@ function suishiHTML() {
   const item = (x) => shown(x[0]) ? item0(x) : '<div style="opacity:.45"><div style="text-decoration:line-through">' + item0(x) + '</div></div>';
   const LIST = boss ? SUISHI : SUISHI.filter(([k]) => shown(k));
   if (!LIST.length) return '';
+  /* 「新たなる縁」はいつも出す。ほかはふだん折りたたみ（献策を書いている間は開いたまま） */
+  const TOP = LIST.filter(([k]) => k === 'yuen'), REST = LIST.filter(([k]) => k !== 'yuen'), open = !!(S.suOpen || S.ksOpen || S.suEdit);
   const nm = (x) => esc(shortName(resById(x.by) || { name: '?' })), it = (x) => ((SUISHI.find(([k]) => k === x.item) || [0, 'その他'])[1]);
   const md = (ms) => { const t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate(); };
   const form = !S.ksOpen ? '' : boss
@@ -752,9 +754,10 @@ function suishiHTML() {
     : '<div style="border-top:1px dashed #d8c9a3;padding-top:6px;display:flex;flex-direction:column;gap:5px;font-family:system-ui,sans-serif"><select class="input" id="ksItem" style="font-size:12.5px">' + LIST.map(([k, t]) => '<option value="' + k + '">' + esc(t) + '</option>').join('') + '<option value="etc">その他</option></select><textarea class="input" id="ksText" rows="3" placeholder="案や意見を書いてくだされ（我が君に届きます）" style="font-size:12.5px"></textarea><div style="text-align:right"><button class="btn sm" data-act="ksopen">やめる</button> <button class="btn sm primary" data-act="kssend">献策する</button></div></div>';
   return '<div style="display:inline-flex;align-items:stretch;background:#faf5ea;border:1px solid #e6dcc0;border-radius:6px;overflow:hidden;min-width:340px;max-width:620px">' +
     '<div style="writing-mode:vertical-rl;background:#4a2a1a;color:#faf5ea;' + MINCHO + ';font-size:14px;letter-spacing:4px;padding:8px 7px;text-align:center">出師の表</div>' +
-    '<div style="flex:1;padding:8px 14px;color:#4a2a1a;display:flex;flex-direction:column;gap:6px;' + MINCHO + '">' + LIST.map(item).join('') +
-    '<div style="border-top:1px dashed #d8c9a3;padding-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:12.5px;color:#7a2a1f;line-height:1.6">いずれの儀も、策ある者は遠慮なく献策されたし。<br>縁の兆しは、受け持ちを望む者の名乗りを待つ</span>' +
-    '<button class="btn sm" data-act="ksopen" style="margin-left:auto;white-space:nowrap;color:#7a2a1f;border-color:#b8312a">' + (boss ? '📨 献策 ' + KS.length + '件' + (S.ksOpen ? ' ▴' : ' ▾') : '📨 献策する') + '</button></div>' + form + '</div></div>';
+    '<div style="flex:1;padding:8px 14px;color:#4a2a1a;display:flex;flex-direction:column;gap:6px;' + MINCHO + '">' + TOP.map(item).join('') +
+    (REST.length ? '<div data-act="sufold" style="cursor:pointer;font-family:system-ui,sans-serif;font-size:12px;color:#633806;' + (open ? '' : 'border:1px dashed #d8c9a3;border-radius:6px;padding:4px 9px') + '">' + (open ? '▾ ほかの沙汰を閉じる' : '▸ ほかの沙汰 ' + REST.length + '件（' + REST.map(([, t]) => esc(t.replace('新たなる縁の兆し', '縁の兆し'))).join('・') + '）' + (REST.some(([k]) => k === 'en' && shown(k)) ? '<span style="color:#b8312a">（名乗り受付中）</span>' : '') + (boss && KS.length ? '<span style="color:#7a2a1f">　📨 献策 ' + KS.length + '件</span>' : '')) + '</div>' : '') +
+    (open || !REST.length ? REST.map(item).join('') + '<div style="border-top:1px dashed #d8c9a3;padding-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:12.5px;color:#7a2a1f;line-height:1.6">いずれの儀も、策ある者は遠慮なく献策されたし。<br>縁の兆しは、受け持ちを望む者の名乗りを待つ</span>' +
+    '<button class="btn sm" data-act="ksopen" style="margin-left:auto;white-space:nowrap;color:#7a2a1f;border-color:#b8312a">' + (boss ? '📨 献策 ' + KS.length + '件' + (S.ksOpen ? ' ▴' : ' ▾') : '📨 献策する') + '</button></div>' + form : '') + '</div></div>';
 }
 const sealRowHTML = (a, b) => b ? '<div class="sealrow">' + a + b + '</div>' : a;
 /* 我が君のひと言：日ごとに4つから決まる（毎回変わらないよう日付と人で選ぶ） */
@@ -2981,6 +2984,7 @@ document.addEventListener('click', async (ev) => {
   if (a === 'ovclose' && ev.target !== t) return;
   if (a === 'dlchk') { const id = t.dataset.id, jz = t.dataset.jz === '1', cur = jz ? (S.dlDone || {})[id] : ((S.dl || {})[id] || {}).done; try { await set(ref(db, jz ? 'master/dlDone/' + id : 'master/deadlines/' + id + '/done'), cur ? null : today()); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
   if (a === 'sname') { const on = !!((((S.suishi || {}).en) || {})[S.me]); try { await set(ref(db, ROOT + '/suishi/en/' + S.me), on ? null : Date.now()); toast(on ? '名乗りを取り消しました' : '名乗り出ました'); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
+  if (a === 'sufold') { S.suOpen = !S.suOpen; if (!S.suOpen) S.ksOpen = false; render(); return; }
   if (a === 'suedit') { S.suEdit = S.suEdit === t.dataset.k ? null : t.dataset.k; render(); return; }
   if (a === 'susave' || a === 'suclear') { const k = t.dataset.k, v = a === 'suclear' ? null : ((($('#suDate') || {}).value) || null); try { await set(ref(db, ROOT + '/suishi/until/' + k), v); S.suEdit = null; toast(v ? '掲示の期限を ' + v + ' にしました' : '期限なしにしました'); render(); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
   if (a === 'ksopen') { S.ksOpen = !S.ksOpen; render(); return; }
