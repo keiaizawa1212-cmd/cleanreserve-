@@ -726,11 +726,15 @@ const MINCHO = "font-family:'Yu Mincho','Hiragino Mincho ProN',serif";
 const sealCard = (word, ms, note) => '<div style="display:flex;margin:-4px 0 8px"><div style="display:inline-flex;align-items:center;gap:14px;background:#faf5ea;border:1px solid #e6dcc0;border-radius:6px;padding:8px 16px 8px 10px">' + SEAL(52) + '<div style="color:#4a2a1a"><div style="' + MINCHO + ';font-size:18px;letter-spacing:2px">' + esc(word) + '</div><div style="' + MINCHO + ';font-size:11.5px;color:#8a6d5a">我が君 閲覧済み　' + kanjiDate(ms) + (note ? '<span style="font-family:inherit;color:#a8957f">　' + note + '</span>' : '') + '</div></div></div></div>';
 /* ===== 出師の表（当面の予定の高札）：閲覧印の右に出す。項目はここで書き換える。
    「新たなる縁の兆し」は受け持ちを望む者が名乗り出る（nippo/suishi/en/{rid}）。献策は nippo/kensaku/{id} = { by, item, text, at }。我が君は献策の一覧を見る */
-const SUISHI = [['ma', '軍議の間の移転', '正月に陣立て（配置の図）を考える'], ['jin', '人材登用', '在野に良き将あらば、登用する'], ['en', '新たなる縁の兆し', '伊藤明日香殿の旗揚げ（開業）、小川先生（歯科医）との縁']];
+const SUISHI = [['ma', '軍議の間の移転', '正月に陣立て（配置の図）を考える'], ['jin', '人材登用', '在野に良き将あらば、登用する'], ['yuen', '新たなる縁', '縁を結びし方々には、いかなる折も礼を尽くし丁重に接すべし'], ['en', '新たなる縁の兆し', '伊藤明日香殿の旗揚げ（開業）、小川先生（歯科医）との縁']];
+/* 新たなる縁（実際に顧問先になった会社）：会社名は源五郎（master/clients）の正式名称を読む。[源五郎のid, 名前（読めないとき用）, 添え書き] */
+const SUISHI_EN = [['v1fHcOFRFA1mFVw4uLgN', '株式会社ＢＥＮＣＨ', '医療法人社団TDGグループ　代表 中島智子様'], ['seTBolZv2aTY55jkbzM3', '株式会社 three ONE products', 'KPI様からのご紹介　代表 蒲生恭子様']];
 function suishiHTML() {
   const boss = isAdmin(), en = ((S.suishi || {}).en) || {}, named = Object.keys(en).filter((k) => resById(k)).sort((a, b) => en[a] - en[b]), me = !!en[S.me];
   const KS = Object.entries(S.kensaku || {}).map(([id, x]) => ({ id, ...x })).filter((x) => x && x.text).sort((a, b) => (b.at || 0) - (a.at || 0));
-  const item = ([k, t, sub]) => '<div><div style="font-size:15.5px;letter-spacing:1px">一、' + esc(t) + '</div><div style="font-size:12px;color:#8a6d5a;padding-left:1.2em">' + esc(sub) + '</div>' +
+  const item = ([k, t, sub]) => k === 'yuen' ? '<div><div style="font-size:15.5px;letter-spacing:1px">一、' + esc(t) + ' <span style="font-size:11px;background:#b8312a;color:#faf5ea;border-radius:3px;padding:0 5px;vertical-align:2px;font-family:system-ui,sans-serif">結</span></div>' +
+    '<div style="padding-left:1.2em;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:12.5px;margin-top:2px">' + SUISHI_EN.map(([id, nm0, note]) => '<span style="font-weight:600">' + esc(((S.mclients || {})[id] || {}).name || nm0) + '</span><span style="color:#8a6d5a">' + esc(note) + '</span>').join('') + '</div>' +
+    '<div style="padding-left:1.2em;margin-top:4px;font-size:12.5px;color:#7a2a1f">' + esc(sub) + '</div></div>' : '<div><div style="font-size:15.5px;letter-spacing:1px">一、' + esc(t) + '</div><div style="font-size:12px;color:#8a6d5a;padding-left:1.2em">' + esc(sub) + '</div>' +
     (k === 'en' ? '<div style="padding-left:1.2em;margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + (boss ? '' : '<button class="btn sm" data-act="sname" style="padding:1px 9px;font-size:12px;color:#633806;border-color:#ba7517">' + (me ? '✋ 名乗り済み（取り消す）' : '✋ 名乗り出る') + '</button>') + '<span style="font-size:11.5px;color:#8a6d5a">' + (named.length ? '名乗り：' + named.map((r) => esc(shortName(resById(r))) + '殿').join('・') : 'まだ名乗りはございませぬ') + '</span></div>' : '') + '</div>';
   const nm = (x) => esc(shortName(resById(x.by) || { name: '?' })), it = (x) => ((SUISHI.find(([k]) => k === x.item) || [0, 'その他'])[1]);
   const md = (ms) => { const t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate(); };
