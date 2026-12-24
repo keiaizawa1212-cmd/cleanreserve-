@@ -110,6 +110,7 @@ table.t .num{text-align:right;white-space:nowrap}
 .kpi .v{font-size:21px;font-weight:800}
 .kpi .l{font-size:12px;color:var(--sub)}
 .bad td{background:#fdecea}
+.tlrow{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px;align-items:stretch;margin:6px 0 8px}.tlrow>div{margin:0!important}@media (max-width:760px){.tlrow{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2f3a;color:#fff;font-size:13px;font-weight:700;padding:9px 18px;border-radius:999px;z-index:99;opacity:0;transition:.25s;pointer-events:none}
 .toast.on{opacity:1}
 .login{max-width:440px;margin:60px auto;padding:26px}
@@ -766,10 +767,10 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button><button class="btn" data-act="heiho" style="margin-left:6px;background:#fffaeb;border-color:#e6dcc0;color:#6b5a1e;font-weight:800">📜 軍師の兵法書' + (LS.get('nippo.heiho.' + S.me, '') < HEIHO_VER ? '<span style="margin-left:6px;background:#dc2626;color:#fff;font-size:11px;border-radius:999px;padding:1px 7px">🆕 加筆あり</span>' : '') + '</button></div>' +
-    seenHTML(rid, days) + (multi ? '' : lvHTML(rid)) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
+    seenHTML(rid, days) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
-    tbandHTML(rid, days) + missHTML(rid, days) +
+    tlRowHTML(tbandHTML(rid, days), multi ? '' : lvHTML(rid), multi ? '' : lvGunHTML(rid)) + missHTML(rid, days) +
     '<p class="hint">空いている時間帯をクリック（パソコンはドラッグで範囲選択）して記録。ブロックを押すと修正・削除できます。オレンジの点線は会社か作業区分が未入力のものです。' + (multi ? '「〜」の日付を空にするか「1日に戻す」で1日表示に戻ります。' : '「〜」に日付を入れると、その日までのタイムテーブルが下に並びます。') + '</p>' +
     horenHTML(rid, days, list) +
     '<div class="panel pad"><h2>' + (multi ? 'この期間の内訳' : 'この日の内訳') + '</h2>' + (list.length ? '<div class="scroll"><table class="t"><thead><tr>' + (multi ? '<th>日付</th>' : '') + '<th>時間</th><th>クライアント</th><th>作業区分</th><th>メモ</th><th class="num">時間</th></tr></thead><tbody>' + tableRows + '</tbody></table></div>' : '<p class="hint">まだ記録がありません。</p>') + '</div>' +
@@ -2092,29 +2093,31 @@ function lvOf(rid) {
 const lvNext = (L) => LV_RANKS[L.rank + 1] ? LV_RANKS[L.rank + 1][1] - L.xp : 0;
 const LV_GOLD = '#633806';
 function lvBadge(rank, sz) { return '<div style="flex:none;width:' + sz + 'px;height:' + sz + 'px;border-radius:50%;background:#faeeda;border:2px solid #ba7517;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1"><span style="font-size:10px;color:#854f0b">Lv</span><span style="font-size:' + Math.round(sz * 0.38) + 'px;font-weight:800;color:' + LV_GOLD + '">' + (rank + 1) + '</span></div>'; }
+/* 時間の内訳（左）とレベル（右）を一行に。軍団の一覧はその下に横いっぱい。幅が狭いと上下2段 */
+const tlRowHTML = (a, b, g) => b ? '<div class="tlrow">' + a + b + '</div>' + (g || '') : a;
 function lvHTML(rid) {
   if (isBossRid(rid)) return '';
   const own = rid === S.me; if (!own && !canViewAll()) return '';
   const L = lvOf(rid), nx = LV_RANKS[L.rank + 1], cur = LV_RANKS[L.rank][1], showXp = own || isAdmin();
   const pc = nx ? Math.max(0, Math.min(100, Math.round((L.xp - cur) / (nx[1] - cur) * 100))) : 100;
   const td = today(), left = Math.round((new Date(LV_BOOST_END + 'T00:00:00') - new Date(td + 'T00:00:00')) / 864e5) + 1;
-  const boost = td <= LV_BOOST_END ? '<div style="flex:none;background:#fcebeb;border-radius:8px;padding:5px 10px;text-align:center"><div style="font-size:11.5px;color:#a32d2d;font-weight:800">初陣の特例</div><div style="font-size:15px;font-weight:800;color:#791f1f">経験値 2倍</div><div style="font-size:11px;color:#a32d2d">3/31まで あと' + left + '日</div></div>' : '';
-  const last = L.days[L.days.length - 1];
-  const lastTxt = last ? shortDate(last.d) + '：' + [last.on ? '期限内に仕上げ +10' : '期限内ならず', last.same ? 'その日のうち +5' : '', last.clean ? '抜けなし +5' : '', last.bonus ? L.N + '日連続 +20' : ''].filter(Boolean).join('　') + (last.mul !== 1 ? '　（' + [L.part ? '出勤日2.5倍' : '', last.d <= LV_BOOST_END ? '初陣の特例2倍' : ''].filter(Boolean).join('・') + '）' : '') + '　= <b style="color:' + LV_GOLD + '">+' + last.sum + ' XP</b>' : 'まだ数えた日がありません';
+  const boost = td <= LV_BOOST_END ? '<span style="margin-left:auto;background:#fcebeb;color:#a32d2d;border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;white-space:nowrap">初陣 2倍 あと' + left + '日</span>' : '';
+  const last = L.days[L.days.length - 1], bx = td <= LV_BOOST_END ? '×2' : '';
+  const lastTxt = last ? shortDate(last.d).replace(/（.*）/, '') + '：<b style="color:' + LV_GOLD + '">+' + last.sum + ' XP</b>（' + ([last.on ? '期限内' : '期限内ならず', last.same ? 'その日のうち' : '', last.clean ? '抜けなし' : '', last.bonus ? L.N + '日連続' : ''].filter(Boolean).join('・')) + (last.mul !== 1 ? ' ×' + last.mul : '') + '）' : 'まだ数えた日がありません';
   const toB = L.N - (L.streak % L.N);
-  const gun = S.lvOpen ? (() => {
-    const rows = staffList().filter((r) => !isBossRid(r.id) && Object.keys(S.entries[r.id] || {}).length).map((r) => ({ r, L: lvOf(r.id) })).sort((a, b) => b.L.xp - a.L.xp);
-    return '<div style="border-top:0.5px solid #e6dcc0;margin-top:8px;padding-top:6px"><div style="display:grid;grid-template-columns:minmax(0,1fr) 70px 100px;gap:4px 8px;font-size:12.5px;align-items:center"><span style="color:#8a8f9c;font-size:11.5px">名前</span><span style="color:#8a8f9c;font-size:11.5px">位</span><span style="color:#8a8f9c;font-size:11.5px;text-align:right">次の位まで</span>' +
-      rows.map(({ r, L: x }) => '<span><i class="dot" style="background:' + colorOf(r.id) + '"></i> ' + esc(r.name) + (r.id === rid ? '<span style="color:#854f0b;font-size:11px">（' + (own ? 'あなた' : '表示中') + '）</span>' : '') + '</span><span style="font-weight:800;color:' + LV_GOLD + '">' + LV_RANKS[x.rank][0] + '</span><span style="text-align:right">' + (LV_RANKS[x.rank + 1] ? 'あと ' + lvNext(x).toLocaleString() : '最高位') + (isAdmin() ? '<span style="color:#8a8f9c;font-size:11px">（' + x.xp.toLocaleString() + '）</span>' : '') + '</span>').join('') +
-      '</div><div style="font-size:11.5px;color:#8a8f9c;margin-top:6px">位の高い順。位は下がりませぬ。くわしくは兵法書 第11章。</div></div>';
-  })() : '';
-  return '<div style="background:#fffdf7;border:1.5px solid #ba7517;border-radius:12px;padding:9px 12px;margin:0 0 8px">' +
-    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + lvBadge(L.rank, 44) +
-    '<div style="flex:1;min-width:200px"><div style="font-weight:800;font-size:15px;color:' + LV_GOLD + '">' + (own ? '' : esc(shortName(resById(rid) || { name: '' })) + '殿　') + LV_RANKS[L.rank][0] + (showXp ? '　<span style="font-size:12px;font-weight:400;color:#6b7280">累計 ' + L.xp.toLocaleString() + ' XP</span>' : '') + '</div>' +
-    '<div style="height:8px;background:#eef0f4;border-radius:4px;margin:6px 0 3px;overflow:hidden"><div style="width:' + pc + '%;height:100%;background:#ef9f27"></div></div>' +
-    '<div style="font-size:12px;color:#6b7280">' + (nx ? '次の「' + nx[0] + '」まで あと ' + lvNext(L).toLocaleString() + ' XP' : '最高位に到達') + '</div></div>' + boost +
-    '<button class="btn sm" data-act="lvgun" style="flex:none;color:' + LV_GOLD + ';border-color:#ba7517">🏯 軍団' + (S.lvOpen ? ' ▴' : ' ▾') + '</button></div>' +
-    (showXp ? '<div style="font-size:12px;color:#6b7280;margin-top:7px;border-top:0.5px solid #e6dcc0;padding-top:5px">' + lastTxt + '　｜　期限内 連続 ' + L.streak + '日（あと' + toB + '日で +20' + (td <= LV_BOOST_END ? '×2' : '') + '）</div>' : '') + gun + '</div>';
+  return '<div style="border:1.5px solid #ba7517;background:#fffdf7;border-radius:10px;padding:8px 12px">' +
+    '<div style="display:flex;align-items:center;gap:9px">' + lvBadge(L.rank, 40) +
+    '<div style="flex:1;min-width:0"><div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap"><b style="font-size:14px;color:' + LV_GOLD + '">' + (own ? '' : esc(shortName(resById(rid) || { name: '' })) + '殿　') + LV_RANKS[L.rank][0] + '</b>' + (showXp ? '<span style="font-size:11.5px;color:#6b7280">累計 ' + L.xp.toLocaleString() + ' XP</span>' : '') + boost + '</div>' +
+    '<div style="height:7px;background:#eef0f4;border-radius:4px;margin:5px 0 3px;overflow:hidden"><div style="width:' + pc + '%;height:100%;background:#ef9f27"></div></div>' +
+    '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:#6b7280"><span>' + (nx ? '次の「' + nx[0] + '」まで あと ' + lvNext(L).toLocaleString() + ' XP' : '最高位に到達') + '</span><button class="btn sm" data-act="lvgun" style="margin-left:auto;flex:none;padding:1px 8px;font-size:11.5px;color:' + LV_GOLD + ';border-color:#ba7517">🏯 軍団' + (S.lvOpen ? ' ▴' : ' ▾') + '</button></div></div></div>' +
+    (showXp ? '<div style="font-size:11.5px;color:#6b7280;margin-top:6px;border-top:0.5px solid #e6dcc0;padding-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + lastTxt + '｜ 連続 ' + L.streak + '日（あと' + toB + '日で +20' + bx + '）</div>' : '') + '</div>';
+}
+function lvGunHTML(rid) {
+  if (!S.lvOpen || isBossRid(rid) || (rid !== S.me && !canViewAll())) return '';
+  const own = rid === S.me, rows = staffList().filter((r) => !isBossRid(r.id) && Object.keys(S.entries[r.id] || {}).length).map((r) => ({ r, L: lvOf(r.id) })).sort((a, b) => b.L.xp - a.L.xp);
+  return '<div style="border:1px solid #e6dcc0;background:#fffdf7;border-radius:10px;padding:8px 12px;margin:0 0 8px"><b style="color:' + LV_GOLD + ';font-size:13px">🏯 軍団（皆の位）</b><div style="display:grid;grid-template-columns:minmax(0,1fr) 80px 120px;gap:4px 8px;font-size:12.5px;align-items:center;margin-top:6px"><span style="color:#8a8f9c;font-size:11.5px">名前</span><span style="color:#8a8f9c;font-size:11.5px">位</span><span style="color:#8a8f9c;font-size:11.5px;text-align:right">次の位まで</span>' +
+    rows.map(({ r, L: x }) => '<span><i class="dot" style="background:' + colorOf(r.id) + '"></i> ' + esc(r.name) + (r.id === rid ? '<span style="color:#854f0b;font-size:11px">（' + (own ? 'あなた' : '表示中') + '）</span>' : '') + '</span><span style="font-weight:800;color:' + LV_GOLD + '">' + LV_RANKS[x.rank][0] + '</span><span style="text-align:right">' + (LV_RANKS[x.rank + 1] ? 'あと ' + lvNext(x).toLocaleString() : '最高位') + (isAdmin() ? '<span style="color:#8a8f9c;font-size:11px">（' + x.xp.toLocaleString() + '）</span>' : '') + '</span>').join('') +
+    '</div><div style="font-size:11.5px;color:#8a8f9c;margin-top:6px">位の高い順。位は下がりませぬ。くわしくは兵法書 第11章。</div></div>';
 }
 /* 昇進のお知らせ（軍師の特別欄）：位が上がったら出す。承知で nippo/lvack/{rid} に位の番号を残す */
 function lvPromoHTML(rid, own) {
@@ -2500,7 +2503,7 @@ function heihoHTML() {
     HEIHO_S('第10章　我が君の閲覧印 <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>我が君が日誌をご覧になると、その日に<b>「閲」の朱印（我が君 閲覧済み）</b>が付きまする。日誌の上に出ますゆえ、確かめてくだされ。</p>' +
       HEIHO_H('印が付く日') + '<ul><li>印が付くのは、<b>仕上がった日</b>だけにございます。前の日まで・休みの日でない・記録がある・未入力が合計15分以内（★と同じ決まり）の日です。</li><li>未入力が残っている日は、我が君がご覧になっても印は付きませぬ。埋めた後に、改めてご覧いただいたときに付きまする。</li><li>一度付いた印は、あとで記録を直しても消えませぬ。</li><li>印の横には我が君のひと言（あいわかった・しかと見届けた・大儀であった・うむ、見たぞ）が添えられまする。</li></ul>' +
       HEIHO_H('心得') + '<p>我が君は、折を見てご覧になります。<b>印が付いていなくとも、見ていないとは限りませぬ。</b>お忙しい時期は、まとめてご覧になることもございます。印の有る無しを気にするより、毎日きちんと仕上げておくことが何よりの備えにございます。</p>') +
-    HEIHO_S('第11章　日誌郎レベル <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>毎日きちんと日誌を付け続けた将は、<b>位が上がって</b>まいります。日誌郎の上の金色の枠に、今の位と次の位までの経験値が出まする。</p>' +
+    HEIHO_S('第11章　日誌郎レベル <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>', '<p>毎日きちんと日誌を付け続けた将は、<b>位が上がって</b>まいります。タイムテーブルの下、「⏱ 時間の内訳」の右の金色の枠に、今の位と次の位までの経験値が出まする。</p>' +
       HEIHO_H('経験値の付き方（1日ごと）') + HEIHO_T(['こんなとき', '経験値'], [['期限内に仕上げた（翌営業日の17:00までに勤務時間が埋まった。未入力15分以内）', '+10'], ['その日のうちに仕上げた', '+5'], ['抜けなし（会社・作業区分の未入力が0件、15分以上の記録にはメモあり）', '+5'], ['期限内が5営業日続いた（休みの日は数えず、続きも切れませぬ）', '+20']]) +
       HEIHO_H('初陣の特例') + '<p><b>3月31日までは経験値が2倍</b>にございます。12月9日の分から数えておりますゆえ、これまできちんと付けてきた将は、すでに位が上がっておりまする。</p>' +
       HEIHO_H('位の一覧') + HEIHO_T(['位', '必要な経験値（累計）'], [['兵卒', '0'], ['伍長', '100'], ['什長', '400'], ['百人将', '1,200'], ['千人将', '2,500'], ['校尉', '4,500'], ['将軍', '8,000'], ['大将軍', '12,000']]) +
