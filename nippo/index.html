@@ -2081,9 +2081,12 @@ function lvOf(rid) {
   /* 岡村由樹子さんは週2日・4時間の勤務：記録がある日（出勤した日）だけ数え、1日の経験値は2.5倍、連続は2日ごとに+20（常勤と同じ速さで位が上がる） */
   const part = /由樹子/.test(String((resById(rid) || {}).name || '')), N = part ? 2 : 5;
   const t = today(), out = { xp: 0, days: [], streak: 0, part, N }; let st = 0;
+  /* 岡村由樹子さんの記入期限は「翌営業日」ではなく「次に出勤した日（記録のある次の日）の17:00」。次の出勤がまだなら期限前として扱う */
+  const att = part ? Object.keys(S.entries[rid] || {}).filter((x) => dayEntries(rid, x).some((e) => !e.tentative)).sort() : [];
+  const dueOf = (d) => { if (!part) return kDue(d); const nx = att.find((x) => x > d); return nx ? new Date(nx + 'T17:00:00').getTime() : Infinity; };
   for (let d = K_START; d <= t; d = addDays(d, 1)) {
     if (isOffDay(d) || fullLeave(rid, d)) continue;
-    const E = dayEntries(rid, d).filter((e) => !e.tentative), n = E.length, dl = kDue(d), pend = Date.now() < dl;
+    const E = dayEntries(rid, d).filter((e) => !e.tentative), n = E.length, dl = dueOf(d), pend = Date.now() < dl;
     if (part && !n) continue;
     const on = n > 0 && lvGap(rid, d, E, dl) <= K_GAP_OK;
     if (!on && pend) break;   /* まだ期限前で仕上がっていない日（今日など）は、ここで数えるのをやめる */
@@ -2102,7 +2105,6 @@ function lvBadge(rank, sz) { return '<div style="flex:none;width:' + sz + 'px;he
 /* 時間の内訳（左）とレベル（右）を一行に。軍団の一覧はその下に横いっぱい。幅が狭いと上下2段 */
 const tlRowHTML = (a, b, g) => b ? '<div class="tlrow">' + a + b + '</div>' + (g || '') : a;
 function lvHTML(rid) {
-  if (isBossRid(rid)) return '';
   const own = rid === S.me; if (!own && !canViewAll()) return '';
   const L = lvOf(rid), nx = LV_RANKS[L.rank + 1], cur = LV_RANKS[L.rank][1], showXp = own || isAdmin();
   const pc = nx ? Math.max(0, Math.min(100, Math.round((L.xp - cur) / (nx[1] - cur) * 100))) : 100;
@@ -2119,10 +2121,10 @@ function lvHTML(rid) {
     (showXp ? '<div style="font-size:11.5px;color:#6b7280;margin-top:6px;border-top:0.5px solid #e6dcc0;padding-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + lastTxt + '｜ 連続 ' + L.streak + '日（あと' + toB + '日で +20' + bx + '）</div>' : '') + '</div>';
 }
 function lvGunHTML(rid) {
-  if (!S.lvOpen || isBossRid(rid) || (rid !== S.me && !canViewAll())) return '';
-  const own = rid === S.me, rows = staffList().filter((r) => !isBossRid(r.id) && Object.keys(S.entries[r.id] || {}).length).map((r) => ({ r, L: lvOf(r.id) })).sort((a, b) => b.L.xp - a.L.xp);
+  if (!S.lvOpen || (rid !== S.me && !canViewAll())) return '';
+  const own = rid === S.me, rows = staffList().filter((r) => Object.keys(S.entries[r.id] || {}).length).map((r) => ({ r, L: lvOf(r.id) })).sort((a, b) => b.L.xp - a.L.xp);
   return '<div style="border:1px solid #e6dcc0;background:#fffdf7;border-radius:10px;padding:8px 12px;margin:0 0 8px"><b style="color:' + LV_GOLD + ';font-size:13px">🏯 軍団（皆の位）</b><div style="display:grid;grid-template-columns:minmax(0,1fr) 80px 120px;gap:4px 8px;font-size:12.5px;align-items:center;margin-top:6px"><span style="color:#8a8f9c;font-size:11.5px">名前</span><span style="color:#8a8f9c;font-size:11.5px">位</span><span style="color:#8a8f9c;font-size:11.5px;text-align:right">次の位まで</span>' +
-    rows.map(({ r, L: x }) => '<span><i class="dot" style="background:' + colorOf(r.id) + '"></i> ' + esc(r.name) + (r.id === rid ? '<span style="color:#854f0b;font-size:11px">（' + (own ? 'あなた' : '表示中') + '）</span>' : '') + '</span><span style="font-weight:800;color:' + LV_GOLD + '">' + LV_RANKS[x.rank][0] + '</span><span style="text-align:right">' + (LV_RANKS[x.rank + 1] ? 'あと ' + lvNext(x).toLocaleString() : '最高位') + (isAdmin() ? '<span style="color:#8a8f9c;font-size:11px">（' + x.xp.toLocaleString() + '）</span>' : '') + '</span>').join('') +
+    rows.map(({ r, L: x }) => '<span><i class="dot" style="background:' + colorOf(r.id) + '"></i> ' + esc(r.name) + (isBossRid(r.id) ? '<span style="color:#854f0b;font-size:11px">（我が君）</span>' : '') + (r.id === rid ? '<span style="color:#854f0b;font-size:11px">（' + (own ? 'あなた' : '表示中') + '）</span>' : '') + '</span><span style="font-weight:800;color:' + LV_GOLD + '">' + LV_RANKS[x.rank][0] + '</span><span style="text-align:right">' + (LV_RANKS[x.rank + 1] ? 'あと ' + lvNext(x).toLocaleString() : '最高位') + (isAdmin() ? '<span style="color:#8a8f9c;font-size:11px">（' + x.xp.toLocaleString() + '）</span>' : '') + '</span>').join('') +
     '</div><div style="font-size:11.5px;color:#8a8f9c;margin-top:6px">位の高い順。位は下がりませぬ。くわしくは兵法書 第11章。</div></div>';
 }
 /* 昇進のお知らせ（軍師の特別欄）：位が上がったら出す。承知で nippo/lvack/{rid} に位の番号を残す */
@@ -2513,7 +2515,7 @@ function heihoHTML() {
       HEIHO_H('経験値の付き方（1日ごと）') + HEIHO_T(['こんなとき', '経験値'], [['期限内に仕上げた（翌営業日の17:00までに勤務時間が埋まった。未入力15分以内）', '+10'], ['その日のうちに仕上げた', '+5'], ['抜けなし（会社・作業区分の未入力が0件、15分以上の記録にはメモあり）', '+5'], ['期限内が5営業日続いた（休みの日は数えず、続きも切れませぬ）', '+20']]) +
       HEIHO_H('初陣の特例') + '<p><b>3月31日までは経験値が2倍</b>にございます。12月9日の分から数えておりますゆえ、これまできちんと付けてきた将は、すでに位が上がっておりまする。</p>' +
       HEIHO_H('位の一覧') + HEIHO_T(['位', '必要な経験値（累計）'], [['兵卒', '0'], ['伍長', '100'], ['什長', '400'], ['百人将', '1,200'], ['千人将', '2,500'], ['校尉', '4,500'], ['将軍', '8,000'], ['大将軍', '12,000']]) +
-      '<ul><li>岡村由樹子殿は週2日・4時間のお勤めゆえ、<b>出勤した日（記録のある日）だけ</b>を数え、1日の経験値は<b>2.5倍</b>、連続は<b>2日ごとに+20</b>といたします。常勤の将と同じ速さで位が上がりまする。</li><li><b>位は下がりませぬ。</b>期限を過ぎた日は経験値が付かないだけにございます。</li><li>「🏯 軍団」を押すと、皆の位が並びまする。経験値の細かい数字は、ご本人と我が君だけに見えまする。</li><li>昇進すると、軍師の欄に「昇進のお知らせ」が届きまする。</li></ul>') +
+      '<ul><li>岡村由樹子殿は週2日・4時間のお勤めゆえ、<b>出勤した日（記録のある日）だけ</b>を数え、記入の期限は<b>次に出勤した日の17:00</b>、1日の経験値は<b>2.5倍</b>、連続は<b>2日ごとに+20</b>といたします。常勤の将と同じ速さで位が上がりまする。</li><li><b>位は下がりませぬ。</b>期限を過ぎた日は経験値が付かないだけにございます。</li><li>「🏯 軍団」を押すと、皆の位が並びまする。経験値の細かい数字は、ご本人と我が君だけに見えまする。</li><li>昇進すると、軍師の欄に「昇進のお知らせ」が届きまする。</li></ul>') +
     HEIHO_S('困ったときは', HEIHO_T(['こんなとき', 'こうしてくだされ'], [['どの作業区分か迷う', '記録の画面の「❓ 迷ったら」を押す。やったことを一言打てば例が出て、押せばその区分が選ばれまする'], ['作業区分が選択肢に出てこない', 'クライアント欄を確かめる。お客さんを選んだときと「結びつかない業務」を選んだときで、並ぶ区分が違いまする'], ['我が君に伝えたいことを、メモや宿題に書いてしまった', '記録を開き直し、「📨 我が君へご報告」の欄に書き直して保存'], ['ご報告を間違えて送った', '記録を開き、ご報告欄を直して保存（「（修正）」付きで届き直します）。消すなら欄を空にして保存'], ['宿題が片付いたのに消えない', '軍師の欄の「宿題」の札で、その宿題の☐に印を付ける'], ['功績録が🔒のまま開かない', 'その日の日誌を、終業時刻（17:00）まで付ける'], ['マイ定型を消したい・並べ替えたい', '記録の画面の「✏ 編集」から「✕」「↑」'], ['よく使う言葉に誤字が出る', '誤字のメモを直せば、次から出なくなります']]) + '<p>それでも分からぬことがあれば、我が君へご報告欄から「その他」でお尋ねくだされ。わたくしも、我が君も、皆さまのお力になりとうございます。</p>');
 }
 function heihoModal() {
