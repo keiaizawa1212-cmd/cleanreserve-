@@ -88,7 +88,9 @@ table.t .num{text-align:right;white-space:nowrap}
 .lunch span{white-space:nowrap}.tl-row.multi .lunch{top:3px;bottom:3px}.tl-row.compact .lunch span{display:none}
 .gap{position:absolute;top:8px;bottom:8px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:11px;font-weight:700}
 .gap span{white-space:nowrap;padding:0 2px}
-.gap-miss{background:repeating-linear-gradient(135deg,#fee2e2 0 6px,#fff5f5 6px 12px);border:1.5px dashed #dc2626;color:#b91c1c}
+.gap-miss{top:0!important;bottom:0!important;border-radius:0;background:repeating-linear-gradient(135deg,rgba(220,38,38,.10) 0 6px,transparent 6px 12px);color:#b91c1c;cursor:crosshair;align-items:flex-start;justify-content:flex-start}
+.gap-miss span{font-size:10.5px;font-weight:600;padding:2px 4px;opacity:.85}
+.gap-miss:hover{filter:none;box-shadow:none;background:repeating-linear-gradient(135deg,rgba(220,38,38,.16) 0 6px,transparent 6px 12px)}
 .gap-free{background:#f6f7fb;border:1px dashed #b8bfcf;color:#6b7280}
 .gap:hover{filter:brightness(.95);box-shadow:0 0 0 2px #1a46d8}
 .tl-row.multi .gap{top:3px;bottom:3px}.tl-row.compact .gap span{display:none}
@@ -370,7 +372,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -597,10 +599,11 @@ const MAX_RANGE = 62;   // 範囲表示は最大2か月分
 const rangeDays = () => { if (!S.dateTo || S.dateTo <= S.date) return [S.date]; const out = []; let d = S.date; while (d <= S.dateTo && out.length < MAX_RANGE) { out.push(d); d = addDays(d, 1); } return out; };
 const shortDate = (s) => { const d = new Date(s + 'T00:00:00'); return (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）'; };
 /* 空き時間をタイムラインに出す（押すとその時間ぴったりで記録できる） */
+const gapDur = ([a, b]) => { const m = b - a, h = Math.floor(m / 60), r = m % 60; return (h ? h + 'h' : '') + (r ? r + 'm' : (h ? '' : '0m')); };
 function gapsHTML(rid, d) {
   const g = dayGaps(rid, d), span = (H1 - H0) * 60, clip = ([a, b]) => [Math.max(a, H0 * 60), Math.min(b, H1 * 60)];
   const one = (iv, cls, tip) => { const [a, b] = clip(iv); if (b <= a) return ''; return '<div class="gap ' + cls + '" data-act="gapnew" data-s="' + iv[0] + '" data-e="' + iv[1] + '" data-date="' + d + '" style="left:' + ((a - H0 * 60) / span * 100) + '%;width:' + ((b - a) / span * 100) + '%" title="' + tip + gapLabel(iv) + '（押すとこの時間で記録）"><span>' + gapLabel(iv) + '</span></div>'; };
-  return g.miss.map((iv) => one(iv, 'gap-miss', '未入力 ')).join('') + g.extra.map((iv) => one(iv, 'gap-free', '空き ')).join('');
+  return g.miss.map((iv) => one(iv, 'gap-miss', '未入力 ').replace('<span>' + gapLabel(iv) + '</span>', '<span>未入力 ' + gapDur(iv) + '</span>')).join('') + g.extra.map((iv) => one(iv, 'gap-free', '空き ')).join('');
 }
 function blocksHTML(rid, list) {
   return list.map((e) => {
@@ -2518,6 +2521,26 @@ function horenIntroHTML(t) {
   const i = t.indexOf('。'); if (i < 0 || i === t.length - 1) return t;
   return t.slice(0, i + 1) + '<details style="margin-top:2px"><summary style="cursor:pointer;color:#6d28d9;font-weight:700;list-style:none">▸ 軍師の前口上</summary><div style="line-height:1.7;background:#f7f3e6;border-radius:8px;padding:6px 9px;margin-top:4px;color:#4a4f5e">' + t.slice(i + 1) + '</div></details>';
 }
+/* 軍師の特別欄：nippo/special/{id} = { to: 'all' か rid, t: 本文, from: 'YYYY-MM-DD'（この日から出す）, at, ack: { rid: 承知した日 } }
+   いつもの雑談とは別枠。承知を押すと灰色にたたんで残す。相澤さん（我が君）の画面には、出しているものと承知の数を出す */
+function specialHTML(rid, BOSS, own, fx) {
+  const td = today(), staff = staffList().filter((r) => !isBossRid(r.id));
+  const L = Object.entries(S.special || {}).map(([id, x]) => ({ id, ...x })).filter((x) => x && x.t && (x.from || '') <= td).sort((a, b) => (b.from || '').localeCompare(a.from || '') || (b.at || 0) - (a.at || 0));
+  if (BOSS) {
+    const xs = L.filter((x) => (x.from || '') >= addDays(td, -30)); if (!xs.length) return '';
+    return '<div style="border:1px solid #f0d39a;background:#fffaf0;border-radius:10px;padding:8px 12px;margin-top:8px;font-size:12.5px"><b style="color:#633806">🏯 軍師の特別欄（出しているもの）</b>' +
+      xs.map((x) => { const to = x.to === 'all' ? staff : staff.filter((r) => r.id === x.to), ok = to.filter((r) => (x.ack || {})[r.id]);
+        return '<div style="border-top:1px solid #f3e6c4;padding:5px 0;margin-top:4px"><span class="chip">' + (x.to === 'all' ? '皆へ' : esc(shortName(resById(x.to) || { name: '' })) + 'さんへ') + '</span> <span style="color:#8a7a2e">' + esc(x.from || '') + '〜</span>　承知 <b>' + ok.length + ' / ' + to.length + '</b>' + (ok.length < to.length && x.to === 'all' ? '<span style="color:#8a8f9c">（まだ：' + to.filter((r) => !(x.ack || {})[r.id]).map((r) => esc(shortName(r))).join('・') + '）</span>' : '') +
+          '<div style="color:#5c6270;white-space:pre-wrap;line-height:1.6;margin-top:2px">' + esc(x.t).slice(0, 120) + (x.t.length > 120 ? '…' : '') + '</div></div>'; }).join('') + '</div>';
+  }
+  const mine = L.filter((x) => x.to === 'all' || x.to === rid); if (!mine.length) return '';
+  const un = mine.filter((x) => !(x.ack || {})[rid]), rd = mine.filter((x) => (x.ack || {})[rid]);
+  const box = (x) => '<div style="border:1.5px solid #ef9f27;background:#faeeda;border-radius:10px;padding:10px 12px;margin-top:8px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><b style="color:#633806">🏯 軍師より（' + (x.to === 'all' ? '皆へ' : esc(shortName(resById(rid) || { name: '' })) + '殿へ') + '）</b><span style="font-size:11.5px;color:#854f0b">' + esc((x.from || '').slice(5).replace('-', '/')) + '</span></div>' +
+    '<div style="line-height:1.8;color:#412402;white-space:pre-wrap;font-size:13.5px">' + esc(fx(x.t)) + '</div>' +
+    '<div style="text-align:right;margin-top:6px">' + (own ? '<button class="btn sm" data-act="spack" data-id="' + esc(x.id) + '" style="color:#633806;border-color:#ba7517">☐ 承知しました</button>' : '<span style="font-size:11.5px;color:#8a7a2e">本人はまだ承知していません</span>') + '</div></div>';
+  const line = (x) => '<div style="border:1px solid #e3e5ee;background:#f7f7f9;border-radius:8px;padding:6px 10px;margin-top:6px;color:#6b7280;font-size:12.5px;display:flex;gap:8px;justify-content:space-between"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🏯 軍師より（' + (x.to === 'all' ? '皆へ' : '特別') + '）　' + esc(fx(x.t).replace(/\s+/g, ' ').slice(0, 60)) + '</span><span style="flex:none">☑ 承知 ' + esc(String((x.ack || {})[rid]).slice(5).replace('-', '/')) + '</span></div>';
+  return un.map(box).join('') + rd.slice(0, 2).map(line).join('') + (rd.length > 2 ? '<details style="margin-top:4px;font-size:12px;color:#6b7280"><summary style="cursor:pointer">これまでの特別なお言葉（' + (rd.length - 2) + '件）</summary>' + rd.slice(2).map(line).join('') + '</details>' : '');
+}
 function horenHTML(rid, days, list) {
   const t = today(), past = days.filter((d) => d <= t);
   if (!past.length) return '';
@@ -2535,6 +2558,7 @@ function horenHTML(rid, days, list) {
   return '<div class="panel pad" style="border:1px solid #e6dcc0;background:#fffdf7">' +
     '<div style="display:flex;gap:12px;align-items:center">' + HOREN_SVG +
     '<div><div style="font-size:14px;font-weight:800">' + c.nm + '<span style="font-size:11px;font-weight:700;color:#8a7a2e;margin-left:6px">' + horenSyncLabel() + '</span></div><div style="font-size:12px;color:#5c6270">' + (BOSS ? '' : (isDay ? 'この日' : 'この期間') + 'の') + (BOSS ? '我が君、' + (isDay ? days[0].slice(5).replace('-', '/') + 'の' : 'この期間の') + '各将の日報を総括し、奏上いたします。' : horenIntroHTML(fx(c.open) + ((HOREN_INTRO_EXTRA.find(([re]) => re.test(String((resById(rid) || {}).name || ''))) || [0, ''])[1]))) + '</div></div></div>' + (isDay ? kojoLineHTML(BOSS ? S.me : rid, days[0], BOSS) : '') + (BOSS ? '' : horenDefsHTML(rid)) +
+    specialHTML(rid, BOSS, own, fx) +
     (BOSS ? repBossHTML() : '') +
     '<div style="text-align:right;font-size:11.5px;color:#8a7a2e;margin-top:4px">' + (own ? '読み終えたら「読んだ」を押してください' : '本人の既読') + '：' + nRead + ' / ' + all.length + '</div>' +
     all.map(([k, tt, p]) => { const id = hk(tt + '|' + p), done = rAll || !!rd[id]; return '<div style="display:flex;gap:10px;padding:8px 0;border-top:1px solid #f0ead8;margin-top:6px' + (done ? ';opacity:.45;filter:grayscale(1)' : '') + '"><span style="flex:none;font-size:11.5px;font-weight:800;padding:2px 9px;border-radius:999px;height:fit-content;background:' + LC[k] + '">' + L[k] + '</span><div style="flex:1"><b style="display:block;font-size:13.5px;margin-bottom:2px">' + tt + '</b><div style="font-size:12.5px;color:#5c6270;line-height:1.6">' + p + '</div></div>' +
@@ -2807,6 +2831,7 @@ document.addEventListener('click', async (ev) => {
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
   if (a === 'dlchk') { const id = t.dataset.id, jz = t.dataset.jz === '1', cur = jz ? (S.dlDone || {})[id] : ((S.dl || {})[id] || {}).done; try { await set(ref(db, jz ? 'master/dlDone/' + id : 'master/deadlines/' + id + '/done'), cur ? null : today()); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
+  if (a === 'spack') { const id = t.dataset.id; try { await set(ref(db, ROOT + '/special/' + id + '/ack/' + S.me), today()); toast('承知しました'); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
   if (a === 'tbopen') { S.tbOpen = S.tbOpen === t.dataset.k ? null : t.dataset.k; S.tbGrp = {}; render(); return; }
   if (a === 'tbgrp') { const k = t.dataset.k, cur = (S.tbGrp || {})[k]; S.tbGrp = S.tbGrp || {}; const el = t.nextElementSibling; S.tbGrp[k] = cur !== undefined ? !cur : !(el && el.dataset && (el.dataset.act === 'edit' || el.dataset.act === 'tbgo')); render(); return; }
   if (a === 'tbgo') { S.date = t.dataset.date; S.dateTo = ''; render(); window.scrollTo(0, 0); return; }
@@ -3024,8 +3049,8 @@ function afterRender() {
     const show = (a, b) => { const lo = Math.min(a, b), hi = Math.max(a, b) + 1; box.style.display = ''; box.style.left = (lo / nSlots * 100) + '%'; box.style.width = ((hi - lo) / nSlots * 100) + '%'; };
     tr.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('.blk') || ev.target.closest('.lunch')) return;
-      const onGap = !!ev.target.closest('.gap');
-      if (onGap && ev.pointerType !== 'mouse') return;   /* 携帯で空き・未入力を押したときは、これまでどおり押した帯の時間で記録 */
+      const gEl = ev.target.closest('.gap'), onGap = !!gEl, gEnd = gEl ? +gEl.dataset.e : 0, gSt = gEl ? +gEl.dataset.s : 0;
+      /* 未入力・空きの下地は、押した所から30分（下地の終わりまで）で開く。ドラッグなら選んだ範囲 */
       /* 携帯（指）：スクロールと区別するため、動かさずに軽く1回タップしたときだけ記録画面を開く */
       if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
         const x0 = ev.clientX, y0 = ev.clientY, t0 = Date.now(); let ok = true;
@@ -3034,7 +3059,7 @@ function afterRender() {
           window.removeEventListener('pointermove', tm); window.removeEventListener('pointerup', tend); window.removeEventListener('pointercancel', tc);
           if (!ok || Date.now() - t0 > 600) return;
           const a2 = slotAt(x0); show(a2, a2); setTimeout(() => { box.style.display = 'none'; }, 250);
-          const s2 = H0 * 60 + a2 * SLOT; openNew(s2, s2 + 60, date);
+          const s2 = Math.max(H0 * 60 + a2 * SLOT, onGap ? gSt : 0); if (onGap) S.gapDragAt = Date.now(); openNew(s2, onGap ? Math.max(s2 + SLOT, Math.min(s2 + 30, gEnd)) : s2 + 60, date);
         };
         const tc = () => { ok = false; window.removeEventListener('pointermove', tm); window.removeEventListener('pointerup', tend); window.removeEventListener('pointercancel', tc); };
         window.addEventListener('pointermove', tm); window.addEventListener('pointerup', tend); window.addEventListener('pointercancel', tc);
@@ -3045,9 +3070,8 @@ function afterRender() {
       const up = () => {
         window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
         const lo = Math.min(a, b), hi = Math.max(a, b) + 1;
-        if (onGap && !moved) { box.style.display = 'none'; return; }   /* 未入力・空きの帯を押しただけ → 帯の時間で記録（クリック側で処理） */
         if (onGap) S.gapDragAt = Date.now();
-        const s = H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : s + 60;
+        const s = onGap && !moved ? Math.max(H0 * 60 + lo * SLOT, gSt) : H0 * 60 + lo * SLOT, e = moved ? H0 * 60 + hi * SLOT : onGap ? Math.max(s + SLOT, Math.min(s + 30, gEnd)) : s + 60;
         openNew(s, e, date);
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
