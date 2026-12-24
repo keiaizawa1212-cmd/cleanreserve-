@@ -110,6 +110,7 @@ table.t .num{text-align:right;white-space:nowrap}
 .kpi .v{font-size:21px;font-weight:800}
 .kpi .l{font-size:12px;color:var(--sub)}
 .bad td{background:#fdecea}
+.sealrow{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin:-4px 0 8px}.sealrow>div{margin:0!important}
 .tlrow{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px;align-items:stretch;margin:6px 0 8px}.tlrow>div{margin:0!important}@media (max-width:760px){.tlrow{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2f3a;color:#fff;font-size:13px;font-weight:700;padding:9px 18px;border-radius:999px;z-index:99;opacity:0;transition:.25s;pointer-events:none}
 .toast.on{opacity:1}
@@ -373,7 +374,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -717,12 +718,32 @@ function tbandHTML(rid, days) {
 const seenMiss = (rid, d) => dayGaps(rid, d).miss.reduce((x, [a, b]) => x + b - a, 0);
 const seenDone = (rid, d) => d < today() && !isOffDay(d) && dayEntries(rid, d).length > 0 && seenMiss(rid, d) <= 15;
 /* 閲覧印：昔ふうの白抜きの角印（朱をくすませ、縁をかすれさせる） */
-const SEAL = (z) => '<svg width="' + z + '" height="' + z + '" viewBox="0 0 56 56" style="flex:none;transform:rotate(-4deg);vertical-align:middle"><defs><filter id="etsuWorn" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="8" result="s"/><feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.5" result="m"/><feComposite in="d" in2="m" operator="in"/></filter></defs><g filter="url(#etsuWorn)"><rect x="3" y="3" width="50" height="50" rx="3" fill="#b8312a"/><text x="28" y="40" text-anchor="middle" font-family="\'Yu Mincho\',\'Hiragino Mincho ProN\',serif" font-size="34" font-weight="700" fill="#faf5ea">閲</text></g></svg>';
+const SEAL = (z) => '<svg width="' + z + '" height="' + z + '" viewBox="0 0 56 56" style="flex:none;transform:rotate(-4deg);vertical-align:middle"><defs><filter id="etsuWorn" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="8" result="s"/><feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.55" result="m"/><feComposite in="d" in2="m" operator="in"/></filter></defs><g filter="url(#etsuWorn)"><rect x="3" y="3" width="50" height="50" rx="3" fill="#b8312a"/><text x="28" y="40" text-anchor="middle" font-family="\'Yu Mincho\',\'Hiragino Mincho ProN\',serif" font-size="34" font-weight="700" fill="#faf5ea">閲</text></g></svg>';
 const ETSU = '<span style="display:inline-block;margin-right:6px;vertical-align:-5px">' + SEAL(20) + '</span>';
 const KNUM = (n) => { const d = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']; return n < 10 ? d[n] : (n >= 20 ? d[Math.floor(n / 10)] : '') + '十' + d[n % 10]; };
 const kanjiDate = (ms) => { const t = new Date(ms); return KNUM(t.getMonth() + 1) + '月' + KNUM(t.getDate()) + '日'; };
 const MINCHO = "font-family:'Yu Mincho','Hiragino Mincho ProN',serif";
 const sealCard = (word, ms, note) => '<div style="display:flex;margin:-4px 0 8px"><div style="display:inline-flex;align-items:center;gap:14px;background:#faf5ea;border:1px solid #e6dcc0;border-radius:6px;padding:8px 16px 8px 10px">' + SEAL(52) + '<div style="color:#4a2a1a"><div style="' + MINCHO + ';font-size:18px;letter-spacing:2px">' + esc(word) + '</div><div style="' + MINCHO + ';font-size:11.5px;color:#8a6d5a">我が君 閲覧済み　' + kanjiDate(ms) + (note ? '<span style="font-family:inherit;color:#a8957f">　' + note + '</span>' : '') + '</div></div></div></div>';
+/* ===== 出師の表（当面の予定の高札）：閲覧印の右に出す。項目はここで書き換える。
+   「新たなる縁の兆し」は受け持ちを望む者が名乗り出る（nippo/suishi/en/{rid}）。献策は nippo/kensaku/{id} = { by, item, text, at }。我が君は献策の一覧を見る */
+const SUISHI = [['ma', '軍議の間の移転', '正月に陣立て（配置の図）を考える'], ['jin', '人材登用', '在野に良き将あらば、登用する'], ['en', '新たなる縁の兆し', '伊藤明日香殿の旗揚げ（開業）、小川先生（歯科医）との縁']];
+function suishiHTML() {
+  const boss = isAdmin(), en = ((S.suishi || {}).en) || {}, named = Object.keys(en).filter((k) => resById(k)).sort((a, b) => en[a] - en[b]), me = !!en[S.me];
+  const KS = Object.entries(S.kensaku || {}).map(([id, x]) => ({ id, ...x })).filter((x) => x && x.text).sort((a, b) => (b.at || 0) - (a.at || 0));
+  const item = ([k, t, sub]) => '<div><div style="font-size:15.5px;letter-spacing:1px">一、' + esc(t) + '</div><div style="font-size:12px;color:#8a6d5a;padding-left:1.2em">' + esc(sub) + '</div>' +
+    (k === 'en' ? '<div style="padding-left:1.2em;margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">' + (boss ? '' : '<button class="btn sm" data-act="sname" style="padding:1px 9px;font-size:12px;color:#633806;border-color:#ba7517">' + (me ? '✋ 名乗り済み（取り消す）' : '✋ 名乗り出る') + '</button>') + '<span style="font-size:11.5px;color:#8a6d5a">' + (named.length ? '名乗り：' + named.map((r) => esc(shortName(resById(r))) + '殿').join('・') : 'まだ名乗りはございませぬ') + '</span></div>' : '') + '</div>';
+  const nm = (x) => esc(shortName(resById(x.by) || { name: '?' })), it = (x) => ((SUISHI.find(([k]) => k === x.item) || [0, 'その他'])[1]);
+  const md = (ms) => { const t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate(); };
+  const form = !S.ksOpen ? '' : boss
+    ? '<div style="border-top:1px dashed #d8c9a3;padding-top:6px;font-size:12.5px">' + (KS.length ? KS.map((x) => '<div style="padding:4px 0;border-bottom:1px solid #efe6cf"><b>' + nm(x) + '殿</b> <span class="chip">' + esc(it(x)) + '</span> <span style="color:#a8957f;font-size:11.5px">' + md(x.at) + '</span><div style="white-space:pre-wrap;line-height:1.6;font-family:system-ui,sans-serif">' + esc(x.text) + '</div></div>').join('') : '<span style="color:#8a6d5a">まだ献策はございませぬ</span>') + '</div>'
+    : '<div style="border-top:1px dashed #d8c9a3;padding-top:6px;display:flex;flex-direction:column;gap:5px;font-family:system-ui,sans-serif"><select class="input" id="ksItem" style="font-size:12.5px">' + SUISHI.map(([k, t]) => '<option value="' + k + '">' + esc(t) + '</option>').join('') + '<option value="etc">その他</option></select><textarea class="input" id="ksText" rows="3" placeholder="案や意見を書いてくだされ（我が君に届きます）" style="font-size:12.5px"></textarea><div style="text-align:right"><button class="btn sm" data-act="ksopen">やめる</button> <button class="btn sm primary" data-act="kssend">献策する</button></div></div>';
+  return '<div style="display:inline-flex;align-items:stretch;background:#faf5ea;border:1px solid #e6dcc0;border-radius:6px;overflow:hidden;min-width:340px;max-width:620px">' +
+    '<div style="writing-mode:vertical-rl;background:#4a2a1a;color:#faf5ea;' + MINCHO + ';font-size:14px;letter-spacing:4px;padding:8px 7px;text-align:center">出師の表</div>' +
+    '<div style="flex:1;padding:8px 14px;color:#4a2a1a;display:flex;flex-direction:column;gap:6px;' + MINCHO + '">' + SUISHI.map(item).join('') +
+    '<div style="border-top:1px dashed #d8c9a3;padding-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:12.5px;color:#7a2a1f;line-height:1.6">いずれの儀も、策ある者は遠慮なく献策されたし。<br>縁の兆しは、受け持ちを望む者の名乗りを待つ</span>' +
+    '<button class="btn sm" data-act="ksopen" style="margin-left:auto;white-space:nowrap;color:#7a2a1f;border-color:#b8312a">' + (boss ? '📨 献策 ' + KS.length + '件' + (S.ksOpen ? ' ▴' : ' ▾') : '📨 献策する') + '</button></div>' + form + '</div></div>';
+}
+const sealRowHTML = (a, b) => b ? '<div class="sealrow">' + a + b + '</div>' : a;
 /* 我が君のひと言：日ごとに4つから決まる（毎回変わらないよう日付と人で選ぶ） */
 const SEEN_W = ['あいわかった', 'しかと見届けた', '大儀であった', 'うむ、見たぞ'];
 const seenWord = (rid, d) => { let h = 0; for (const ch of rid + d) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SEEN_W[h % SEEN_W.length]; };
@@ -773,7 +794,7 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button><button class="btn" data-act="heiho" style="margin-left:6px;background:#fffaeb;border-color:#e6dcc0;color:#6b5a1e;font-weight:800">📜 軍師の兵法書' + (LS.get('nippo.heiho.' + S.me, '') < HEIHO_VER ? '<span style="margin-left:6px;background:#dc2626;color:#fff;font-size:11px;border-radius:999px;padding:1px 7px">🆕 加筆あり</span>' : '') + '</button></div>' +
-    seenHTML(rid, days) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
+    sealRowHTML(seenHTML(rid, days), multi ? '' : suishiHTML()) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     tlRowHTML(tbandHTML(rid, days), multi ? '' : lvHTML(rid), multi ? '' : lvGunHTML(rid)) + missHTML(rid, days) +
@@ -2943,6 +2964,9 @@ document.addEventListener('click', async (ev) => {
   const a = t.dataset.act;
   if (a === 'ovclose' && ev.target !== t) return;
   if (a === 'dlchk') { const id = t.dataset.id, jz = t.dataset.jz === '1', cur = jz ? (S.dlDone || {})[id] : ((S.dl || {})[id] || {}).done; try { await set(ref(db, jz ? 'master/dlDone/' + id : 'master/deadlines/' + id + '/done'), cur ? null : today()); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
+  if (a === 'sname') { const on = !!((((S.suishi || {}).en) || {})[S.me]); try { await set(ref(db, ROOT + '/suishi/en/' + S.me), on ? null : Date.now()); toast(on ? '名乗りを取り消しました' : '名乗り出ました'); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
+  if (a === 'ksopen') { S.ksOpen = !S.ksOpen; render(); return; }
+  if (a === 'kssend') { const text = (($('#ksText') || {}).value || '').trim(), item = ($('#ksItem') || {}).value || 'etc'; if (!text) { toast('案を書いてくだされ'); return; } try { await set(ref(db, ROOT + '/kensaku/' + uid()), { by: S.me, item, text, at: Date.now() }); S.ksOpen = false; toast('献策いたしました'); render(); } catch (e) { toast('送れませんでした：' + e.message); } return; }
   if (a === 'lvgun') { S.lvOpen = !S.lvOpen; render(); return; }
   if (a === 'lvack') { try { await set(ref(db, ROOT + '/lvack/' + S.me), Number(t.dataset.n)); toast('承知しました'); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
   if (a === 'spack') { const id = t.dataset.id; try { await set(ref(db, ROOT + '/special/' + id + '/ack/' + S.me), today()); toast('承知しました'); } catch (e) { toast('保存できませんでした：' + e.message); } return; }
