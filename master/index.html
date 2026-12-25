@@ -259,7 +259,6 @@ function clientFormHTML() {
     tantoFormHTML(c, partner) +
     '<div class="sec full">契約・業務の情報（日誌郎のアドバイスに使います）</div>' +
     '<label class="fld"><span>顧問契約日</span><input class="input" id="c_contract" type="date" value="' + esc(c.contractDate || '') + '"></label>' +
-    '<label class="fld"><span>顧問料改定日（最後に見直した日）</span><input class="input" id="c_feeRev" type="date" value="' + esc(c.feeRevisedAt || '') + '"></label>' +
     '<label class="fld"><span>記帳ソフト</span><input class="input" id="c_soft" list="softList" placeholder="選ぶか入力" value="' + esc(c.bookSoft || '') + '"><datalist id="softList">' + ['弥生会計', '弥生会計オンライン', 'マネーフォワード クラウド', 'freee', '勘定奉行', 'TKC', 'JDL', 'ミロク', 'その他'].map((x) => '<option value="' + x + '">').join('') + '</datalist></label>' +
     '<label class="fld"><span>往復の移動時間（分）</span><input class="input" id="c_travel" inputmode="numeric" placeholder="例：80（事務所⇔会社の往復）" style="text-align:right" value="' + (c.travelMin ? esc(c.travelMin) : '') + '"></label>' +
     '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
@@ -304,7 +303,7 @@ async function clientSave(auto) {
   const rec = Object.assign({}, prev, {
     name, kana: $('#c_kana').value.trim(), fiscalMonth: partner ? null : indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: partner ? null : Number($('#c_filing').value), kind: partner ? 'partner' : null,
     industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value), feeNencho: num(($('#c_feeN') || {}).value),
-    contractDate: $('#c_contract').value || null, feeRevisedAt: $('#c_feeRev').value || null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
+    contractDate: $('#c_contract').value || null, feeRevisedAt: null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
     indivType: (kv === 'biz' || kv === 'other') ? kv : (indiv ? (prev.indivType || null) : null),
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
