@@ -766,7 +766,7 @@ function suishiHTML() {
 const sealRowHTML = (a, b) => b ? '<div class="sealrow">' + a + b + '</div>' : a;
 /* 我が君のひと言：日ごとに4つから決まる（毎回変わらないよう日付と人で選ぶ） */
 /* 閲覧印のすぐ下の「一筆添える」（我が君だけ）。書いたものはその日の日報のコメント（hcomments）に入る */
-const sealNoteHTML = (rid, d) => '<div style="display:flex;gap:6px;margin:-2px 0 8px;max-width:440px"><input id="hcQuick" class="input" style="flex:1" placeholder="一筆添える…（本人のこの日の日報にコメントとして届きます）"><button class="btn sm" data-act="hcadd" data-q="1" data-rid="' + esc(rid) + '" data-d="' + d + '" style="background:#a32d2d;color:#fff;border-color:#a32d2d">送る</button></div>';
+const sealNoteHTML = (rid, d) => '<div style="display:flex;gap:6px;margin:-2px 0 8px;max-width:440px"><input id="hcQuick" class="input" style="flex:1" placeholder="一筆添える…（本人の日報に届きます）"><button class="btn sm" data-act="hcadd" data-q="1" data-rid="' + esc(rid) + '" data-d="' + d + '" style="background:#a32d2d;color:#fff;border-color:#a32d2d">送る</button></div>';
 const SEEN_W = ['あいわかった', 'しかと見届けた', '大儀であった', 'うむ、見たぞ'];
 const seenWord = (rid, d) => { let h = 0; for (const ch of rid + d) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SEEN_W[h % SEEN_W.length]; };
 function seenHTML(rid, days) {
