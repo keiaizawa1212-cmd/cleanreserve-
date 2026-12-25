@@ -486,7 +486,7 @@ function setMonthMode(m) { monthMode = m; renderAll(); }
 // 表示対象：'corp'＝法人（標準）/ 'indiv'＝個人。個人は「個人」タブを選んだときだけ表示
 let kindMode = 'corp';
 function inKind(c) { return kindMode === 'indiv' ? isIndividual(c) : !isIndividual(c); }
-function visibleClients() { return clients.filter(inKind); }
+function visibleClients() { return clients.filter(c => inKind(c) && !c.inactive); }   /* 休止・解約（源五郎で設定）は出さない */
 function setKind(k) {
   kindMode = k; filterStaff = 'all';
   document.getElementById('kindCorp')?.classList.toggle('active', k === 'corp');
