@@ -13,7 +13,8 @@
       master/staff/{担当者ID}    … 担当者の追加情報（メール・電話など）
       master/fields/clients, master/fields/staff … あとから足した項目の定義
   ・担当者の「名前・色」は Re三郎の設定（meta/resources）をそのまま使う（ここで変えるとRe三郎・日誌郎にも反映）。
-  ・割二郎の担当者、日誌郎の担当区分（入力・決算・レビュー）は各アプリ側で別に持つ（ここでは扱わない）。
+  ・担当（入力担当・決算担当・レビュー担当）は master/clients/{会社ID}/tanto/{担当者ID} = {in, ks, rv} で持つ（2026-12-25〜。
+    事務所の担当の正本。割二郎の担当者・日誌郎の担当メンバーは、順次ここを読む形に切り替える）。
   ・編集できるのは相澤さん・木村さん（日誌郎のそれぞれの暗証番号で入る）。
 -->
 <style>
@@ -86,6 +87,8 @@ const GK_DOC = 'https://firestore.googleapis.com/v1/projects/gekanjo-84221/datab
 const ADMIN_ID = 'r4';                       // 相澤さん（日誌郎の暗証番号で入る）
 const LOGIN_IDS = [['r4', '相澤さん'], ['r10', '木村さん']];   // 源五郎に入れる人（日誌郎の各自の暗証番号）
 const NOT_STAFF = ['会議室', 'プラウド貸出'];
+/* 担当の役割（1社に何人でも・1人が複数の役割も可） */
+const TROLES = [['in', '入力担当', '入'], ['ks', '決算担当', '決'], ['rv', 'レビュー担当', 'レ']];
 
 /* 最初から用意しておく「足せる項目」。画面の「項目の設定」から追加・名前変更・削除できる */
 const DEFAULT_FIELDS = {
@@ -146,6 +149,10 @@ const S = {
 };
 const fieldsOf = (k) => (S.fields[k] && S.fields[k].length ? S.fields[k] : DEFAULT_FIELDS[k]);
 const staffList = () => S.resources.map((r, i) => ({ ...r, idx: i })).filter((r) => !NOT_STAFF.includes(norm(r.name)));
+const shortN = (n) => String(n || '').split(/[\s　]+/)[0];
+const tantoIds = (c, k) => Object.entries(c.tanto || {}).filter(([, v]) => v && v[k]).map(([rid]) => rid);
+const tantoNames = (c, k) => tantoIds(c, k).map((rid) => { const r = S.resources.find((x) => x.id === rid); return r ? shortN(r.name) : ''; }).filter(Boolean);
+const tantoCell = (c) => { const t = TROLES.map(([k, , sh]) => { const n = tantoNames(c, k); return n.length ? '<span style="white-space:nowrap"><span class="muted">' + sh + '</span> ' + esc(n.join('・')) + '</span>' : ''; }).filter(Boolean); return t.length ? t.join('<br>') : '<span class="muted">－</span>'; };
 const clientList = () => Object.entries(S.clients).map(([id, c]) => ({ id, ...c })).filter((c) => c.name).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ja'));
 
 /* ---------- Firebase ---------- */
@@ -201,17 +208,19 @@ function clientsHTML() {
   /* カタカナとひらがなを区別せずに探す（「らぽ」で「ラポール」も出る） */
   const hira = (x) => norm(String(x || '').normalize('NFKC')).toLowerCase().replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
   const q = hira(S.q);
-  const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)));
+  const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!S.tf || (S.tf === '__none' ? !TROLES.some(([k]) => tantoIds(c, k).length) : TROLES.some(([k]) => (!S.tr || S.tr === k) && tantoIds(c, k).includes(S.tf)))) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)));
   const extra = fieldsOf('clients').slice(0, 2);
-  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
+  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="font-size:12px;line-height:1.45">' + tantoCell(c) + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
   return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
     '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人すべて'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['partner', '提携・関係先']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<select class="input" data-act="tf"><option value="">担当者：すべて</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (S.tf === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '<option value="__none"' + (S.tf === '__none' ? ' selected' : '') + '>担当未設定</option></select>' +
+    (S.tf && S.tf !== '__none' ? '<select class="input" data-act="tr"><option value="">役割：すべて</option>' + TROLES.map(([k, l]) => '<option value="' + k + '"' + (S.tr === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' : '') +
     '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
     '<button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
-    '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>担当</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<div>' + clientFormHTML() + (S.sel && S.sel !== '__new' && !S.imp ? dlClientHTML(S.sel) + giftClientHTML(S.sel) : '') + '</div></div>';
 }
 function clientFormHTML() {
@@ -237,6 +246,7 @@ function clientFormHTML() {
     '<div class="sec full">報酬</div>' +
     '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
     '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
+    tantoFormHTML(c, partner) +
     '<div class="sec full">契約・業務の情報（日誌郎のアドバイスに使います）</div>' +
     '<label class="fld"><span>顧問契約日</span><input class="input" id="c_contract" type="date" value="' + esc(c.contractDate || '') + '"></label>' +
     '<label class="fld"><span>顧問料改定日（最後に見直した日）</span><input class="input" id="c_feeRev" type="date" value="' + esc(c.feeRevisedAt || '') + '"></label>' +
@@ -246,6 +256,18 @@ function clientFormHTML() {
     fieldsOf('clients').map((f) => fieldInput('cx_' + f.key, f, ext[f.key])).join('') +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
     '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + '<button class="btn" data-act="cclose">閉じる</button><button class="btn primary" data-act="csave">保存</button></div></div>';
+}
+function tantoFormHTML(c, partner) {
+  if (partner) return '';
+  const t = c.tanto || {};
+  return '<div class="sec full">担当（事務所の担当の正本。日誌郎・割二郎・軍議の書はここをもとにします）</div>' +
+    '<div class="full" style="overflow-x:auto"><table class="t" style="min-width:420px"><thead><tr><th>名前</th>' + TROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' +
+    staffList().filter((r) => (S.staff[r.id] || {}).active !== false || TROLES.some(([k]) => (t[r.id] || {})[k])).map((r) => { const m = t[r.id] || {}, on = TROLES.some(([k]) => m[k]); return '<tr><td style="white-space:nowrap' + (on ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + esc(r.color) + ';margin-right:6px"></i>' + esc(r.name) + '</td>' + TROLES.map(([k]) => '<td style="text-align:center;padding:4px"><input type="checkbox" class="tanto" data-rid="' + esc(r.id) + '" data-k="' + k + '" style="width:18px;height:18px"' + (m[k] ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') +
+    '</tbody></table></div><p class="hint full" style="margin-top:-4px">1社に何人でも、1人が複数の役割でもかまいません。保存ボタンで保存されます。</p>';
+}
+function tantoRead() {
+  const t = {}; document.querySelectorAll('input.tanto').forEach((e) => { if (!e.checked) return; (t[e.dataset.rid] = t[e.dataset.rid] || {})[e.dataset.k] = true; });
+  return Object.keys(t).length ? t : null;
 }
 function appsOf(c, isNew) { const a = c.apps || {}; const d = (k) => (a[k] === undefined ? !!isNew || k === 're' || k === 'nippo' : !!a[k]); return { re: d('re'), shime: d('shime'), kap: d('kap'), nippo: d('nippo') }; }
 function fieldInput(id, f, v) {
@@ -268,6 +290,7 @@ async function clientSave() {
     indivType: (kv === 'biz' || kv === 'other') ? kv : (indiv ? (prev.indivType || null) : null),
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
+  if (document.querySelector('input.tanto')) rec.tanto = partner ? null : tantoRead();
   const before = appsOf(prev, isNew && false), apps = {};
   APPS.forEach(([k]) => { apps[k] = partner ? false : !!($('#c_app_' + k) || {}).checked; });   /* 提携・関係先はどのアプリにも出さない */
   if (isNew) APPS.forEach(([k]) => { before[k] = false; });
@@ -760,6 +783,8 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
   if (a === 'kind') { S.kind = t.value; render(); return; }
+  if (a === 'tf') { S.tf = t.value; if (!S.tf || S.tf === '__none') S.tr = ''; render(); return; }
+  if (a === 'tr') { S.tr = t.value; render(); return; }
   if (a === 'dlfilter') { S.dlFilter = t.value; render(); return; }
   if (a === 'gyear') { S.gY = +t.value; render(); return; }
   if (a === 'dlfre') { dlReadForm(); render(); return; }
