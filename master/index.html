@@ -301,7 +301,7 @@ async function clientSave(auto) {
   rec.apps = apps;
   const msgs = [];
   /* 自動保存では、名前・決算月など割二郎・〆太郎に関わるところが変わったときだけ、そちらにも書き込む */
-  const sync = !auto || isNew || ['name', 'kana', 'fiscalMonth', 'filingMonth'].some((k) => (prev[k] ?? null) !== (rec[k] ?? null)) || APPS.some(([k]) => before[k] !== apps[k]) || kapStaffOf(prev) !== kapStaffOf(rec);
+  const sync = !auto || isNew || ['name', 'kana', 'fiscalMonth', 'filingMonth', 'active'].some((k) => (prev[k] ?? null) !== (rec[k] ?? null)) || APPS.some(([k]) => before[k] !== apps[k]) || kapStaffOf(prev) !== kapStaffOf(rec);
   try {
     if (sync) {
     /* 割二郎 */
@@ -326,6 +326,7 @@ async function kapUpsert(id, rec) {
   const r = doc(fsdb, 'clients', id), snap = await getDoc(r);
   const base = { name: rec.name, fiscalMonth: rec.fiscalMonth, filingMonth: rec.filingMonth };
   const ks = kapStaffOf(rec); if (ks) base.staff = ks;
+  base.inactive = rec.active === false;   /* 休止・解約は割二郎の一覧・グラフに出さない（データは残す） */
   if (snap.exists()) await setDoc(r, base, { merge: true });
   else await setDoc(r, Object.assign({ staff: '', volume: 'medium', industry: rec.industry || '', memo: '', changeFlag: false, changeNote: '', createdAt: serverTimestamp() }, base));
 }
