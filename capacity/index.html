@@ -346,8 +346,8 @@
           <div id="volResult" class="mt-2 text-sm font-bold"></div>
         </div>
         <div>
-          <label class="block text-sm font-medium text-slate-300 mb-1">担当者</label>
-          <select id="inputStaff" class="form-input">
+          <label class="block text-sm font-medium text-slate-300 mb-1">担当者 <span class="text-xs text-slate-400">（源五郎の決算担当。変更は源五郎で）</span></label>
+          <select id="inputStaff" class="form-input" disabled title="担当は源五郎で変更します" style="opacity:.7;cursor:not-allowed">
             <option value="">未設定</option>
             <option value="北村　恵美">北村　恵美</option>
             <option value="相澤　系">相澤　系</option>
@@ -879,6 +879,7 @@ document.getElementById('clientForm').addEventListener('submit', async function(
     changeFlag: document.getElementById('inputChangeFlag').checked,
     changeNote: document.getElementById('inputChangeNote').value.trim(),
   };
+  if (editId) delete data.staff;   /* 担当者は源五郎の決算担当から自動で入る。割二郎では変えない */
   if (!data.name || !data.fiscalMonth) { btn.disabled=false; btn.innerHTML='<i class="fas fa-save mr-2"></i>保存'; return; }
   try {
     if (editId) { await updateClient(editId, data); }
