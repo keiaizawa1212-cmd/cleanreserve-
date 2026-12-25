@@ -842,7 +842,7 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 74;
+var APP_VERSION = 75;
 function fukokuRender(){
   var el = document.getElementById('fukoku'); if(!el) return;
   var d = new Date(), k = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -3035,8 +3035,8 @@ function bindStaticEvents(){
   function load() {
     if (M.on) return;
     try {
-      firebase.database().ref('master/clients').on('value', function (s) { M.clients = s.val() || {}; render(); });
-      firebase.database().ref('nippo/roles').on('value', function (s) { M.roles = s.val() || {}; render(); });
+      /* 担当は源五郎（master/clients/{id}/tanto）から。2026-12-25に日誌郎の担当（nippo/roles）から切り替え */
+      firebase.database().ref('master/clients').on('value', function (s) { M.clients = s.val() || {}; M.roles = {}; Object.keys(M.clients).forEach(function (id) { M.roles[id] = (M.clients[id] || {}).tanto || {}; }); render(); });
       M.on = true;
     } catch (err) {}
   }
@@ -3047,7 +3047,7 @@ function bindStaticEvents(){
     var r = rid(), out = [], seen = {};
     (state.reservations || []).filter(function (x) { return x.clientId && (!r || x.resourceId === r); })
       .sort(function (a, b) { return a.date < b.date ? 1 : -1; })
-      .forEach(function (x) { if (out.length < 5 && !seen[x.clientId] && nameOf(x.clientId)) { seen[x.clientId] = 1; out.push({ id: x.clientId, name: nameOf(x.clientId), recent: true }); } });
+      .forEach(function (x) { if (out.length < 5 && !seen[x.clientId] && nameOf(x.clientId) && (M.clients[x.clientId] || {}).active !== false) { seen[x.clientId] = 1; out.push({ id: x.clientId, name: nameOf(x.clientId), recent: true }); } });
     all().filter(function (c) { var v = (M.roles[c.id] || {})[r]; return c.active && v && typeof v === 'object'; })
       .sort(function (a, b) { var ra = (M.roles[a.id] || {})[r] || {}, rb = (M.roles[b.id] || {})[r] || {}; var pa = (ra.in || ra.ks) ? 0 : 1, pb = (rb.in || rb.ks) ? 0 : 1; return (pa - pb) || a.name.localeCompare(b.name, 'ja'); })
       .forEach(function (c) { if (out.length < 16 && !seen[c.id]) { seen[c.id] = 1; out.push(c); } });
