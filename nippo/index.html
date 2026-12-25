@@ -375,7 +375,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -1147,7 +1147,19 @@ function exportCsv() {
 /* 売上：その1年（申告月で区切る）の分が保存されていなければ、前の1年と同じ金額で自動計算する。
    顧問料は前の1年の最後の月額を12か月分、決算料も同じ額。その他（スポット）は引き継がない。
    変わるときは「担当先の損益」の売上の入力で直して保存すれば、その1年はその金額になる（源五郎とは別に管理） */
+/* 2026-12から：顧問料（月ごと）・決算料・年末調整関連収入は源五郎（feeMonthly＋feeHist・feeKessan・feeNencho）から取る。
+   それより前の月・前の1年は、これまで日誌郎で入れた金額のまま。その他1・2はこれまでどおり日誌郎の入力 */
+const SALES_SW = '2026-12';
+const feeAt = (c, ym) => { const h = (c && c.feeHist) || {}; const ks = Object.keys(h).filter((k) => k <= ym).sort(); return ks.length ? num(h[ks[ks.length - 1]]) : num(c && c.feeMonthly); };
 function salesOf(c, key) {
+  const L = salesLegacy(c, key);
+  if (key < SALES_SW) return L;
+  const m = {}; for (let i = 0; i < 12; i++) { const ym = ymAdd(key, i - 11), v = ym < SALES_SW ? num((L.m || {})[ym]) : feeAt(c, ym); if (v) m[ym] = v; }
+  return { ...L, m, kessan: num(c.feeKessan), nencho: num(c.feeNencho), src: 'gengoro', carried: null };
+}
+/* スポット収入（その月だけの収入：登録料など）：nippo/spot/会社ID/ID = {ym, name, amount, memo}。入れた月の売上 */
+const spotsOf = (c, range) => Object.entries((S.spot || {})[c.id] || {}).map(([id, x]) => ({ ...x, id })).filter((x) => x && x.ym && inYm(x.ym, range));
+function salesLegacy(c, key) {
   const all = S.sales[c.id] || {};
   if (all[key]) return all[key];
   const pk = Object.keys(all).filter((k) => k < key && all[k]).sort().pop();
@@ -1176,7 +1188,8 @@ function plCalc(c) {
   const extraAll = num(sv.kessan) + num(sv.o1v) + num(sv.o2v);
   // 年末調整関連収入：その1年の1月に計上
   const nencho = num(sv.nencho), nenchoM = months.find((m) => m.slice(5, 7) === '01'), nenchoOn = !!nencho && booked.includes(nenchoM);
-  const sales = monthly + (nenchoOn ? nencho : 0) + (filed ? extraAll : 0), salesAll = monthlyAll + nencho + extraAll;
+  const spots = spotsOf(c, range), spotV = spots.reduce((s, x) => s + num(x.amount), 0), spotAll = spotsOf(c, cy).reduce((s, x) => s + num(x.amount), 0);
+  const sales = monthly + (nenchoOn ? nencho : 0) + (filed ? extraAll : 0) + spotV, salesAll = monthlyAll + nencho + extraAll + spotAll;
   // 原価は関わった全員の工数（一律の時間単価）
   const ents = allEntries().filter((e) => e.clientId === c.id && inYm(ymOf(e.date), range));
   // 手入力の工数（日誌郎を入れる前の分など）：nippo/manual/会社ID/ID = {ym, rid, min, cat, memo}
@@ -1194,7 +1207,7 @@ function plCalc(c) {
   ents.forEach((e) => addWC(e.rid, e.catCode, dur(e))); man.forEach((x) => addWC(x.rid, x.cat, num(x.min)));
   const myMin = byWho[S.me] || 0;
   const gross = sales - cost;
-  return { cy, range, single, sel, key, sv, months, booked, filed, monthly, monthlyAll, salesAll, sales, nencho, nenchoM, nenchoOn, ents, man, actMin, manMin, manWho, whoCat, min, byWho, myMin, labor, exp, exps, expBy, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
+  return { cy, range, single, sel, key, sv, spots, spotV, months, booked, filed, monthly, monthlyAll, salesAll, sales, nencho, nenchoM, nenchoOn, ents, man, actMin, manMin, manWho, whoCat, min, byWho, myMin, labor, exp, exps, expBy, cost, gross, rate: sales ? gross / sales : null, perH: min ? sales / (min / 60) : null };
 }
 /* 源五郎の区分（法人／個人（事業・不動産所得）／個人（以外））で、工数集計・担当先の損益・じぶん損益計算書に出す会社を絞る。
    チェックを外した区分は出さない。選んだ状態はこの端末に覚えておく */
@@ -1271,7 +1284,7 @@ function plListHTML() {
 function plDetailHTML() {
   const c = S.clients.find((x) => x.id === S.plClient); if (!c) { S.plClient = null; return plListHTML(); }
   const p = plCalc(c), sv = p.sv;
-  const mIn = p.months.map((m, i) => '<label class="fld" style="font-size:12px">' + (+m.slice(5, 7)) + '月<input class="input" style="text-align:right" inputmode="numeric" id="pm' + i + '" data-m="' + m + '" value="' + ((sv.m || {})[m] ? yen((sv.m || {})[m]) : '') + '"></label>').join('');
+  const mIn = p.months.map((m, i) => '<label class="fld" style="font-size:12px">' + (+m.slice(5, 7)) + '月<input class="input" style="text-align:right" inputmode="numeric" id="pm' + i + '"' + (sv.src && m >= SALES_SW ? ' disabled title="源五郎で変更します"' : '') + ' data-m="' + m + '" value="' + ((sv.m || {})[m] ? yen((sv.m || {})[m]) : '') + '"></label>').join('');
   const byCat = {}; p.ents.forEach((e) => { const k = e.catCode || '__none'; byCat[k] = (byCat[k] || 0) + dur(e); });
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
   const line = (l, v, st) => '<tr' + (st ? ' style="' + st + '"' : '') + '><td style="padding:5px 0">' + l + '</td><td style="padding:5px 0;text-align:right">' + v + '</td></tr>';
@@ -1282,10 +1295,11 @@ function plDetailHTML() {
     (isAdmin() ? '<div class="panel pad"><h2>担当メンバー</h2><div style="overflow-x:auto"><table class="t" style="min-width:520px"><thead><tr><th>名前</th>' + ROLES.map(([, l]) => '<th style="text-align:center">' + l + '</th>').join('') + '</tr></thead><tbody>' + staffList().map((r) => { const rs = rolesOf(c, r.id); return '<tr><td style="white-space:nowrap' + (rs.length ? ';font-weight:800' : ';color:#5c6270') + '"><i class="dot" style="background:' + colorOf(r.id) + ';margin-right:6px"></i>' + esc(r.name) + (isPrimary(c, r.id) ? '<small style="font-weight:400;color:#8a8f9c">（割二郎の担当）</small>' : '') + '</td>' + ROLES.map(([k]) => '<td style="text-align:center"><input type="checkbox" style="width:18px;height:18px" data-act="plrole" data-rid="' + esc(r.id) + '" data-k="' + k + '"' + (rs.includes(k) ? ' checked' : '') + '></td>').join('') + '</tr>'; }).join('') + '</tbody></table></div><p class="hint" style="margin:8px 0 0">どれかにチェックした人の一覧にこの会社が出ます（1人で複数可）。</p></div>' : '') +
     '<div class="panel pad"' + (canEditSales(c) ? '' : ' style="opacity:.75;pointer-events:none"') + '><div class="row" style="margin-bottom:8px"><h2 style="margin:0;flex:1">売上の入力<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></h2><button class="btn sm" data-act="plfill">入力済みの月の額を、残りの空いた月に入れる</button></div>' +
     (sv.carried ? '<div style="background:#eef4ff;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px">🔁 この1年の売上はまだ保存されていないので、<b>前の1年（' + ymAdd(sv.carried, -11).replace('-', '/') + '〜' + sv.carried.replace('-', '/') + '）と同じ金額</b>で計算しています（顧問料 月' + yen(Object.values(sv.m || {})[0] || 0) + '円・決算料 ' + yen(sv.kessan || 0) + '円' + (sv.nencho ? '・年末調整関連 ' + yen(sv.nencho) + '円' : '') + '）。変わる場合は直して「売上を保存」してください。</div>' : '') +
+    (sv.src ? '<div style="background:#eaf3de;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:13px">📗 顧問料・決算料・年末調整関連収入は<b>源五郎の金額</b>です（変えるときは源五郎で。顧問料の値上げは「何月から」で入れます）。その月だけの収入は下の「✨ スポット収入」に入れてください。</div>' : '') +
     '<div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料（月ごと）</div><div class="mgrid">' + mIn + '</div>' +
     '<div class="mgrid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:12px">' +
-    '<label class="fld">決算料<input class="input" style="text-align:right" inputmode="numeric" id="pKessan" value="' + (sv.kessan ? yen(sv.kessan) : '') + '"></label>' +
-    '<label class="fld"><span>年末調整関連収入<small style="font-weight:400;color:#8a8f9c">（1月に計上）</small></span><input class="input" style="text-align:right" inputmode="numeric" id="pNencho" value="' + (sv.nencho ? yen(sv.nencho) : '') + '"></label>' +
+    '<label class="fld">決算料<input class="input" style="text-align:right" inputmode="numeric" id="pKessan"' + (sv.src ? ' disabled title="源五郎で変更します"' : '') + ' value="' + (sv.kessan ? yen(sv.kessan) : '') + '"></label>' +
+    '<label class="fld"><span>年末調整関連収入<small style="font-weight:400;color:#8a8f9c">（1月に計上）</small></span><input class="input" style="text-align:right" inputmode="numeric" id="pNencho"' + (sv.src ? ' disabled title="源五郎で変更します"' : '') + ' value="' + (sv.nencho ? yen(sv.nencho) : '') + '"></label>' +
     '<div class="fld"><label for="pO1n">その他1</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO1n" placeholder="項目名" value="' + esc(sv.o1n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO1v" aria-label="その他1の金額" value="' + (sv.o1v ? yen(sv.o1v) : '') + '"></div></div>' +
     '<div class="fld"><label for="pO2n">その他2</label><div class="row" style="gap:4px;flex-wrap:nowrap"><input class="input" style="min-width:0;flex:1" id="pO2n" placeholder="項目名" value="' + esc(sv.o2n || '') + '"><input class="input" style="width:100px;text-align:right" inputmode="numeric" id="pO2v" aria-label="その他2の金額" value="' + (sv.o2v ? yen(sv.o2v) : '') + '"></div></div></div>' +
     '<div class="row" style="justify-content:flex-end;margin-top:12px">' + (canEditSales(c) ? '<button class="btn primary" data-act="plsave">売上を保存</button>' : '<span class="hint">入室すると売上を変えられます</span>') + '</div></div>' +
@@ -1294,6 +1308,7 @@ function plDetailHTML() {
     (p.nencho ? (p.nenchoOn ? line('年末調整関連収入', yen(p.nencho)) : (p.single ? '' : line('<span style="color:#8a8f9c">年末調整関連収入（1月に計上）</span>', '<span style="color:#8a8f9c">' + yen(p.nencho) + '（未計上）</span>'))) : '') +
     (p.filed ? line('決算料', yen(sv.kessan)) + (sv.o1n || sv.o1v ? line(esc(sv.o1n || 'その他1'), yen(sv.o1v)) : '') + (sv.o2n || sv.o2v ? line(esc(sv.o2n || 'その他2'), yen(sv.o2v)) : '')
       : line('<span style="color:#8a8f9c">決算料・その他（' + (+p.cy.end.slice(5, 7)) + '月の申告で計上）</span>', '<span style="color:#8a8f9c">' + yen(num(sv.kessan) + num(sv.o1v) + num(sv.o2v)) + '（未計上）</span>')) +
+    (p.spotV ? line('スポット収入', yen(p.spotV)) + p.spots.map((x) => line('<span style="padding-left:14px;font-size:13px;color:#5c6270">✨ ' + esc(x.name || 'スポット') + '（' + (+x.ym.slice(5, 7)) + '月）</span>', '<span style="font-size:13px;color:#5c6270">' + yen(num(x.amount)) + '</span>')).join('') : '') +
     line('<b>売上（計上済み）</b>', '<b>' + yen(p.sales) + '</b>', 'border-top:1px solid #c9ccd8') +
     line('工数 ' + hrs(p.min) + ' × ' + yen(S.settings.rate) + '円', '△' + yen(p.labor)) +
     Object.entries(p.byWho).sort((a, b) => b[1] - a[1]).map(([rid, m]) => line('<span style="padding-left:14px;font-size:13px;color:#5c6270"><i class="dot" style="background:' + colorOf(rid) + ';margin-right:5px"></i>' + esc((resById(rid) || {}).name || rid) + (rid === S.me ? '（自分）' : '') + '・' + roleText(c, rid) + '　' + hrs(m) + '</span>', '<span style="font-size:13px;color:#5c6270">' + yen(m / 60 * num(S.settings.rate)) + '</span>')).join('') +
@@ -1466,7 +1481,7 @@ function tacctHTML() {
     '<div style="display:flex;justify-content:center;margin-top:10px"><span style="background:#fff;border-radius:999px;padding:6px 18px;font-weight:800;box-shadow:0 0 0 1px #eceef4">左右の合計　' + yen(total) + '円</span></div>' +
     '<div style="background:#fff;border-radius:16px;padding:10px 14px;margin-top:14px;box-shadow:0 0 0 1px #eceef4"><div style="display:flex;align-items:center;gap:10px' + (tipsHTML ? ';margin-bottom:6px' : '') + '"><span style="font-size:26px">' + mood[0] + '</span><span style="font-weight:700">' + mood[1] + '</span>' + (tipsHTML ? '<span class="grow"></span><span style="font-size:12px;color:#6b7280;background:#f4f5fa;border-radius:999px;padding:2px 10px">💡 改善のヒント</span>' : '') + '</div>' + tipsHTML + '</div>' +
     '<div style="background:#fff;border-radius:16px;padding:10px 14px;margin-top:10px;box-shadow:0 0 0 1px #eceef4"><div style="font-weight:700;margin-bottom:4px">📊 この会社についてわかること</div>' + factsHTML + '</div>' +
-    coverHTML(c, p) + costHTML(c, p) + manualHTML(c, p) +
+    coverHTML(c, p) + spotHTML(c, p) + costHTML(c, p) + manualHTML(c, p) +
     '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">' +
     kpi('💰', '売上', yen(p.sales) + '円') + kpi('⏱️', '工数（' + hrs(p.min) + '）', yen(p.labor) + '円') + (p.exp ? kpi('💴', '支払った費用', yen(p.exp) + '円') : '') + kpi(gross < 0 ? '🥲' : '🌱', '粗利', yen(gross) + '円', gross < 0 ? '#c2410c' : '#15803d') + kpi('⚡', '1時間あたり売上', p.perH ? yen(p.perH) + '円' : '–') + '</div>' +
     '<p class="hint" style="margin-top:10px">工数金額＝時間 × ' + yen(rate) + '円（作業区分・設定の単価）。売上は顧問料を月ごと、決算料・その他を申告月に計上。売上の入力は「担当先の損益」でできます。</p></div>';
@@ -1531,6 +1546,30 @@ function manualHTML(c, p) {
       '<button class="btn primary" data-act="manadd">追加</button></div>' : '<p class="hint">入室すると入力できます。</p>') +
     (rows ? '<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>月</th><th>だれ</th><th>作業区分</th><th class="num">時間</th><th>メモ</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint" style="margin-top:8px">まだ過去分調整入力はありません。</p>') +
     '<p class="hint" style="margin-top:6px">過去分調整入力した時間は、じぶん損益計算書・担当先の損益の工数に足して計算します（日誌郎の日々の記録には出ません）。概算でかまいません。</p></div></details>';
+}
+/* スポット収入の入力（その月だけの収入：物件登録料・スポットの仕事など。入れた月の売上になる） */
+function spotHTML(c, p) {
+  const can = !!S.me;
+  const list = spotsOf(c, p.cy).sort((a, b) => (a.ym < b.ym ? -1 : 1));
+  const rows = list.map((x) => '<tr><td>' + (+x.ym.slice(0, 4)) + '年' + (+x.ym.slice(5, 7)) + '月</td><td><b>' + esc(x.name || '') + '</b></td><td class="num"><b>' + yen(num(x.amount)) + '</b></td><td style="color:#5c6270">' + esc(x.memo || '') + '</td><td>' + (isAdmin() || x.by === S.me ? '<button class="btn sm danger" data-act="spotdel" data-id="' + esc(x.id) + '">削除</button>' : '') + '</td></tr>').join('');
+  const monthOpts = p.months.map((m) => '<option value="' + m + '"' + (m === ymOf(today()) ? ' selected' : '') + '>' + (+m.slice(0, 4)) + '年' + (+m.slice(5, 7)) + '月</option>').join('');
+  return '<div style="background:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;box-shadow:0 0 0 1px #eceef4"><div style="font-weight:700;margin-bottom:6px">✨ スポット収入（その月だけの収入）<span class="hint" style="font-weight:400;margin-left:8px">' + p.cy.start.replace('-', '/') + '〜' + p.cy.end.replace('-', '/') + 'の1年分</span></div>' +
+    (can ? '<div class="row" style="gap:8px;align-items:flex-end">' +
+      '<label class="fld" style="font-size:12px">月<select class="input" id="sYm">' + monthOpts + '</select></label>' +
+      '<label class="fld" style="font-size:12px">項目<input class="input" id="sName" placeholder="例：物件登録料" style="width:150px"></label>' +
+      '<label class="fld" style="font-size:12px">金額<input class="input" id="sAmt" inputmode="numeric" placeholder="例：70,000" style="width:120px;text-align:right"></label>' +
+      '<label class="fld" style="font-size:12px;flex:1;min-width:160px">メモ<input class="input" id="sMemo" placeholder="例：12月だけの特別な登録料"></label>' +
+      '<button class="btn primary" data-act="spotadd">追加</button></div>' : '<p class="hint">入室すると入力できます。</p>') +
+    (rows ? '<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>月</th><th>項目</th><th class="num">金額</th><th>メモ</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint" style="margin-top:8px">まだ入力はありません。</p>') +
+    '<p class="hint" style="margin-top:6px">入れた月の売上に入ります。ずっと続く顧問料の変更は、ここではなく源五郎で「何月から」を入れてください。</p></div>';
+}
+async function spotAdd() {
+  const c = S.clients.find((x) => x.id === S.tClient); if (!c || !S.me) return;
+  const amt = num(String(($('#sAmt') || {}).value || '').normalize('NFKC').replace(/[^\d]/g, '')), name = ($('#sName').value || '').trim();
+  if (!name) { toast('項目を入れてください（例：物件登録料）'); return; }
+  if (!amt) { toast('金額を入れてください'); return; }
+  const ym = $('#sYm').value;
+  try { await set(ref(db, ROOT + '/spot/' + c.id + '/' + uid()), { ym, name, amount: amt, memo: ($('#sMemo').value || '').trim(), by: S.me, at: Date.now() }); toast(name + ' ' + yen(amt) + '円を' + (+ym.slice(5, 7)) + '月に追加しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 /* 支払った費用の入力（外注費・紹介料など、お金を払ってかかった費用） */
 function costHTML(c, p) {
@@ -1710,6 +1749,7 @@ function monthSalesOf(c, ym) {
   let v = num((sv.m || {})[ym]);
   if (cy.end === ym) v += num(sv.kessan) + num(sv.o1v) + num(sv.o2v);
   if (ym.slice(5, 7) === '01') v += num(sv.nencho);
+  v += spotsOf(c, { start: ym, end: ym }).reduce((s, x) => s + num(x.amount), 0);
   return v;
 }
 function coachData(rid, per) {
@@ -2600,7 +2640,7 @@ function paceOf(c) {
   if (n < 3) return null;
   const sv = salesOf(c, cy.end), m = sv.m || {};
   let all = 0; for (let i = 0; i < 12; i++) all += num(m[ymAdd(cy.start, i)]);
-  all += num(sv.kessan) + num(sv.nencho) + num(sv.o1v) + num(sv.o2v);
+  all += num(sv.kessan) + num(sv.nencho) + num(sv.o1v) + num(sv.o2v) + spotsOf(c, cy).reduce((s, x) => s + num(x.amount), 0);
   if (!all) return null;
   const range = { start: cy.start, end: cur }, exp = all * n / 12;
   const min = allEntries().filter((e) => e.clientId === c.id && inYm(ymOf(e.date), range)).reduce((s, e) => s + dur(e), 0) + Object.values((S.manual || {})[c.id] || {}).filter((x) => x && x.ym && inYm(x.ym, range)).reduce((s, x) => s + num(x.min), 0);
@@ -3093,6 +3133,8 @@ document.addEventListener('click', async (ev) => {
     case 'manedit': S.manEdit = t.dataset.id || ''; S.manOpen = true; render(); break;
     case 'mansave': manSave(t.dataset.id); break;
     case 'costadd': costAdd(); break;
+    case 'spotadd': spotAdd(); break;
+    case 'spotdel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.spot || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた人か我が君だけです'); break; } if (!c || !confirm('このスポット収入を削除しますか？')) break; try { await remove(ref(db, ROOT + '/spot/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } catch (e) { toast('削除できませんでした：' + e.message); } break; }
     case 'costdel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.costs || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた本人と相澤さんです'); break; } if (x && confirm((+x.ym.slice(5, 7)) + '月の' + (x.name || '') + ' ' + yen(num(x.amount)) + '円を削除しますか？')) { await remove(ref(db, ROOT + '/costs/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } break; }
     case 'covdone': case 'covundo': { if (!S.me) { toast('先に自分の名前を選んでください'); break; } const c = S.clients.find((x) => x.id === S.tClient); if (!c) break; const r = ref(db, ROOT + '/cover/' + c.id + '/' + t.dataset.k); if (t.dataset.act === 'covdone') { await set(r, { by: S.me, at: Date.now() }); toast('対応済みにしました'); } else { await remove(r); toast('元に戻しました'); } break; }
     case 'mandel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.manual || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた本人と相澤さんです'); break; } if (x && confirm((+x.ym.slice(5, 7)) + '月の過去分調整入力 ' + hrs(num(x.min)) + ' を削除しますか？')) { await remove(ref(db, ROOT + '/manual/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } break; }
