@@ -765,6 +765,8 @@ function suishiHTML() {
 }
 const sealRowHTML = (a, b) => b ? '<div class="sealrow">' + a + b + '</div>' : a;
 /* 我が君のひと言：日ごとに4つから決まる（毎回変わらないよう日付と人で選ぶ） */
+/* 閲覧印のすぐ下の「一筆添える」（我が君だけ）。書いたものはその日の日報のコメント（hcomments）に入る */
+const sealNoteHTML = (rid, d) => '<div style="display:flex;gap:6px;margin:-2px 0 8px;max-width:440px"><input id="hcQuick" class="input" style="flex:1" placeholder="一筆添える…（本人のこの日の日報にコメントとして届きます）"><button class="btn sm" data-act="hcadd" data-q="1" data-rid="' + esc(rid) + '" data-d="' + d + '" style="background:#a32d2d;color:#fff;border-color:#a32d2d">送る</button></div>';
 const SEEN_W = ['あいわかった', 'しかと見届けた', '大儀であった', 'うむ、見たぞ'];
 const seenWord = (rid, d) => { let h = 0; for (const ch of rid + d) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SEEN_W[h % SEEN_W.length]; };
 function seenHTML(rid, days) {
@@ -774,7 +776,7 @@ function seenHTML(rid, days) {
     if (todo.length && db) { const up = {}; todo.forEach((d) => { up[ROOT + '/seen/' + rid + '/' + d] = Date.now(); }); S.seen = S.seen || {}; S.seen[rid] = Object.assign({}, sn, ...todo.map((d) => ({ [d]: Date.now() }))); update(ref(db), up).catch(() => {}); }
     const notYet = days.filter((d) => d < today() && !isOffDay(d) && !seenDone(rid, d));
     if (days.length === 1 && notYet.length) { const m = seenMiss(rid, days[0]); return '<div class="hint" style="margin:-4px 0 8px;color:#a32d2d">この日はまだ' + (dayEntries(rid, days[0]).length ? '未入力 ' + (Math.floor(m / 60) ? Math.floor(m / 60) + 'h' : '') + (m % 60 ? (m % 60) + 'm' : '') : '記録がありません') + '（閲覧済みの印は付いていません）</div>'; }
-    if (days.length === 1 && (sn[days[0]] || todo.length)) return sealCard(seenWord(rid, days[0]), sn[days[0]] || Date.now(), '（閲覧済みの印を付けました）');
+    if (days.length === 1 && (sn[days[0]] || todo.length)) return '<div>' + sealCard(seenWord(rid, days[0]), sn[days[0]] || Date.now(), '（閲覧済みの印を付けました）') + sealNoteHTML(rid, days[0]) + '</div>';
     return '';
   }
   if (!own) return '';
@@ -3059,7 +3061,7 @@ document.addEventListener('click', async (ev) => {
     case 'save': saveDlg(); break;
     case 'hrssave': hrsSave(false); break;
     case 'hrssend': hrsSave(true); break;
-    case 'hcadd': { const rid = t.dataset.rid, d = t.dataset.d, el = $('#hcText'), text = el ? el.value.trim() : ''; if (!text) { toast('コメントを書いてください'); break; } if (!canHc(rid)) break;
+    case 'hcadd': { const rid = t.dataset.rid, d = t.dataset.d, el = $(t.dataset.q ? '#hcQuick' : '#hcText'), text = el ? el.value.trim() : ''; if (!text) { toast('コメントを書いてください'); break; } if (!canHc(rid)) break;
       try { await set(ref(db, ROOT + '/hcomments/' + rid + '/' + d + '/' + uid()), { by: S.me, text, at: Date.now() }); toast(rid === S.me ? '返信しました' : 'コメントしました（本人の日誌郎に表示されます）'); } catch (e) { toast('保存できませんでした：' + e.message); } break; }
     case 'hcdel': { if (!confirm('このコメントを削除しますか？')) break; await remove(ref(db, ROOT + '/hcomments/' + t.dataset.rid + '/' + t.dataset.d + '/' + t.dataset.id)); toast('削除しました'); break; }
     case 'hcgo': S.date = t.dataset.d; S.dateTo = ''; S.view = 'day'; S.who = S.me; render(); setTimeout(() => { const x = $('#hcText'); if (x) x.scrollIntoView({ block: 'center' }); }, 50); break;
