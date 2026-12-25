@@ -269,7 +269,8 @@ const voToast = () => { toast('他の人の日誌は見るだけです'); };
 const isPrimary = (c, rid) => !!c.staff && norm(c.staff) === norm((resById(rid) || {}).name);
 // 担当の役割は源五郎の tanto だけを見る（旧 nippo/roles は使わない。データは残してある）
 const ROLES = [['in', '入力・給与担当', '入力'], ['ks', '決算申告担当', '決算'], ['rv', 'レビュー担当', 'レビュー']];
-const rolesOf = (c, rid) => { const m = ((c && c.tanto) || {})[rid]; return m && typeof m === 'object' ? ROLES.map((x) => x[0]).filter((k) => m[k]) : []; };
+const rolesOf = (c, rid) => { if (!c || c.active === false) return [];   /* 休止・解約の会社は誰の担当にもしない（攻城・担当先・期限に出さない） */
+  const m = ((c && c.tanto) || {})[rid]; return m && typeof m === 'object' ? ROLES.map((x) => x[0]).filter((k) => m[k]) : []; };
 const isInvolved = (c, rid) => rolesOf(c, rid).length > 0;
 const teamOf = (c) => staffList().filter((r) => isInvolved(c, r.id));
 const shortName = (r) => String(r.name).split(/[\s　]+/)[0];
