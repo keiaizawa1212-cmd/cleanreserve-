@@ -192,7 +192,7 @@ table.t .num{text-align:right;white-space:nowrap}
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import { getDatabase, ref, onValue, set, update, remove, push, get } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-database.js';
-import { getFirestore, collection, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { getFirestore, collection, onSnapshot, doc as fsDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 /* ---------- 接続先 ---------- */
 const CR_CFG = { apiKey:"AIzaSyA1Hz7AmLAdqKO7uZdpB1JAVnenyaHHF3Y", authDomain:"cleanreserve-cd29a.firebaseapp.com", databaseURL:"https://cleanreserve-cd29a-default-rtdb.firebaseio.com", projectId:"cleanreserve-cd29a" };
@@ -265,11 +265,11 @@ const isAdmin = () => { const r = meRes(); return !!r && norm(r.name) === ADMIN;
 const canViewAll = () => isAdmin() || /北村/.test(String((meRes() || {}).name || ''));
 const viewOnly = () => !isAdmin() && S.who !== S.me;
 const voToast = () => { toast('他の人の日誌は見るだけです'); };
-// 担当：キャパ担当＝割二郎の担当者、役割は日誌側で登録（nippo/roles）
+// 担当：2026-12-25から源五郎（master/clients/{会社ID}/tanto/{人ID} = {in, ks, rv}）が正本。割二郎の担当者は源五郎の決算担当から自動で入る
 const isPrimary = (c, rid) => !!c.staff && norm(c.staff) === norm((resById(rid) || {}).name);
-// 担当の役割（nippo/roles/会社ID/人ID = {in, ks, rv}）。false＝外したキャパ担当。未登録のキャパ担当は決算申告担当扱い
+// 担当の役割は源五郎の tanto だけを見る（旧 nippo/roles は使わない。データは残してある）
 const ROLES = [['in', '入力・給与担当', '入力'], ['ks', '決算申告担当', '決算'], ['rv', 'レビュー担当', 'レビュー']];
-const rolesOf = (c, rid) => { const m = ((S.roles || {})[c.id] || {})[rid]; if (m === false) return []; if (m && typeof m === 'object') return ROLES.map((x) => x[0]).filter((k) => m[k]); return isPrimary(c, rid) ? ['ks'] : []; };
+const rolesOf = (c, rid) => { const m = ((c && c.tanto) || {})[rid]; return m && typeof m === 'object' ? ROLES.map((x) => x[0]).filter((k) => m[k]) : []; };
 const isInvolved = (c, rid) => rolesOf(c, rid).length > 0;
 const teamOf = (c) => staffList().filter((r) => isInvolved(c, r.id));
 const shortName = (r) => String(r.name).split(/[\s　]+/)[0];
@@ -3161,8 +3161,16 @@ document.addEventListener('change', async (ev) => {
     const c = clientById(S.plClient), rid = t.dataset.rid, set1 = new Set(rolesOf(c, rid));
     if (t.checked) set1.add(t.dataset.k); else set1.delete(t.dataset.k);
     const obj = {}; set1.forEach((k) => { obj[k] = true; });
-    const v = set1.size ? obj : (isPrimary(c, rid) ? false : null);
-    try { await set(ref(db, ROOT + '/roles/' + S.plClient + '/' + rid), v); toast('担当を保存しました'); } catch (e) { toast('保存できませんでした：' + e.message); }
+    const v = set1.size ? obj : null;
+    /* 源五郎の担当に書く。決算担当が変われば割二郎の担当者も合わせる（1人ならその人、2人以上ならいったん北村さん） */
+    try {
+      await set(ref(db, 'master/clients/' + S.plClient + '/tanto/' + rid), v);
+      const t = Object.assign({}, c.tanto || {}); if (v) t[rid] = v; else delete t[rid];
+      const ks = Object.entries(t).filter(([, m]) => m && m.ks).map(([id]) => (resById(id) || {}).name).filter(Boolean);
+      const kn = !ks.length ? null : ks.length === 1 ? ks[0] : ((staffList().find((r) => /北村/.test(r.name)) || {}).name || ks[0]);
+      if (kn && S.kapStaff && S.plClient in S.kapStaff && norm(S.kapStaff[S.plClient]) !== norm(kn)) await updateDoc(fsDoc(getFirestore(capApp), 'clients', S.plClient), { staff: kn });
+      toast('担当を保存しました（源五郎・割二郎にも反映）');
+    } catch (e) { toast('保存できませんでした：' + e.message); }
     return;
   }
   if (t.dataset.act === 'plstaff') { S.plStaff = t.value; render(); return; }
