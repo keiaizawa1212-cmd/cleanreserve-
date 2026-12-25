@@ -1561,7 +1561,7 @@ function spotHTML(c, p) {
       '<label class="fld" style="font-size:12px;flex:1;min-width:160px">メモ<input class="input" id="sMemo" placeholder="例：12月だけの特別な登録料"></label>' +
       '<button class="btn primary" data-act="spotadd">追加</button></div>' : '<p class="hint">入室すると入力できます。</p>') +
     (rows ? '<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>月</th><th>項目</th><th class="num">金額</th><th>メモ</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint" style="margin-top:8px">まだ入力はありません。</p>') +
-    '<p class="hint" style="margin-top:6px">入れた月の売上に入ります。ずっと続く顧問料の変更は、ここではなく源五郎で「何月から」を入れてください。</p></div>';
+    '<p class="hint" style="margin-top:6px">その先の担当者が入れてください。入れた月の売上に入ります。ずっと続く顧問料の変更は、ここではなく源五郎で「何月から」を入れてください。</p></div>';
 }
 async function spotAdd() {
   const c = S.clients.find((x) => x.id === S.tClient); if (!c || !S.me) return;
