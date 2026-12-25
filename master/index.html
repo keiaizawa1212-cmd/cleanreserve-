@@ -119,6 +119,10 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm = (s) => String(s || '').replace(/[\s　]+/g, '');
 const yen = (n) => Math.round(n || 0).toLocaleString('ja-JP');
+/* 顧問料の改定：feeHist = {'YYYY-MM': 月額}（その月からその金額）。記録がない月は feeMonthly */
+const curYM = () => todayStr().slice(0, 7);
+const ymShift = (ym, n) => { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const feeAt = (c, ym) => { const h = (c && c.feeHist) || {}; const ks = Object.keys(h).filter((k) => k <= ym).sort(); return ks.length ? num(h[ks[ks.length - 1]]) : num(c && c.feeMonthly); };
 const num = (v) => { const n = Number(String(v ?? '').normalize('NFKC').replace(/[,，円\s]/g, '')); return isFinite(n) ? n : 0; };
 /* 日付からの年数（満）：'13年1か月' など。年齢は '45歳' */
 function spanYM(from, to) {
@@ -214,7 +218,7 @@ function clientsHTML() {
   const q = hira(S.q);
   const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!S.tf || (S.tf === '__none' ? !TROLES.some(([k]) => tantoIds(c, k).length) : TROLES.some(([k]) => (!S.tr || S.tr === k) && tantoIds(c, k).includes(S.tf)))) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)));
   const extra = fieldsOf('clients').slice(0, 2);
-  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td style="white-space:nowrap"><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (c.feeMonthly ? yen(c.feeMonthly) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="font-size:12px;line-height:1.45">' + tantoCell(c) + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
+  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td style="white-space:nowrap"><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (feeAt(c, curYM()) ? yen(feeAt(c, curYM())) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="font-size:12px;line-height:1.45">' + tantoCell(c) + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
   return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
@@ -248,8 +252,10 @@ function clientFormHTML() {
     '<div class="full row" style="gap:6px 16px">' + APPS.map(([k, l]) => '<label style="display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700"><input type="checkbox" id="c_app_' + k + '" style="width:18px;height:18px"' + (!partner && appsOf(c, isNew)[k] ? ' checked' : '') + (partner ? ' disabled' : '') + '>' + l + '</label>').join('') + '</div>' +
     '<p class="hint full" style="margin-top:-4px">「提携・関係先」はどのアプリにも出しません（源五郎の贈答・年賀状だけで使います）。外したとき：Re三郎・日誌郎は一覧に出なくなるだけ。割二郎は確認のうえ削除。〆太郎は請求データがある会社は外せません。</p>' +
     '<div class="sec full">報酬</div>' +
-    '<label class="fld"><span>顧問料（月額）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (c.feeMonthly ? yen(c.feeMonthly) : '') + '"></label>' +
-    '<label class="fld"><span>決算料</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
+    '<label class="fld"><span>顧問料（月額・今月）</span><input class="input" id="c_feeM" inputmode="numeric" style="text-align:right" value="' + (feeAt(c, curYM()) ? yen(feeAt(c, curYM())) : '') + '"></label>' +
+    '<label class="fld"><span>決算料（個人は確定申告の報酬）</span><input class="input" id="c_feeK" inputmode="numeric" style="text-align:right" value="' + (c.feeKessan ? yen(c.feeKessan) : '') + '"></label>' +
+    '<label class="fld"><span>年調報酬（年末調整・1月に計上）</span><input class="input" id="c_feeN" inputmode="numeric" style="text-align:right" value="' + (c.feeNencho ? yen(c.feeNencho) : '') + '"></label>' +
+    feeHistHTML(c, isNew) +
     tantoFormHTML(c, partner) +
     '<div class="sec full">契約・業務の情報（日誌郎のアドバイスに使います）</div>' +
     '<label class="fld"><span>顧問契約日</span><input class="input" id="c_contract" type="date" value="' + esc(c.contractDate || '') + '"></label>' +
@@ -260,6 +266,14 @@ function clientFormHTML() {
     fieldsOf('clients').map((f) => fieldInput('cx_' + f.key, f, ext[f.key])).join('') +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
     '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + (isNew ? '' : '<span class="hint" style="margin-right:8px">入力すると自動で保存されます</span>') + '<button class="btn" data-act="cclose">閉じる</button>' + (isNew ? '<button class="btn primary" data-act="csave">追加</button>' : '') + '</div></div>';
+}
+/* 顧問料の改定の記録・予定（何月から・いくら → いくら）。日誌郎のじぶん損益と軍議の書（増収の功）はここを見る */
+function feeHistHTML(c, isNew) {
+  if (isNew) return '';
+  const h = c.feeHist || {}, ks = Object.keys(h).sort(), cur = curYM();
+  const rows = ks.map((k, i) => { const prev = i ? num(h[ks[i - 1]]) : null, v = num(h[k]); return prev === null ? '' : '<div class="row" style="gap:8px;align-items:center;font-size:13px;padding:3px 0;border-bottom:1px solid #eef0f4"><b style="width:86px">' + (+k.slice(0, 4)) + '年' + (+k.slice(5, 7)) + '月から</b><span>' + yen(prev) + ' → <b>' + yen(v) + '</b>円</span><span class="chip" style="' + (v > prev ? 'background:#eaf3de;color:#27500a' : '') + '">' + (v > prev ? '値上げ ＋' + yen(v - prev) : v < prev ? '値下げ △' + yen(prev - v) : '変わらず') + '</span>' + (k > cur ? '<span class="chip">予定</span>' : '') + '<span class="grow"></span><button class="btn sm" data-act="histdel" data-ym="' + k + '">取り消す</button></div>'; }).join('');
+  return '<div class="full" style="background:#f7f8fb;border-radius:8px;padding:8px 10px;margin-top:-2px"><div style="font-size:13px;font-weight:700;margin-bottom:4px">顧問料の改定（何月から）<span class="hint" style="font-weight:400;margin-left:6px">先に入れておけば、その月から自動で切り替わります</span></div>' + (rows || '<p class="hint" style="margin:0 0 4px">改定の記録はまだありません。</p>') +
+    '<div class="row" style="gap:6px;margin-top:6px;align-items:center"><input class="input" type="month" id="h_ym" value="' + ymShift(cur, 1) + '" style="width:150px"><input class="input" id="h_amt" inputmode="numeric" placeholder="新しい月額" style="width:130px;text-align:right"><button class="btn sm" data-act="histadd">この月から改定</button></div></div>';
 }
 function tantoFormHTML(c, partner) {
   if (partner) return '';
@@ -289,12 +303,14 @@ async function clientSave(auto) {
   const isNew = S.sel === '__new', id = isNew ? 'm' + uid() : S.sel, prev = isNew ? {} : (S.clients[id] || {});
   const rec = Object.assign({}, prev, {
     name, kana: $('#c_kana').value.trim(), fiscalMonth: partner ? null : indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: partner ? null : Number($('#c_filing').value), kind: partner ? 'partner' : null,
-    industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value),
+    industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value), feeNencho: num(($('#c_feeN') || {}).value),
     contractDate: $('#c_contract').value || null, feeRevisedAt: $('#c_feeRev').value || null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
     indivType: (kv === 'biz' || kv === 'other') ? kv : (indiv ? (prev.indivType || null) : null),
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
   if (document.querySelector('input.tanto')) rec.tanto = partner ? null : tantoRead();
+  /* 今月の顧問料を書き換えたら、「今月から」の改定として記録する（前の月までは前の金額のまま） */
+  if (!isNew) { const cur = curYM(), was = feeAt(prev, cur); if (rec.feeMonthly !== was) { const h = Object.assign({}, prev.feeHist || {}); if (!Object.keys(h).some((k) => k < cur)) h[ymShift(cur, -1)] = was; h[cur] = rec.feeMonthly; rec.feeHist = h; } }
   const before = appsOf(prev, isNew && false), apps = {};
   APPS.forEach(([k]) => { apps[k] = partner ? false : !!($('#c_app_' + k) || {}).checked; });   /* 提携・関係先はどのアプリにも出さない */
   if (isNew) APPS.forEach(([k]) => { before[k] = false; });
@@ -761,6 +777,11 @@ document.addEventListener('click', async (ev) => {
   if (a === 'cnew') { S.imp = null; S.sel = '__new'; render(); return; }
   if (a === 'cclose') { S.sel = null; render(); return; }
   if (a === 'csave') { clientSave(); return; }
+  if (a === 'histadd') { const c = S.clients[S.sel]; const ym = ($('#h_ym') || {}).value, v = num(($('#h_amt') || {}).value); if (!c || !ym || !v) { toast('月と新しい月額を入れてください'); return; }
+    const h = Object.assign({}, c.feeHist || {}); if (!Object.keys(h).some((k) => k < ym)) h[ymShift(ym, -1)] = feeAt(c, ymShift(ym, -1)); h[ym] = v; const upd = { feeHist: h, updatedAt: Date.now() }; if (ym <= curYM()) upd.feeMonthly = feeAt({ feeHist: h }, curYM());
+    update(ref(db, ROOT + '/clients/' + S.sel), upd).then(() => toast((+ym.slice(5, 7)) + '月から ' + yen(v) + '円 にしました')).catch((e) => toast('保存できませんでした：' + e.message)); return; }
+  if (a === 'histdel') { const c = S.clients[S.sel]; const ym = t.dataset.ym; if (!c || !confirm((+ym.slice(5, 7)) + '月からの改定を取り消しますか？')) return; const h = Object.assign({}, c.feeHist || {}); delete h[ym]; const ks = Object.keys(h); if (ks.length === 1) delete h[ks[0]];
+    update(ref(db, ROOT + '/clients/' + S.sel), { feeHist: Object.keys(h).length ? h : null, feeMonthly: feeAt({ feeHist: h, feeMonthly: c.feeMonthly }, curYM()), updatedAt: Date.now() }).then(() => toast('取り消しました')).catch((e) => toast('保存できませんでした：' + e.message)); return; }
   if (a === 'csvout') { csvOut(); return; }
   if (a === 'csvin') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,text/csv'; f.onchange = () => { if (f.files[0]) csvIn(f.files[0]); }; f.click(); return; }
   if (a === 'impclose') { S.imp = null; render(); return; }
