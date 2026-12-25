@@ -2130,7 +2130,7 @@ const FAQ = [
   { id: 'hiru', c: '勤務・休み', q: '昼休みの時間は工数に入る？', k: ['昼休み', 'お昼', '昼食', 'ランチ'], a: '平日12〜13時に重なった分は、自ずと工数から外れまする。気にせず記録くだされ。', rel: ['kinmu'] },
   { id: 'nenmatsu', c: '勤務・休み', q: '年末年始の休みは？', k: ['年末年始', '正月', '仕事始め', '仕事納め'], a: '12/29〜1/4がお休み、仕事始めは1/5にございます。', rel: ['kinmu'] },
   { id: 'kigen', c: '日誌郎の付け方', q: 'いつまでに付ける？', k: ['期限', 'いつまで', '締切', '〆切', '何日まで'], a: 'その日の分は、翌営業日の17:00までに勤務時間をすべて埋めてくだされ（未入力が合計15分以内なら期限内）。', rel: ['okure', 'kurai'] },
-  { id: 'okure', c: '日誌郎の付け方', q: '期限に間に合わなかったら？', k: ['間に合わ', '遅れた', '期限後', '付け忘れ', '忘れた'], a: '期限後の扱いとなり、その日の★は5までとなりまする。1件も付けなければ★0。遅れても、まずは埋めることが肝要にございます。', rel: ['kigen'] },
+  { id: 'okure', c: '日誌郎の付け方', q: '期限に間に合わなかったら？', k: ['間に合わ', '遅れた', '期限後', '期限を過ぎ', '過ぎたら', '付け忘れ', '忘れた'], a: '期限後の扱いとなり、その日の★は5までとなりまする。1件も付けなければ★0。遅れても、まずは埋めることが肝要にございます。', rel: ['kigen'] },
   { id: 'kubun', c: '日誌郎の付け方', q: 'お客さんに結びつかない仕事は？', k: ['結びつかない', '事務所の仕事', '社内', '研修', '会議', '雑務', '作業区分', '清掃'], a: '1000番台の作業区分を選んでくだされ。全体会議・新規案件・採用・行事は★を引きませぬ。研修・仕組みづくりは合わせて月の15%まで、営業・清掃・経理総務は5%まで引きませぬ。雑務は常に引きまする。', rel: ['kigen'] },
   { id: 'kurai', c: '日誌郎の付け方', q: '位はどう上がる？', k: ['位', 'レベル', '出世', '昇進', '経験値', 'XP'], a: '期限内・抜けなしで付けた日が積み重なるほど位が上がりまする。3月末までは初陣の特例で経験値2倍にございます。', rel: ['kigen'] },
   { id: 'etsu', c: '日誌郎の付け方', q: '閲覧印（朱印）とは？', k: ['閲覧', '朱印', 'はんこ', '判子', '印'], a: '我が君が日報をご覧になった印にございます。仕上がった日にだけ付きまする。', rel: ['comment'] },
@@ -2142,6 +2142,49 @@ const FAQ = [
   { id: 'etc', c: '担当・お客さん', q: 'ここにないことは？', k: [], a: 'ここに無き件は、我が君に直接お尋ねくだされ。問われたことは書き留め、次の折には答えられるよう備えまする。', rel: [] },
 ];
 const faqNz = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s　、。，．？?！!・「」（）()〜~ー-]/g, '');
+/* 兵法書も問いの範囲に：兵法書を章・小見出しごとの塊に分け、問いの言葉（2文字ずつ）がよく重なる塊を答える */
+let HEIHO_IX = null;
+function heihoIndex() {
+  if (HEIHO_IX) return HEIHO_IX;
+  const out = [];
+  try {
+    const doc = new DOMParser().parseFromString('<div>' + heihoHTML() + '</div>', 'text/html');
+    doc.querySelectorAll('td,th').forEach((e) => e.append('　'));
+    doc.querySelectorAll('tr,li,p,ol,ul').forEach((e) => e.append('\n'));
+    doc.querySelectorAll('details').forEach((d, ci) => {
+      const ch = ((d.querySelector('summary') || {}).textContent || '').replace(/新\s*$/, '').trim();
+      const body = d.querySelector('div'); if (!body) return;
+      let cur = { ci, ch, sec: '', text: '' };
+      const push = () => { if (cur.text.trim()) out.push(cur); };
+      Array.from(body.childNodes).forEach((n) => {
+        if (n.nodeType === 1 && n.tagName === 'DIV' && /font-weight:800/.test(n.getAttribute('style') || '')) { push(); cur = { ci, ch, sec: n.textContent.replace(/新\s*$/, '').trim(), text: '' }; }
+        else cur.text += n.textContent + (n.nodeType === 1 ? '\n' : '');
+      });
+      push();
+    });
+  } catch (e) {}
+  return (HEIHO_IX = out);
+}
+function heihoFind(q) {
+  const n = faqNz(q); if (n.length < 2) return null;
+  const grams = []; for (let i = 0; i < n.length - 1; i++) grams.push(n.slice(i, i + 2));
+  let best = null, bs = 0;
+  heihoIndex().forEach((b, i) => {
+    const t = faqNz(b.text), h = faqNz(b.ch + b.sec);
+    let s = 0; grams.forEach((g) => { if (h.includes(g)) s += 3; else if (t.includes(g)) s += 1; });
+    if (s > bs) { bs = s; best = i; }
+  });
+  return bs >= Math.max(2, Math.ceil(grams.length * 0.6)) ? best : null;
+}
+function heihoExcerpt(bi, q) {
+  const b = heihoIndex()[bi]; if (!b) return '';
+  const lines = b.text.split('\n').map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  let st = 0;
+  if (q) { const n = faqNz(q); let bs = -1; lines.forEach((l, i) => { const t = faqNz(l); let s = 0; for (let j = 0; j < n.length - 1; j++) if (t.includes(n.slice(j, j + 2))) s++; if (s > bs) { bs = s; st = i; } }); }
+  let out = ''; for (let i = st; i < lines.length && out.length < 240; i++) out += (out ? '\n' : '') + lines[i];
+  return out.length > 300 ? out.slice(0, 300) + '…' : out;
+}
+function faqKeyHit(q) { const n = faqNz(q); return FAQ.some((f) => f.k.some((k) => n.includes(faqNz(k)))); }
 function faqFind(q) {
   const n = faqNz(q); if (!n) return null;
   let best = null, bs = 0;
@@ -2155,11 +2198,13 @@ function faqFind(q) {
 function faqHTML() {
   if (!S.me) return '';
   const f = S.faqId ? FAQ.find((x) => x.id === S.faqId) : null, miss = S.faqMissQ;
-  const say = f ? esc(f.a) : miss ? 'その件は、この軍師の巻物には記されておりませぬ。我が君に直接お尋ねくだされ。問いは書き留めておきまする。' : '何なりと問われよ。事務所の決まりごと、この軍師がお答えいたしまする。';
-  const head = f ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(f.q) + '</div>' : miss ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(miss) + '</div>' : '';
+  const hb = (!f && S.faqH != null) ? heihoIndex()[S.faqH] : null;
+  const say = hb ? '兵法書の「' + esc(hb.ch.replace(/^第\d+章\s*/, '') + (hb.sec ? '｜' + hb.sec : '')) + '」に、こう記しておりまする。<div style="white-space:pre-line;margin-top:4px;padding:6px 8px;background:#faf5ea;border-radius:8px;font-size:12.5px">' + esc(heihoExcerpt(S.faqH, S.faqHq)) + '</div><button class="faqc" data-act="faqheiho" data-ci="' + hb.ci + '" style="margin-top:6px">📜 兵法書で続きを読む</button>' : f ? esc(f.a) : miss ? 'その件は、この軍師の巻物には記されておりませぬ。我が君に直接お尋ねくだされ。問いは書き留めておきまする。' : '何なりと問われよ。事務所の決まりごと、この軍師がお答えいたしまする。';
+  const head = hb ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(S.faqHq || hb.ch) + '</div>' : f ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(f.q) + '</div>' : miss ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(miss) + '</div>' : '';
   const rel = f ? f.rel.map((id) => FAQ.find((x) => x.id === id)).filter(Boolean) : [];
   const cat = S.faqCat || '';
-  const list = (cat ? FAQ.filter((x) => x.c === cat && x.id !== 'etc') : ['neage', 'spot', 'chikoku', 'kigen', 'kaitaku'].map((id) => FAQ.find((x) => x.id === id)));
+  const chs = cat === '兵法書' ? heihoIndex().filter((b, i, a) => a.findIndex((y) => y.ci === b.ci) === i) : [];
+  const list = cat === '兵法書' ? [] : (cat ? FAQ.filter((x) => x.c === cat && x.id !== 'etc') : ['neage', 'spot', 'chikoku', 'kigen', 'kaitaku'].map((id) => FAQ.find((x) => x.id === id)));
   const chip = (x, on) => '<button class="faqc' + (on ? ' on' : '') + '" data-act="faqpick" data-id="' + x.id + '">' + esc(x.q) + '</button>';
   const missN = isAdmin() ? Object.keys(S.faqMiss || {}).length : 0;
   return '<div class="faqbox"><div style="display:flex;gap:10px;align-items:flex-start">' + HOREN_SVG.replace('width="56" height="56"', 'width="72" height="72"') +
@@ -2167,16 +2212,18 @@ function faqHTML() {
     '<div class="faqsay">' + head + say + '</div>' +
     (rel.length ? '<div style="font-size:12px;color:#8a7a2e;margin-top:4px">関連：' + rel.map((x) => '<a href="#" data-act="faqpick" data-id="' + x.id + '" style="color:#6b5a1e">' + esc(x.q) + '</a>').join('　') + '</div>' : '') +
     '</div></div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px">' + FAQ_CATS.map((c) => '<button class="faqk' + (cat === c ? ' on' : '') + '" data-act="faqcat" data-c="' + c + '">' + c + '</button>').join('') + '</div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' + list.map((x) => chip(x, f && f.id === x.id)).join('') + '</div>' +
-    '<div style="display:flex;gap:4px"><input id="faqIn" class="input" style="flex:1" placeholder="問いを書く…（例：遅刻した日は？）"><button class="btn sm" data-act="faqask" style="background:#8a7a2e;color:#fff;border-color:#8a7a2e">問う</button></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px">' + FAQ_CATS.concat(['兵法書']).map((c) => '<button class="faqk' + (cat === c ? ' on' : '') + '" data-act="faqcat" data-c="' + c + '">' + c + '</button>').join('') + '</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' + list.map((x) => chip(x, f && f.id === x.id)).join('') + chs.map((b) => '<button class="faqc' + (hb && hb.ci === b.ci ? ' on' : '') + '" data-act="faqhch" data-i="' + heihoIndex().indexOf(b) + '">' + esc(b.ch) + '</button>').join('') + '</div>' +
+    '<div style="display:flex;gap:4px"><input id="faqIn" class="input" style="flex:1" placeholder="問いを書く…（例：遅刻した日は？／★の上げ方は？）"><button class="btn sm" data-act="faqask" style="background:#8a7a2e;color:#fff;border-color:#8a7a2e">問う</button></div>' +
     (missN ? '<details style="margin-top:6px;font-size:12px;color:#5c6270"><summary style="cursor:pointer;color:#a32d2d;font-weight:700">答えられなかった問い ' + missN + '件（我が君だけに表示）</summary>' + Object.entries(S.faqMiss).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).map(([id, x]) => '<div style="padding:2px 0">・' + esc(x.q || '') + '<span style="color:#8a8f9c">（' + esc(((resById(x.by) || {}).name || '').split(/[\s　]+/)[0]) + '・' + (x.at ? (new Date(x.at).getMonth() + 1) + '/' + new Date(x.at).getDate() : '') + '）</span> <a href="#" data-act="faqmissdel" data-id="' + esc(id) + '" style="color:#8a8f9c">消す</a></div>').join('') + '</details>' : '') +
     '</div>';
 }
 async function faqAsk() {
   const q = (($('#faqIn') || {}).value || '').trim(); if (!q) { toast('問いを書いてください'); return; }
-  const f = faqFind(q);
-  if (f) { S.faqId = f.id; S.faqMissQ = ''; S.faqCat = f.c; }
+  S.faqH = null; S.faqHq = '';
+  const hk = faqKeyHit(q), f = hk ? faqFind(q) : null, h = f ? null : heihoFind(q), f2 = (f || h != null) ? f : faqFind(q);
+  if (f2) { S.faqId = f2.id; S.faqMissQ = ''; S.faqCat = f2.c; }
+  else if (h != null) { S.faqId = ''; S.faqMissQ = ''; S.faqH = h; S.faqHq = q; S.faqCat = ''; }
   else { S.faqId = ''; S.faqMissQ = q; try { await set(ref(db, ROOT + '/faqMiss/' + uid()), { q, by: S.me, at: Date.now() }); } catch (e) {} }
   render();
 }
@@ -3209,7 +3256,9 @@ document.addEventListener('click', async (ev) => {
     case 'mansave': manSave(t.dataset.id); break;
     case 'costadd': costAdd(); break;
     case 'faqask': faqAsk(); break;
-    case 'faqpick': ev.preventDefault && ev.preventDefault(); S.faqId = t.dataset.id; S.faqMissQ = ''; render(); break;
+    case 'faqpick': ev.preventDefault && ev.preventDefault(); S.faqId = t.dataset.id; S.faqMissQ = ''; S.faqH = null; render(); break;
+    case 'faqhch': S.faqId = ''; S.faqMissQ = ''; S.faqH = +t.dataset.i; S.faqHq = ''; render(); break;
+    case 'faqheiho': { const ci = +t.dataset.ci; S.heiho = true; render(); const d = document.querySelectorAll('[data-act=heihobg] details')[ci]; if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } break; }
     case 'faqcat': S.faqCat = S.faqCat === t.dataset.c ? '' : t.dataset.c; render(); break;
     case 'faqmissdel': ev.preventDefault && ev.preventDefault(); try { await remove(ref(db, ROOT + '/faqMiss/' + t.dataset.id)); } catch (e) {} break;
     case 'spotadd': spotAdd(); break;
