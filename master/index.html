@@ -177,7 +177,8 @@ function dataRender() {
   if (a && a.closest && a.closest('#app') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && S.ok) { S.pending = true; return; }
   render();
 }
-document.addEventListener('focusout', () => setTimeout(() => { if (S.pending) { S.pending = false; dataRender(); } }, 0));
+/* 入力欄から入力欄へ移るあいだは描き直さない（チェックを続けて押せるように）。入力欄の外へ出たら描き直す */
+document.addEventListener('focusout', () => setTimeout(() => { if (!S.pending) return; const a = document.activeElement; if (a && a.closest && a.closest('#app') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; S.pending = false; dataRender(); }, 0));
 
 /* ---------- 画面 ---------- */
 function render() {
@@ -258,7 +259,7 @@ function clientFormHTML() {
     '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
     fieldsOf('clients').map((f) => fieldInput('cx_' + f.key, f, ext[f.key])).join('') +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
-    '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + '<button class="btn" data-act="cclose">閉じる</button><button class="btn primary" data-act="csave">保存</button></div></div>';
+    '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + (isNew ? '' : '<span class="hint" style="margin-right:8px">入力すると自動で保存されます</span>') + '<button class="btn" data-act="cclose">閉じる</button>' + (isNew ? '<button class="btn primary" data-act="csave">追加</button>' : '') + '</div></div>';
 }
 function tantoFormHTML(c, partner) {
   if (partner) return '';
@@ -281,7 +282,7 @@ function fieldInput(id, f, v) {
   if (cf) return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><span class="row" style="gap:8px;flex-wrap:nowrap"><input class="input" id="' + id + '" type="' + t + '" value="' + esc(v || '') + '" data-calc="' + f.key + '" style="flex:1;min-width:0"><b id="' + id + '_calc" style="white-space:nowrap;color:var(--blue);font-size:13.5px">' + (cf[1](v) ? cf[0] + ' ' + cf[1](v) : '') + '</b></span></label>';
   return '<label class="' + cls + '"><span>' + esc(f.label) + '</span><input class="input" id="' + id + '" type="' + t + '" value="' + esc(v || '') + '"></label>';
 }
-async function clientSave() {
+async function clientSave(auto) {
   const name = $('#c_name').value.trim(); if (!name) { toast('会社名を入れてください'); return; }
   const kv = $('#c_kind').value, partner = kv === 'partner', indiv = kv !== 'corp' && !partner;
   const ext = {}; fieldsOf('clients').forEach((f) => { const v = ($('#cx_' + f.key) || {}).value; if (v && v.trim()) ext[f.key] = v.trim(); });
@@ -299,13 +300,17 @@ async function clientSave() {
   if (isNew) APPS.forEach(([k]) => { before[k] = false; });
   rec.apps = apps;
   const msgs = [];
+  /* 自動保存では、名前・決算月など割二郎・〆太郎に関わるところが変わったときだけ、そちらにも書き込む */
+  const sync = !auto || isNew || ['name', 'kana', 'fiscalMonth', 'filingMonth'].some((k) => (prev[k] ?? null) !== (rec[k] ?? null)) || APPS.some(([k]) => before[k] !== apps[k]);
   try {
+    if (sync) {
     /* 割二郎 */
     if (apps.kap) await kapUpsert(id, rec);
     else if (before.kap) { if (confirm('割二郎から「' + name + '」を削除します（割二郎の担当者・作業量の情報も消えます）。よろしいですか？')) { await deleteDoc(doc(fsdb, 'clients', id)); msgs.push('割二郎から削除'); } else { rec.apps.kap = true; } }
     /* 〆太郎 */
     if (apps.shime || before.shime) { const r = await shimeSync(id, rec, apps.shime, before.shime); if (r) msgs.push(r); }
-    await set(ref(db, ROOT + '/clients/' + id), rec); S.sel = id; toast('保存しました' + (msgs.length ? '（' + msgs.join('・') + '）' : '')); render();
+    }
+    await set(ref(db, ROOT + '/clients/' + id), rec); toast('保存しました' + (msgs.length ? '（' + msgs.join('・') + '）' : '')); if (!auto) { S.sel = id; render(); }
   } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 /* 割二郎（Firestore clients/{id}）に登録・更新。担当者・作業量などは割二郎側の値を残す */
@@ -517,18 +522,19 @@ function staffFormHTML() {
     fieldsOf('staff').map((f) => fieldInput('sx_' + f.key, f, ext[f.key])).join('') +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="s_memo" rows="2">' + esc(m.memo || '') + '</textarea></label>' +
     '</div><p class="hint" style="margin-top:10px">名前を変えると、Re三郎・日誌郎の表示も変わります。割二郎・〆太郎は担当者を名前で覚えているので、名前を変えるときは先に相談してください。</p>' +
-    '<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="sclose">閉じる</button><button class="btn primary" data-act="ssave">保存</button></div></div>';
+    '<div class="row" style="justify-content:flex-end;margin-top:12px"><span class="hint" style="margin-right:8px">入力すると自動で保存されます</span><button class="btn" data-act="sclose">閉じる</button></div></div>';
 }
-async function staffSave() {
+async function staffSave(auto) {
   const r = staffList().find((x) => x.id === S.staffSel); if (!r) return;
   const name = $('#s_name').value.trim(); if (!name) { toast('名前を入れてください'); return; }
+  if (name !== r.name && !confirm('名前を「' + r.name + '」から「' + name + '」に変えます。Re三郎・日誌郎の表示も変わります（割二郎・〆太郎は名前で覚えているので注意）。よろしいですか？')) { $('#s_name').value = r.name; return; }
   const colorEl = document.querySelector('input[name="s_color"]:checked'); const color = colorEl ? colorEl.value : r.color;
   const ext = {}; fieldsOf('staff').forEach((f) => { const v = ($('#sx_' + f.key) || {}).value; if (v && v.trim()) ext[f.key] = v.trim(); });
   const upd = {};
   if (name !== r.name) upd['meta/resources/' + r.idx + '/name'] = name;
   if (color !== r.color) upd['meta/resources/' + r.idx + '/color'] = color;
   upd[ROOT + '/staff/' + r.id] = { active: $('#s_active').value === '1', ext, memo: $('#s_memo').value, updatedAt: Date.now() };
-  try { await update(ref(db), upd); toast('保存しました'); render(); } catch (e) { toast('保存できませんでした：' + e.message); }
+  try { await update(ref(db), upd); toast('保存しました'); if (!auto) render(); } catch (e) { toast('保存できませんでした：' + e.message); }
 }
 
 /* ----- 項目の設定 ----- */
@@ -782,6 +788,13 @@ document.addEventListener('click', async (ev) => {
     arr.splice(i, 1); saveFields(k, arr); return;
   }
   if (a === 'fup') { const k = t.dataset.k, i = +t.dataset.i, arr = fieldsOf(k).slice(); if (i < 1) return; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; saveFields(k, arr); return; }
+});
+/* 自動保存：お客さん（既存）・担当者の入力欄は、変えたらすぐ保存。続けて変えたときは順番に保存する */
+const autoSave = (fn) => { S.saveQ = (S.saveQ || Promise.resolve()).then(fn).catch(() => {}); };
+document.addEventListener('change', (ev) => {
+  const t = ev.target, id = t.id || '';
+  if (S.sel && S.sel !== '__new' && !S.imp && (/^c(x)?_/.test(id) || t.classList.contains('tanto'))) { autoSave(() => clientSave(true)); }
+  else if (S.staffSel && (/^s(x)?_/.test(id) || t.name === 's_color')) { autoSave(() => staffSave(true)); }
 });
 document.addEventListener('change', (ev) => {
   const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
