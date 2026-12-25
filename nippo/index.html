@@ -111,6 +111,7 @@ table.t .num{text-align:right;white-space:nowrap}
 .kpi .l{font-size:12px;color:var(--sub)}
 .bad td{background:#fdecea}
 .sealrow{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin:-4px 0 8px}.sealrow>div{margin:0!important}
+.faqbox{flex:1 1 360px;min-width:280px;max-width:640px;background:#fffdf7;border:1px solid #e6dcc0;border-radius:12px;padding:10px 12px}.faqsay{position:relative;background:#fff;border:1px solid #e6dcc0;border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.75;margin-top:4px}.faqc,.faqk{font:inherit;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid #c9b67a;background:#fff;color:#6b5a1e;cursor:pointer}.faqk{font-weight:700}.faqc.on,.faqk.on{background:#8a7a2e;color:#fff;border-color:#8a7a2e}
 .tlrow{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px;align-items:stretch;margin:6px 0 8px}.tlrow>div{margin:0!important}@media (max-width:760px){.tlrow{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b2f3a;color:#fff;font-size:13px;font-weight:700;padding:9px 18px;border-radius:999px;z-index:99;opacity:0;transition:.25s;pointer-events:none}
 .toast.on{opacity:1}
@@ -375,7 +376,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.faqMiss = v.faqMiss || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -816,7 +817,7 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button><button class="btn" data-act="heiho" style="margin-left:6px;background:#fffaeb;border-color:#e6dcc0;color:#6b5a1e;font-weight:800">📜 軍師の兵法書' + (LS.get('nippo.heiho.' + S.me, '') < HEIHO_VER ? '<span style="margin-left:6px;background:#dc2626;color:#fff;font-size:11px;border-radius:999px;padding:1px 7px">🆕 加筆あり</span>' : '') + '</button></div>' +
-    sealRowHTML(seenHTML(rid, days), multi ? '' : suishiHTML()) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
+    sealRowHTML(seenHTML(rid, days), multi ? '' : suishiHTML() + faqHTML()) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     tlRowHTML(tbandHTML(rid, days), multi ? '' : lvHTML(rid), multi ? '' : lvGunHTML(rid)) + missHTML(rid, days) +
@@ -2105,6 +2106,80 @@ function horenSays(ents, isDay, blankDay, rid, days) {
   if (P.boss) out.forEach((x) => { x[1] = x[1].replace(/上官|我が君/g, P.boss); x[2] = x[2].replace(/上官|我が君/g, P.boss); });
   return out;
 }
+/* ----- 軍師に問う（想定問答集。2026-12-26）。打った言葉・候補から近い問答を探して、秘書軍師が答える。
+   見つからない問いは nippo/faqMiss に残し、我が君の画面に出す。問答を足すときはこの FAQ に追加する ----- */
+const FAQ_CATS = ['売上・報酬', '申請・手当', '勤務・休み', '日誌郎の付け方', '担当・お客さん'];
+const FAQ = [
+  { id: 'neage', c: '売上・報酬', q: '顧問料の値上げが決まったら？', k: ['値上げ', '値上', '改定', '顧問料が上', '顧問料を上', '料金変更'], a: '値上げが決まりしときは、我が君か木村殿に「何月から・いくらに」とお伝えくだされ。源五郎に入れていただければ、その月からじぶん損益が新しい金額となり、軍議の書の「増収の功」に決算担当の功として記されまする。日誌郎で直すところはございませぬ。', rel: ['spot', 'uriage'] },
+  { id: 'spot', c: '売上・報酬', q: 'その月だけの収入（登録料など）はどこに入れる？', k: ['スポット', '登録料', 'その月だけ', '臨時', '一回だけ', '特別な収入', 'イレギュラー'], a: 'その先の担当者が、日誌郎のじぶん損益にある「✨スポット収入」に、月・項目・金額を入れてくだされ。入れた月の売上となりまする。ずっと続く顧問料の変更は、ここではなく我が君か木村殿へ。', rel: ['neage', 'uriage'] },
+  { id: 'uriage', c: '売上・報酬', q: 'じぶん損益の売上はどこから来ている？', k: ['売上', 'じぶん損益', '顧問料', '金額が違', '売上が違'], a: '顧問料・決算料・年調報酬は、我が君か木村殿が源五郎に入れた金額にございます（2026年12月から）。金額が違うと思われたら、お二方にお伝えくだされ。スポット収入だけは担当者が日誌郎で入れまする。費用は、関わった皆の工数×1時間3,500円にございます。', rel: ['keijo', 'spot'] },
+  { id: 'keijo', c: '売上・報酬', q: '決算料・年調はいつ売上になる？', k: ['決算料', '年調', '年末調整', '確定申告の報酬', 'いつ計上', '計上'], a: '決算料（個人は確定申告の報酬）は申告の月に、年調報酬は1月に売上となりまする。', rel: ['uriage'] },
+  { id: 'gaichu', c: '売上・報酬', q: '外注費や紹介料を払ったら？', k: ['外注', '紹介料', '費用', '払った', '支払'], a: 'じぶん損益の「💴支払った費用」に入れてくだされ。その月の費用として、粗利から引かれまする。', rel: ['uriage'] },
+  { id: 'kaitaku', c: '申請・手当', q: '新しいお客さんを取ったら？', k: ['新しいお客', '新規', '開拓', '契約が取れ', '獲得', '紹介でお客'], a: 'まず我が君か木村殿にお伝えし、源五郎にお客さん・担当・顧問料を入れていただきまする。そのうえで申一郎の「新規顧問先開拓手当」を申請（お客さん・契約開始日・顧問料月額）。手当は顧問料の2か月分、承認は我が君。承認されれば軍議の書の「開拓の功」にも記されまする。', rel: ['teate', 'hoken'] },
+  { id: 'hoken', c: '申請・手当', q: '保険を契約いただいたら？', k: ['保険', '代理店'], a: '申一郎の「保険代理店手数料手当」を申請くだされ（お客さん・保険会社・保険の種類・契約日・代理店収入）。手当は代理店収入の20%、承認されれば軍議の書の「保険の功」に記されまする。', rel: ['teate'] },
+  { id: 'souzoku', c: '申請・手当', q: '相続税申告をしたら・紹介したら？', k: ['相続', '紹介手当'], a: '申一郎の「相続税申告特別手当」（申告報酬の10%）か、「相続税紹介特別手当」（申告報酬の3%）を申請くだされ。承認されれば軍議の書の「遊撃の功」に記されまする。', rel: ['teate'] },
+  { id: 'teate', c: '申請・手当', q: '手当はいつもらえる？', k: ['手当', 'インセンティブ', 'いつもらえ', '支給', '支払われ'], a: '開拓・保険・相続の手当は、事業年度（10月〜9月）の分を、事業年度末にまとめて支給いたしまする。', rel: ['kaitaku', 'hoken', 'souzoku'] },
+  { id: 'kaki', c: '申請・手当', q: '夏季休暇は？', k: ['夏季', '夏休み', 'お盆'], a: '申一郎で「夏季休暇」を申請くだされ。日数の上限はございませぬ。承認は我が君にございます。', rel: ['yukyu'] },
+  { id: 'yukyu', c: '申請・手当', q: '有給（1日・半休）は？', k: ['有給', '有休', '半休', '休みを取', '休暇'], a: '申一郎の有給申請で、1日・午前半休・午後半休から選んでくだされ。', rel: ['jikan', 'kaki'] },
+  { id: 'jikan', c: '申請・手当', q: '時間有休は？', k: ['時間有休', '時間有給', '時間単位', '中抜け'], a: '申一郎で時間有休を申請くだされ。承認は我が君・木村殿・北村殿のどなたか1人。有給1日（7時間）を取り崩して時間単位で使い、取り崩した日から2年有効にございます。', rel: ['yukyu'] },
+  { id: 'kinmu', c: '勤務・休み', q: '勤務時間は？', k: ['勤務時間', '何時から', '何時まで', '始業', '終業', '定時'], a: '9:00〜17:00、昼休み1時間にございます。9:05までに仕事を始めていれば、9:00からとして扱いまする。', rel: ['chikoku', 'zangyo'] },
+  { id: 'chikoku', c: '勤務・休み', q: '遅刻した日は？', k: ['遅刻', '遅れて', '寝坊', '電車遅延', '遅延'], a: '来た時刻から日誌郎に記録くだされ。9:00からの遅れはその日の残業と相殺し、遅刻控除（給与から引くこと）は基本いたしませぬ。日誌郎では、始業から最初の記録までは入力済みとして扱うゆえ、★や期限には響きませぬ。', rel: ['kinmu', 'zangyo'] },
+  { id: 'chokko', c: '勤務・休み', q: '直行の日は？', k: ['直行', '朝から客先', '朝から往査'], a: '家を出た時刻から記録くだされ。先方のご都合で9時前に家を出た場合も、遅刻扱いにはいたしませぬ。', rel: ['chokki'] },
+  { id: 'chokki', c: '勤務・休み', q: '直帰の日は？', k: ['直帰', 'そのまま帰'], a: '17:00までに事務所へ戻れるなら戻るのが原則にございます。戻れぬときは、早退扱いにはいたしませぬ。', rel: ['chokko'] },
+  { id: 'zangyo', c: '勤務・休み', q: '残業代の締めは？', k: ['残業', '締め', '残業代', '時間外'], a: '20日締め（前月21日〜当月20日の分を、当月末の給与で）にございます。17:00以降の時間を日誌郎から拾い、5分は引かずに数えまする。', rel: ['kinmu', 'chikoku'] },
+  { id: 'hiru', c: '勤務・休み', q: '昼休みの時間は工数に入る？', k: ['昼休み', 'お昼', '昼食', 'ランチ'], a: '平日12〜13時に重なった分は、自ずと工数から外れまする。気にせず記録くだされ。', rel: ['kinmu'] },
+  { id: 'nenmatsu', c: '勤務・休み', q: '年末年始の休みは？', k: ['年末年始', '正月', '仕事始め', '仕事納め'], a: '12/29〜1/4がお休み、仕事始めは1/5にございます。', rel: ['kinmu'] },
+  { id: 'kigen', c: '日誌郎の付け方', q: 'いつまでに付ける？', k: ['期限', 'いつまで', '締切', '〆切', '何日まで'], a: 'その日の分は、翌営業日の17:00までに勤務時間をすべて埋めてくだされ（未入力が合計15分以内なら期限内）。', rel: ['okure', 'kurai'] },
+  { id: 'okure', c: '日誌郎の付け方', q: '期限に間に合わなかったら？', k: ['間に合わ', '遅れた', '期限後', '付け忘れ', '忘れた'], a: '期限後の扱いとなり、その日の★は5までとなりまする。1件も付けなければ★0。遅れても、まずは埋めることが肝要にございます。', rel: ['kigen'] },
+  { id: 'kubun', c: '日誌郎の付け方', q: 'お客さんに結びつかない仕事は？', k: ['結びつかない', '事務所の仕事', '社内', '研修', '会議', '雑務', '作業区分', '清掃'], a: '1000番台の作業区分を選んでくだされ。全体会議・新規案件・採用・行事は★を引きませぬ。研修・仕組みづくりは合わせて月の15%まで、営業・清掃・経理総務は5%まで引きませぬ。雑務は常に引きまする。', rel: ['kigen'] },
+  { id: 'kurai', c: '日誌郎の付け方', q: '位はどう上がる？', k: ['位', 'レベル', '出世', '昇進', '経験値', 'XP'], a: '期限内・抜けなしで付けた日が積み重なるほど位が上がりまする。3月末までは初陣の特例で経験値2倍にございます。', rel: ['kigen'] },
+  { id: 'etsu', c: '日誌郎の付け方', q: '閲覧印（朱印）とは？', k: ['閲覧', '朱印', 'はんこ', '判子', '印'], a: '我が君が日報をご覧になった印にございます。仕上がった日にだけ付きまする。', rel: ['comment'] },
+  { id: 'comment', c: '日誌郎の付け方', q: '我が君からのコメントは？', k: ['コメント', '返信', 'メッセージ'], a: '日報の下の「💬コメント」に届きまする。上に青い帯が出たら、押せばその日が開き、返信もできまする。', rel: ['etsu'] },
+  { id: 'tanto', c: '担当・お客さん', q: '担当を変えたいときは？', k: ['担当を変', '担当変更', '担当者を変', '引き継'], a: '我が君か木村殿にお伝えくだされ。源五郎で変えていただければ、日誌郎・割二郎・Re三郎に自ずと伝わりまする。', rel: ['kaiyaku', 'wari'] },
+  { id: 'kaiyaku', c: '担当・お客さん', q: 'お客さんが解約になったら？', k: ['解約', '休止', 'やめる', '契約終了', '終わり'], a: '我が君か木村殿にお伝えくだされ。源五郎で「休止・解約」にしていただければ、各アプリの一覧から消えまする。これまでの記録は残りまする。', rel: ['tanto'] },
+  { id: 'wari', c: '担当・お客さん', q: '割二郎の担当者を変えられないのは？', k: ['割二郎', 'キャパ'], a: '割二郎の担当者は、源五郎の決算担当から自ずと入るためにございます。変えたいときは我が君か木村殿へ。', rel: ['tanto'] },
+  { id: 'yotei', c: '担当・お客さん', q: '予定納税のご案内は？', k: ['予定納税', '中間', 'ご案内', '納付'], a: '日誌郎の担当先の期限欄にある「ご案内文」を使い、各担当者がお客さんへご案内くだされ。対応完了のチェックは木村殿がいたしまする。', rel: ['tanto'] },
+  { id: 'etc', c: '担当・お客さん', q: 'ここにないことは？', k: [], a: 'ここに無き件は、我が君に直接お尋ねくだされ。問われたことは書き留め、次の折には答えられるよう備えまする。', rel: [] },
+];
+const faqNz = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s　、。，．？?！!・「」（）()〜~ー-]/g, '');
+function faqFind(q) {
+  const n = faqNz(q); if (!n) return null;
+  let best = null, bs = 0;
+  FAQ.forEach((f) => {
+    let s = 0; f.k.forEach((k) => { if (n.includes(faqNz(k))) s += 2 + faqNz(k).length; });
+    const fq = faqNz(f.q); for (let i = 0; i < n.length - 1; i++) if (fq.includes(n.slice(i, i + 2))) s += 1;
+    if (s > bs) { bs = s; best = f; }
+  });
+  return bs >= 4 ? best : null;
+}
+function faqHTML() {
+  if (!S.me) return '';
+  const f = S.faqId ? FAQ.find((x) => x.id === S.faqId) : null, miss = S.faqMissQ;
+  const say = f ? esc(f.a) : miss ? 'その件は、この軍師の巻物には記されておりませぬ。我が君に直接お尋ねくだされ。問いは書き留めておきまする。' : '何なりと問われよ。事務所の決まりごと、この軍師がお答えいたしまする。';
+  const head = f ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(f.q) + '</div>' : miss ? '<div style="font-size:12px;color:#8a7a2e;margin-bottom:2px">問：' + esc(miss) + '</div>' : '';
+  const rel = f ? f.rel.map((id) => FAQ.find((x) => x.id === id)).filter(Boolean) : [];
+  const cat = S.faqCat || '';
+  const list = (cat ? FAQ.filter((x) => x.c === cat && x.id !== 'etc') : ['neage', 'spot', 'chikoku', 'kigen', 'kaitaku'].map((id) => FAQ.find((x) => x.id === id)));
+  const chip = (x, on) => '<button class="faqc' + (on ? ' on' : '') + '" data-act="faqpick" data-id="' + x.id + '">' + esc(x.q) + '</button>';
+  const missN = isAdmin() ? Object.keys(S.faqMiss || {}).length : 0;
+  return '<div class="faqbox"><div style="display:flex;gap:10px;align-items:flex-start">' + HOREN_SVG.replace('width="56" height="56"', 'width="72" height="72"') +
+    '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px">AIzawa秘書軍師 <span style="font-size:12px;color:#8a7a2e;font-weight:700">軍師に問う</span></div>' +
+    '<div class="faqsay">' + head + say + '</div>' +
+    (rel.length ? '<div style="font-size:12px;color:#8a7a2e;margin-top:4px">関連：' + rel.map((x) => '<a href="#" data-act="faqpick" data-id="' + x.id + '" style="color:#6b5a1e">' + esc(x.q) + '</a>').join('　') + '</div>' : '') +
+    '</div></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px">' + FAQ_CATS.map((c) => '<button class="faqk' + (cat === c ? ' on' : '') + '" data-act="faqcat" data-c="' + c + '">' + c + '</button>').join('') + '</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' + list.map((x) => chip(x, f && f.id === x.id)).join('') + '</div>' +
+    '<div style="display:flex;gap:4px"><input id="faqIn" class="input" style="flex:1" placeholder="問いを書く…（例：遅刻した日は？）"><button class="btn sm" data-act="faqask" style="background:#8a7a2e;color:#fff;border-color:#8a7a2e">問う</button></div>' +
+    (missN ? '<details style="margin-top:6px;font-size:12px;color:#5c6270"><summary style="cursor:pointer;color:#a32d2d;font-weight:700">答えられなかった問い ' + missN + '件（我が君だけに表示）</summary>' + Object.entries(S.faqMiss).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).map(([id, x]) => '<div style="padding:2px 0">・' + esc(x.q || '') + '<span style="color:#8a8f9c">（' + esc(((resById(x.by) || {}).name || '').split(/[\s　]+/)[0]) + '・' + (x.at ? (new Date(x.at).getMonth() + 1) + '/' + new Date(x.at).getDate() : '') + '）</span> <a href="#" data-act="faqmissdel" data-id="' + esc(id) + '" style="color:#8a8f9c">消す</a></div>').join('') + '</details>' : '') +
+    '</div>';
+}
+async function faqAsk() {
+  const q = (($('#faqIn') || {}).value || '').trim(); if (!q) { toast('問いを書いてください'); return; }
+  const f = faqFind(q);
+  if (f) { S.faqId = f.id; S.faqMissQ = ''; S.faqCat = f.c; }
+  else { S.faqId = ''; S.faqMissQ = q; try { await set(ref(db, ROOT + '/faqMiss/' + uid()), { q, by: S.me, at: Date.now() }); } catch (e) {} }
+  render();
+}
 /* 羽扇と綸巾の軍師（オリジナルの黒いシルエット） */
 const HOREN_SVG = '<svg stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="56" height="56" style="flex:none;display:block"><circle cx="32" cy="32" r="32" fill="#f3efe2"/><defs><g id="hfB"><path d="M0 -3 C-3.2 -9 -3.4 -17 -1.6 -21 Q0 -23 1.6 -21 C3.4 -17 3.2 -9 0 -3Z" fill="#1d1d1f" stroke="#f3efe2" stroke-width="0.7" stroke-linejoin="round"/><path d="M0 -3.5 L0 -21" stroke="#f3efe2" stroke-width="0.45"/><path d="M0 -9 l-1.8 -2 M0 -13 l-2 -2 M0 -9 l1.8 -2 M0 -13 l2 -2 M0 -17 l-1.4 -1.6 M0 -17 l1.4 -1.6" stroke="#f3efe2" stroke-width="0.3"/></g><g id="hfS"><path d="M0 -3 C-2.4 -7 -2.4 -11 -1 -13.5 Q0 -14.5 1 -13.5 C2.4 -11 2.4 -7 0 -3Z" fill="#1d1d1f" stroke="#f3efe2" stroke-width="0.6"/><path d="M0 -3.5 L0 -13.5" stroke="#f3efe2" stroke-width="0.4"/></g></defs><clipPath id="horenClip"><circle cx="32" cy="32" r="31"/></clipPath><g clip-path="url(#horenClip)"><path d="M14 64 C15 52 22 47 32 47 C42 47 49 52 50 64" fill="#1d1d1f" stroke="#1d1d1f" stroke-width="1.2"/><path d="M26 47.5 L32 57 L38 47.5" fill="none" stroke="#f3efe2" stroke-width="1.1"/><path d="M16.5 27 C16 16 23 9 32 9 C41 9 48 16 47.5 27 C47.5 37 41 44 32 44 C23 44 16.5 37 16.5 27Z" fill="#1d1d1f" stroke="#1d1d1f" stroke-width="1.2"/><path d="M15.5 25 C15 13 22 6 32 6 C42 6 49 13 48.5 25 C47 22 45 19.5 42 18 C39 21 35 21.5 32 20.5 C29 21.5 25 21 22 18 C19 19.5 17 22 15.5 25Z" fill="#1d1d1f" stroke="#1d1d1f" stroke-width="1.2"/><path d="M20 13 L22 1 L42 1 L44 13 Z" fill="#1d1d1f" stroke="#1d1d1f" stroke-width="1.2"/><path d="M21 10.5 L43 10.5" fill="none" stroke="#f3efe2" stroke-width="0.9"/><path d="M44 12 C49 14 52 20 51 28 M44 12 C47.5 16 48.5 22 47.5 28" fill="none" stroke="#1d1d1f" stroke-width="1.1"/></g><g clip-path="url(#horenClip)"><g transform="translate(48.5 46) rotate(-16) scale(0.98)"><use href="#hfB" transform="rotate(-62)"/><use href="#hfB" transform="rotate(-49.6)"/><use href="#hfB" transform="rotate(-37.2)"/><use href="#hfB" transform="rotate(-24.8)"/><use href="#hfB" transform="rotate(-12.4)"/><use href="#hfB" transform="rotate(0)"/><use href="#hfB" transform="rotate(12.4)"/><use href="#hfB" transform="rotate(24.8)"/><use href="#hfB" transform="rotate(37.2)"/><use href="#hfB" transform="rotate(49.6)"/><use href="#hfB" transform="rotate(62)"/><use href="#hfS" transform="rotate(-45)"/><use href="#hfS" transform="rotate(-30)"/><use href="#hfS" transform="rotate(-15)"/><use href="#hfS" transform="rotate(0)"/><use href="#hfS" transform="rotate(15)"/><use href="#hfS" transform="rotate(30)"/><use href="#hfS" transform="rotate(45)"/><path d="M-4 -2.5 Q0 -6 4 -2.5 L3 1 L-3 1Z" fill="#1d1d1f" stroke="#1d1d1f" stroke-width="0.8"/><path d="M-3 -1.2 H3 M-3 0 H3" stroke="#f3efe2" stroke-width="0.4"/><rect x="-1.1" y="1" width="2.2" height="9" rx="1" fill="#1d1d1f" stroke="#1d1d1f" stroke-width="0.8"/><path d="M0 10 C-0.5 12 -1.5 13 -1 15 M0 10 C0 12 0 13.5 0 15.5 M0 10 C0.5 12 1.5 13 1 15" stroke="#1d1d1f" stroke-width="0.5" fill="none"/></g><ellipse cx="46.8" cy="57" rx="3" ry="2.4" fill="#1d1d1f" stroke="#f3efe2" stroke-width="1"/></g></svg>';
 /* 我が君の教えのうち定義型のもの（統率・武力など）を、カードの上で開いて読めるようにする */
@@ -3133,6 +3208,10 @@ document.addEventListener('click', async (ev) => {
     case 'manedit': S.manEdit = t.dataset.id || ''; S.manOpen = true; render(); break;
     case 'mansave': manSave(t.dataset.id); break;
     case 'costadd': costAdd(); break;
+    case 'faqask': faqAsk(); break;
+    case 'faqpick': ev.preventDefault && ev.preventDefault(); S.faqId = t.dataset.id; S.faqMissQ = ''; render(); break;
+    case 'faqcat': S.faqCat = S.faqCat === t.dataset.c ? '' : t.dataset.c; render(); break;
+    case 'faqmissdel': ev.preventDefault && ev.preventDefault(); try { await remove(ref(db, ROOT + '/faqMiss/' + t.dataset.id)); } catch (e) {} break;
     case 'spotadd': spotAdd(); break;
     case 'spotdel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.spot || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた人か我が君だけです'); break; } if (!c || !confirm('このスポット収入を削除しますか？')) break; try { await remove(ref(db, ROOT + '/spot/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } catch (e) { toast('削除できませんでした：' + e.message); } break; }
     case 'costdel': { const c = S.clients.find((x) => x.id === S.tClient); const x = c && ((S.costs || {})[c.id] || {})[t.dataset.id]; if (x && !isAdmin() && x.by !== S.me) { toast('消せるのは入れた本人と相澤さんです'); break; } if (x && confirm((+x.ym.slice(5, 7)) + '月の' + (x.name || '') + ' ' + yen(num(x.amount)) + '円を削除しますか？')) { await remove(ref(db, ROOT + '/costs/' + c.id + '/' + t.dataset.id)); toast('削除しました'); } break; }
@@ -3223,6 +3302,7 @@ document.addEventListener('change', async (ev) => {
   if (t.dataset.cx && isAdmin()) { const v = t.value.trim(); if (v) { await update(ref(db, ROOT + '/settings/catEx/' + t.dataset.cx), { [t.dataset.f]: v }); toast('保存しました'); } return; }
   if (t.dataset.cat) { const v = t.value.trim(); if (!v) return; await update(ref(db, ROOT + '/categories/' + t.dataset.cat), { [t.dataset.f]: v }); toast('保存しました'); }
 });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'faqIn' && !ev.isComposing) { ev.preventDefault(); faqAsk(); return; } });
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'lgPin' || ev.key === 'Enter' && ev.target.id === 'lgPin2') { const b = document.querySelector('[data-act="login"]'); if (b) b.click(); } });
 
 /* クライアント欄：クリックで一覧・入力で検索・Enterで決定（Re三郎と同じ） */
