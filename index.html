@@ -388,6 +388,8 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
 
 <div class="memwarn" id="memWarn" hidden><div>⚠ このプレビュー画面ではデータ保存が制限されています。名前や設定を保存するには、HTMLファイルをダウンロードしてブラウザで直接開いてください。</div></div>
 
+<div id="fukoku" hidden></div>
+
 <div class="shell">
   <aside class="side">
     <div class="panel minicalpanel">
@@ -840,7 +842,21 @@ var RES_COLORS  = ['#1a46d8','#0a8f72','#c2410c','#7c3aed','#b91c5c','#0e7490'];
 /* ★ アプリのバージョン。機能追加でファイルを更新したら、この数字を +1 して配り直す。
    新しい数字のファイルが接続されると、クラウドに記録され、古いファイルを開いている人に
    「新しいバージョンがあります」の警告が出ます。 */
-var APP_VERSION = 73;
+var APP_VERSION = 74;
+function fukokuRender(){
+  var el = document.getElementById('fukoku'); if(!el) return;
+  var d = new Date(), k = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  var x = (window.__fukoku || {})[k];
+  if(!x || !x.title){ el.hidden = true; el.innerHTML = ''; return; }
+  var e = function(t){ return String(t||'').replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+  var mincho = "'Yu Mincho','Hiragino Mincho ProN','Noto Serif JP',serif";
+  var body = e(x.body).split('。').filter(function(t){ return t.trim(); }).map(function(t){ return '<div>' + t + '。</div>'; }).join('');
+  el.innerHTML = '<div style="border:4px solid #b91c1c;border-radius:14px;background:#fff1f1;padding:16px 22px 18px;margin:10px 14px 4px;box-shadow:0 0 0 4px #fecaca">' +
+    '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><span style="background:#b91c1c;color:#fff;font-size:15px;font-weight:800;letter-spacing:4px;padding:5px 14px;border-radius:6px;white-space:nowrap">🎌 陣中布告</span>' +
+    '<span style="font-family:' + mincho + ';font-size:30px;font-weight:800;color:#7f1d1d;letter-spacing:6px">' + e(x.title) + '</span><span style="flex:1"></span><span style="font-size:13px;font-weight:700;color:#b91c1c;white-space:nowrap">軍師より 皆へ</span></div>' +
+    '<div style="font-family:' + mincho + ';font-size:18px;font-weight:600;color:#7f1d1d;line-height:1.9">' + body + '</div></div>';
+  el.hidden = false;
+}
 function crGoLatest(){ var v=Number(window.__newVer)||0; var p=location.pathname; if(v>APP_VERSION) p=p.replace(/\/v\d+\/?$/,'/v'+v+'/'); location.replace(location.origin+p+'?t='+Date.now()); }
 var TYPES = [
   { n:'外出',        c:'#1a46d8' },
@@ -2076,6 +2092,9 @@ function connectFirebase(cfg){
           fbResRef.set(state.resources);
         }
       });
+      /* 陣中布告（meta/fukoku/YYYY-MM-DD = {title, body}）：その日、予約表の上に大きく出す。日誌郎と同じものを読む */
+      firebase.database().ref('meta/fukoku').on('value', function(snap){ window.__fukoku = snap.val() || {}; fukokuRender(); });
+      setInterval(fukokuRender, 10 * 60 * 1000);
       /* バージョン同期：新しいファイルが繋がるとクラウドの番号が上がり、古い端末に警告を出す */
       var verRef = firebase.database().ref('meta/appVersion');
       verRef.on('value', function(snap){
