@@ -301,7 +301,7 @@ async function clientSave(auto) {
   rec.apps = apps;
   const msgs = [];
   /* 自動保存では、名前・決算月など割二郎・〆太郎に関わるところが変わったときだけ、そちらにも書き込む */
-  const sync = !auto || isNew || ['name', 'kana', 'fiscalMonth', 'filingMonth'].some((k) => (prev[k] ?? null) !== (rec[k] ?? null)) || APPS.some(([k]) => before[k] !== apps[k]);
+  const sync = !auto || isNew || ['name', 'kana', 'fiscalMonth', 'filingMonth'].some((k) => (prev[k] ?? null) !== (rec[k] ?? null)) || APPS.some(([k]) => before[k] !== apps[k]) || kapStaffOf(prev) !== kapStaffOf(rec);
   try {
     if (sync) {
     /* 割二郎 */
@@ -313,10 +313,19 @@ async function clientSave(auto) {
     await set(ref(db, ROOT + '/clients/' + id), rec); toast('保存しました' + (msgs.length ? '（' + msgs.join('・') + '）' : '')); if (!auto) { S.sel = id; render(); }
   } catch (e) { toast('保存できませんでした：' + e.message); }
 }
-/* 割二郎（Firestore clients/{id}）に登録・更新。担当者・作業量などは割二郎側の値を残す */
+/* 割二郎の担当者＝源五郎の決算担当（2026-12-25〜）。1人ならその人、2人以上ならいったん北村さん、いなければ割二郎の値をそのまま */
+function kapStaffOf(c) {
+  const ids = Object.entries((c && c.tanto) || {}).filter(([, v]) => v && v.ks).map(([rid]) => rid);
+  const names = ids.map((rid) => (S.resources.find((x) => x.id === rid) || {}).name).filter(Boolean);
+  if (!names.length) return null;
+  if (names.length === 1) return names[0];
+  const k = S.resources.find((x) => /北村/.test(x.name)); return k ? k.name : names[0];
+}
+/* 割二郎（Firestore clients/{id}）に登録・更新。担当者は源五郎の決算担当から、作業量などは割二郎側の値を残す */
 async function kapUpsert(id, rec) {
   const r = doc(fsdb, 'clients', id), snap = await getDoc(r);
   const base = { name: rec.name, fiscalMonth: rec.fiscalMonth, filingMonth: rec.filingMonth };
+  const ks = kapStaffOf(rec); if (ks) base.staff = ks;
   if (snap.exists()) await setDoc(r, base, { merge: true });
   else await setDoc(r, Object.assign({ staff: '', volume: 'medium', industry: rec.industry || '', memo: '', changeFlag: false, changeNote: '', createdAt: serverTimestamp() }, base));
 }
