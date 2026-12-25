@@ -605,7 +605,8 @@ const gapDur = ([a, b]) => { const m = b - a, h = Math.floor(m / 60), r = m % 60
 function gapsHTML(rid, d) {
   const g = dayGaps(rid, d), span = (H1 - H0) * 60, clip = ([a, b]) => [Math.max(a, H0 * 60), Math.min(b, H1 * 60)];
   const one = (iv, cls, tip) => { const [a, b] = clip(iv); if (b <= a) return ''; return '<div class="gap ' + cls + '" data-act="gapnew" data-s="' + iv[0] + '" data-e="' + iv[1] + '" data-date="' + d + '" style="left:' + ((a - H0 * 60) / span * 100) + '%;width:' + ((b - a) / span * 100) + '%" title="' + tip + gapLabel(iv) + '（押すとこの時間で記録）"><span>' + gapLabel(iv) + '</span></div>'; };
-  return g.miss.map((iv) => one(iv, 'gap-miss', '未入力 ').replace('<span>' + gapLabel(iv) + '</span>', '<span>未入力 ' + gapDur(iv) + '</span>')).join('') + g.extra.map((iv) => one(iv, 'gap-free', '空き ')).join('');
+  const lateB = lateIvOf(rid, d).map((iv) => { const [a, b] = clip(iv); if (b <= a) return ''; return '<div class="gap" style="left:' + ((a - H0 * 60) / span * 100) + '%;width:' + ((b - a) / span * 100) + '%;background:repeating-linear-gradient(135deg,#fef3c7 0 6px,#fde68a 6px 8px);border:1px dashed #f59e0b;color:#92400e;pointer-events:none" title="遅刻 ' + gapLabel(iv) + '（残業から差し引き。日誌の評価では入力済みとみなします）"><span>⏰ 遅刻 ' + gapDur(iv) + '</span></div>'; }).join('');
+  return lateB + g.miss.map((iv) => one(iv, 'gap-miss', '未入力 ').replace('<span>' + gapLabel(iv) + '</span>', '<span>未入力 ' + gapDur(iv) + '</span>')).join('') + g.extra.map((iv) => one(iv, 'gap-free', '空き ')).join('');
 }
 function blocksHTML(rid, list) {
   return list.map((e) => {
@@ -863,6 +864,16 @@ const leaveIv = (rid, d) => resvLeaveIv(rid, d).concat(shinLeaveIv(rid, d));
 /* 勤務時間がまるごと休みの日（1日休み） */
 const fullLeave = (rid, d) => { const lv = leaveIv(rid, d); return lv.length > 0 && ivSub(workIvOf(rid), lv).length === 0; };
 /* その日の未入力（勤務時間内）と、記録と記録の間の空き（勤務時間外） */
+/* 遅刻の時間：始業（午前休・時間休の日は休みの終わり）から、その日の最初の記録まで。始業＋余裕（通常5分）を過ぎて来た日だけ。
+   遅刻は残業から差し引く（otDay）。その時間は「入力してある」とみなし、未入力・期限内・位・★・閲覧印の判定から外す */
+function lateIvOf(rid, d) {
+  if (isOffDay(d)) return [];
+  const all = Object.values(((S.entries[rid] || {})[d]) || {}); if (!all.length) return [];
+  const H = hoursOf(rid); let s0 = H.s, moved = true; const lv = leaveIv(rid, d);
+  while (moved) { moved = false; lv.forEach(([a, b]) => { if (a <= s0 && b > s0) { s0 = b; moved = true; } }); }
+  const first = Math.min(...all.map((e) => toMin(e.start)));
+  return (first > s0 + H.g && s0 < H.e) ? [[s0, Math.min(first, H.e)]] : [];
+}
 function dayGaps(rid, d) {
   const ents = dayEntries(rid, d).map((e) => [toMin(e.start), toMin(e.end)]);
   let miss = [];
@@ -871,7 +882,7 @@ function dayGaps(rid, d) {
     let need = workIvOf(rid);
     if (d === today()) { const n = new Date(), nm = n.getHours() * 60 + n.getMinutes(); need = ivSub(need, [[nm, 24 * 60]]); }
     if (chokkiOn(rid, d) && ents.length) need = ivSub(need, [[Math.max(...ents.map(([, b]) => b)), 24 * 60]]);
-    miss = ivSub(ivSub(need, leaveIv(rid, d)), ents).filter(([a, b]) => b - a >= 5);
+    miss = ivSub(ivSub(ivSub(need, leaveIv(rid, d)), lateIvOf(rid, d)), ents).filter(([a, b]) => b - a >= 5);
   }
   const srt = ents.slice().sort((x, y) => x[0] - y[0]), between = [];
   let end = -1; srt.forEach(([a, b]) => { if (end >= 0 && a - end >= 5) between.push([end, a]); end = Math.max(end, b); });
@@ -2112,7 +2123,7 @@ const LV_GOALS = [['2027-03-31', '3月末', 4], ['2027-09-30', '9月末', 5]];
 const lvRank = (xp) => { let i = 0; LV_RANKS.forEach(([, n], k) => { if (xp >= n) i = k; }); return i; };
 function lvGap(rid, d, E, dl) {
   const ont = E.filter((e) => { const c = e.createdAt || e.updatedAt; return !c || c < dl; }).map((e) => [toMin(e.c0s || e.start), toMin(e.c0e || e.end)]);
-  let nd = ivSub(workIvOf(rid), leaveIv(rid, d)); if (chokkiOn(rid, d) && E.length) nd = ivSub(nd, [[Math.max(...E.map((e) => toMin(e.end))), 24 * 60]]);
+  let nd = ivSub(ivSub(workIvOf(rid), leaveIv(rid, d)), lateIvOf(rid, d)); if (chokkiOn(rid, d) && E.length) nd = ivSub(nd, [[Math.max(...E.map((e) => toMin(e.end))), 24 * 60]]);
   return kIvLen(ivSub(nd, ont));
 }
 function lvOf(rid) {
@@ -2195,7 +2206,7 @@ function kDay(rid, d) {
   E.forEach((e) => { const m = dur(e), o = kOver(e, oe, 24 * 60), mi = off ? 0 : need.reduce((q, [a, b]) => q + kOver(e, a, b), 0); x.recIn += mi; if (isOff(e)) x.ofcIn += mi; else x.cliIn += mi; x.rec += m; if (isOff(e)) x.ofc += m; else x.cli += m; x.ot += o; if (!isOff(e)) x.otCli += o; { const g = isOff(e) ? KGRP[e.catCode] : ''; if (g) { x[g + 'In'] += mi; x[g + 'All'] += m; } if (g === 'ex') x.otEx += o; } if (mm(e)) { x.otMemo += o; x.memo++; if (K_KW.test(mm(e))) x.kw++; } if (m >= 15) { x.m15++; if (mm(e)) x.m15m++; } { const c0 = e.createdAt || e.updatedAt; if (c0 && (x.first == null || c0 < x.first)) x.first = c0; } });
   { const dl = kDue(d); x.pend = Date.now() < dl;
     const ont = E.filter((e) => { const c = e.createdAt || e.updatedAt; return !c || c < dl; }).map((e) => [toMin(e.c0s || e.start), toMin(e.c0e || e.end)]);
-    let nd = ivSub(workIvOf(rid), leaveIv(rid, d)); if (chokkiOn(rid, d) && E.length) nd = ivSub(nd, [[Math.max(...E.map((e) => toMin(e.end))), 24 * 60]]);
+    let nd = ivSub(ivSub(workIvOf(rid), leaveIv(rid, d)), lateIvOf(rid, d)); if (chokkiOn(rid, d) && E.length) nd = ivSub(nd, [[Math.max(...E.map((e) => toMin(e.end))), 24 * 60]]);
     x.gapOn = kIvLen(ivSub(nd, ont)); x.same = x.n > 0 && x.gapOn <= K_GAP_OK; x.late = !x.pend && x.n > 0 && !x.same; }
   if (!off && d < t) { try { const blank = false, a = horenFrozen(rid, d, () => horenSays(E, true, blank, rid, [d]), true), rd = (((S.hread || {})[rid] || {})[d + '_1']) || {}, hk = (s) => { let h = 5381; for (const ch of s) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0; return h.toString(36); }; x.rdN = a.length; x.rdK = d <= HREAD_UPTO ? a.length : a.filter(([, tt, p]) => rd[hk(tt + '|' + p)]).length; } catch (er) { console.error(er); } }
   /* 枠（研修・仕組みづくり15%／営業・清掃・経理総務5%）：その月の勤務時間に対する枠を、月初から使った順に割り当てる */
@@ -2513,7 +2524,7 @@ function heihoHTML() {
       HEIHO_H('習慣・姿勢（全員共通）') + HEIHO_T(['項目', '何を見るか', '★の付け方'], [['期限内入力', '出勤日のうち、期限（翌営業日の17:00）までに勤務時間をすべて埋めた日の割合', '割合をそのまま10段階'], ['連続記録', '期限内入力が何日続いているか', '2日ごとに★1つ。20日連続で★10'], ['メモ記入', '15分以上の作業のうち、メモがある記録の割合', '割合をそのまま10段階'], ['献策の既読', 'わたくしの献策に「読んだ」を押した割合', '割合をそのまま10段階。その日の分は翌日から数えます']]) +
       HEIHO_H('★を上げる心得') + '<ol><li><b>期限までに埋める</b>：その日の分は、翌営業日の17:00までに、勤務時間をすべて埋めてくだされ。期限を過ぎると、その日のすべての★が半分以下（上限★5）になりまする（下の「記入の期限と★」）。夕方に5分、その日の分を付けるのが一番の近道にございます。</li><li><b>お客さんのための作業には、そのお客さんを</b>：所内での打ち合わせや研修でも、特定のお客さんのためならそのお客さんを選んでくだされ。稼働率・顧客ひも付け・雑務の少なさの三つが一度に上がりまする（第6章）。</li><li><b>残業には顧客を付ける</b>：17時以降の作業に顧客を付ければ、残業の説明が上がります。</li><li><b>15分以上の作業にはメモを</b>：第4章の「前回と同じ」「マイ定型」を使えば、ほぼ押すだけで書けまする。</li><li><b>献策は読んだら「読んだ」を押す</b>：押すだけで★が上がる、いちばん易しい項目にございます。</li><li><b>木村殿は中身を一言</b>：「所内諸雑務」だけでなく「郵送・請求書出力」のように中身を書けば、内訳の分かりやすさが上がります。</li></ol>' +
       HEIHO_H('記入の期限と★ <span style="font-size:11px;background:#dc2626;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:2px">新</span>') + '<p>12月11日より、日誌には<b>期限</b>を設けました。その日の分は、<b>翌営業日の17:00まで</b>に、<b>勤務時間をすべて埋めて</b>くだされ（金曜の分は月曜の17:00まで。土日祝は数えませぬ）。</p>' +
-      '<p><b>「すべて埋まった」とは</b>：タイムラインの赤い「未入力」が消えている状態のことです。昼休み（12:00〜13:00）、9:00〜9:05、休暇の時間、直帰にチェックした日の帰社後は埋めなくて構いませぬ。うっかりの小さな隙間で損をせぬよう、<b>未入力が合計15分以内なら埋まったとみなします</b>。</p>' +
+      '<p><b>「すべて埋まった」とは</b>：タイムラインの赤い「未入力」が消えている状態のことです。昼休み（12:00〜13:00）、9:00〜9:05、休暇の時間、直帰にチェックした日の帰社後、遅刻した朝（始業から最初の記録まで。遅刻の分は残業から差し引きまする）は埋めなくて構いませぬ。うっかりの小さな隙間で損をせぬよう、<b>未入力が合計15分以内なら埋まったとみなします</b>。</p>' +
       HEIHO_T(['その日の付け方', '★の扱い'], [['期限までに勤務時間がすべて埋まった', '中身どおりの★（最大★10）。期限を過ぎてから顧客やメモを直しても、中身どおりに★が上がりまする'], ['期限までに埋まりきらなかった（一部だけ付けた・期限後に付けた）', '中身どおりに計算したうえで、<b>上限★5</b>（期限内入力・連続記録は★0の日）'], ['付けなかった（出勤日なのに記録が1件もない）', 'すべての項目が<b>★0</b>の日として数えまする（月次では「未」）'], ['まだ期限前で、付けていない', '数えませぬ（期限が来るまでは★に入らず、下がりもしませぬ）']]) +
       '<p>なぜこうしたか：中身の★（稼働率など）は、いつ付けたかに関係なく計算しておりました。そのため、何日分もあとからまとめて「全部お客さん・残業なし」と付けると、その日のうちに正直に付けた方より★が高く見えることがございました。期限を設けて、<b>期限内に付けた方がいちばん高く</b>なるよう改めました。1件だけ先に付けておく、というやり方では期限内になりませぬ。</p>' +
       '<p><b>あとから時間を伸ばした分</b>：期限の後に記録の時間を伸ばしたり、新しく記録を足したりした分は、期限後に付けた分として数えます。たとえば期限前に「9:00〜9:15」だけ付け、期限後に「9:00〜17:00」へ伸ばしても、期限内に埋まっていたのは15分だけ、という扱いにございます。</p>' +
