@@ -189,9 +189,12 @@ function render() {
   if (!S.ok) { app.innerHTML = loginHTML(); return; }
   const nNeed = clientList().filter((c) => regState(c) === 'need').length;
   const tabs = [['clients', 'お客さん'], ['dl', '📅 期限・お知らせ' + (nNeed ? ' 🔴' : '')], ['gift', '🎁 贈答'], ['staff', '担当者'], ['fields', '項目の設定']];
+  /* 描き直しても、一覧・入力欄のスクロール位置はそのまま（保存のたびに一番上へ戻らないように） */
+  const keep = { y: window.scrollY, v: S.view, sc: [...app.querySelectorAll('.scroll')].map((e) => [e.scrollTop, e.scrollLeft]) };
   app.innerHTML = '<div class="tabbar"><span class="brand">源五郎</span><div class="tabs">' + tabs.map(([k, l]) => '<button class="tab' + (S.view === k ? ' on' : '') + '" data-act="view" data-v="' + k + '">' + l + '</button>').join('') +
     '<a class="tab rehome" href="../start/" title="Re三郎（予約表）に戻る">🏠 Re三郎へ戻る</a></div><span class="grow"></span><span class="chip">' + esc((LOGIN_IDS.find(([id]) => id === S.who) || [0, '相澤さん'])[1]) + 'で入室中</span><button class="btn sm" data-act="logout">退室</button></div>' +
     '<div class="wrap">' + (S.view === 'clients' ? clientsHTML() : S.view === 'dl' ? dlTabHTML() : S.view === 'gift' ? giftTabHTML() : S.view === 'staff' ? staffHTML() : fieldsHTML()) + '</div>';
+  if (keep.v === S.view) { app.querySelectorAll('.scroll').forEach((e, i) => { const k = keep.sc[i]; if (k) { e.scrollTop = k[0]; e.scrollLeft = k[1]; } }); window.scrollTo(0, keep.y); }
 }
 
 function loginHTML() {
