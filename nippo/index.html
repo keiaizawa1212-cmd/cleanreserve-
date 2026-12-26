@@ -1212,8 +1212,8 @@ function plCalc(c) {
 }
 /* 源五郎の区分（法人／個人（事業・不動産所得）／個人（以外））で、工数集計・担当先の損益・じぶん損益計算書に出す会社を絞る。
    チェックを外した区分は出さない。選んだ状態はこの端末に覚えておく */
-const KINDS = [['corp', '法人'], ['biz', '個人（事業・不動産）'], ['other', '個人（以外）'], ['indiv', '個人（未区分）']];
-const kindOfC = (c) => (!c ? '' : c.fiscalMonth !== 'individual' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other') ? c.indivType : 'indiv');
+const KINDS = [['corp', '法人'], ['biz', '個人（事業・不動産）'], ['other', '個人（以外）'], ['souzoku', '個人（相続税）'], ['indiv', '個人（未区分）']];
+const kindOfC = (c) => (!c ? '' : c.fiscalMonth !== 'individual' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other' || c.indivType === 'souzoku') ? c.indivType : 'indiv');
 function kindOff() { if (!S.kindOff) { try { S.kindOff = JSON.parse(localStorage.getItem('nippo.kindOff') || '[]'); } catch (_) { S.kindOff = []; } } return S.kindOff; }
 const kindOk = (c) => !kindOff().includes(kindOfC(c));
 function kindBarHTML() {
