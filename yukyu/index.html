@@ -208,7 +208,11 @@ function dayBal(rid) {
   const approved = rs.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.days || 0), 0);
   const pending = rs.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.days || 0), 0);
   const broken = breakList().filter((b) => b.rid === rid).length;
-  return { granted, approved, pending, broken, left: granted - approved - pending - broken };
+  /* 夏季休暇は有給から消化する（就業規則 第18条）。申請中・承認済みの夏季休暇の平日日数も有給の残りから引く */
+  const sm = appList().filter((r) => r.type === 'summer' && r.rid === rid);
+  const summerA = sm.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.days || 0), 0);
+  const summerP = sm.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.days || 0), 0);
+  return { granted, approved: approved + summerA, pending: pending + summerP, broken, summer: summerA + summerP, left: granted - approved - pending - broken - summerA - summerP };
 }
 /* 有給申請の日付一覧（1日なら平日すべて、半休はその日だけ） */
 const dayDates = (r) => r.kind === 'full' ? weekdays(r.from, r.to || r.from) : [r.from];
@@ -460,7 +464,7 @@ function dayKpi(rid) {
   const b = dayBal(rid);
   return '<div class="kpi">' +
     '<div class="panel"><div class="l">残り</div><div class="v" style="color:' + (b.left <= 0 ? '#b42318' : '#1a46d8') + '">' + dd(b.left) + '日</div><div class="hint">申請中の分' + (b.broken ? '・時間有休に取り崩した ' + dd(b.broken) + '日' : '') + 'を引いた日数' + (hourPool(rid).left > 0 ? '<br>このほか時間有休の残り <b>' + hourPool(rid).left + '時間</b>' : '') + '</div></div>' +
-    '<div class="panel"><div class="l">使った日数</div><div class="v">' + dd(b.approved + b.pending) + '日</div><div class="hint">承認済み ' + dd(b.approved) + '日' + (b.pending ? '・申請中 ' + dd(b.pending) + '日' : '') + '</div></div>' +
+    '<div class="panel"><div class="l">使った日数</div><div class="v">' + dd(b.approved + b.pending) + '日</div><div class="hint">承認済み ' + dd(b.approved) + '日' + (b.pending ? '・申請中 ' + dd(b.pending) + '日' : '') + (b.summer ? '（うち夏季休暇 ' + dd(b.summer) + '日）' : '') + '</div></div>' +
     '<div class="panel"><div class="l">付与・修正の合計</div><div class="v">' + dd(b.granted) + '日</div><div class="hint">管理（相澤・木村）が入力</div></div></div>';
 }
 function dayFormHTML(proxy) {
@@ -625,7 +629,7 @@ function appFormHTML() {
     '<div class="grid2">' + fl.map(fld).join('') + '</div>' +
     '<div class="row" style="margin-top:10px"><span class="calc">' + calc + '</span><span class="grow"></span><button class="btn primary" data-act="appapply">申請する</button></div>' +
     '<p class="err">' + esc(S.appErr || '') + '</p>' +
-    '<p class="hint">' + (ty === 'summer' ? '日数の上限はありません。申請するとRe三郎に「休暇」として入り、相澤さんが承認すると確定します。' : CALC[ty] ? '支給額は基準どおり自動で計算します（円未満切り捨て）。必要なら手で直せます。相澤さんが承認すると確定し、<b>' + esc(INC_DATE[ty] === 'filedAt' ? '申告日' : INC_DATE[ty] === 'contractStart' ? '契約開始日' : '契約日') + 'の事業年度末（10月〜翌9月の年度の終わり）にまとめて支給</b>されます。' : '金額があれば入れてください。相澤さんが承認すると確定します。') + '</p></div>';
+    '<p class="hint">' + (ty === 'summer' ? '夏季休暇は有給から使います（申請した平日の日数だけ、有給の残りが減ります）。申請するとRe三郎に「休暇」として入り、相澤さんが承認すると確定します。' : CALC[ty] ? '支給額は基準どおり自動で計算します（円未満切り捨て）。必要なら手で直せます。相澤さんが承認すると確定し、<b>' + esc(INC_DATE[ty] === 'filedAt' ? '申告日' : INC_DATE[ty] === 'contractStart' ? '契約開始日' : '契約日') + 'の事業年度末（10月〜翌9月の年度の終わり）にまとめて支給</b>されます。' : '金額があれば入れてください。相澤さんが承認すると確定します。') + '</p></div>';
 }
 function appTable(rows, opt) {
   opt = opt || {};
@@ -889,8 +893,10 @@ document.addEventListener('click', async (ev) => {
       const dup = appList().find((r) => r.type === 'summer' && r.rid === S.me && ['pending', 'approved'].includes(r.status) && r.f.from <= f.to && f.from <= r.f.to);
       if (dup) return fail('同じ期間にすでに夏季休暇の申請があります（' + dup.f.from + '〜' + dup.f.to + '）。');
       rec.days = ds.length;
+      const yb = dayBal(S.me);
+      if (rec.days > yb.left) return fail('有給の残りが足りません（残り ' + dd(yb.left) + '日・申請 ' + rec.days + '日）。夏季休暇は有給から使います。足りないときは管理（相澤・木村）にご相談ください。');
     }
-    if (!confirm(typeOf(ty).l + 'を申請します。よろしいですか？' + (rec.fy !== undefined ? '\n' + fyLabel(rec.fy) + '分（' + payDay(rec.fy) + 'にまとめて支給）' : '') + (rec.amount ? '\n支給額：' + yen(rec.amount) + (rec.calcAmount !== undefined && rec.calcAmount !== rec.amount ? '（基準どおりなら ' + yen(rec.calcAmount) + '）' : '') : '') + (ty === 'summer' ? '\n' + f.from + '〜' + f.to + '（平日' + rec.days + '日）' : ''))) return;
+    if (!confirm(typeOf(ty).l + 'を申請します。よろしいですか？' + (rec.fy !== undefined ? '\n' + fyLabel(rec.fy) + '分（' + payDay(rec.fy) + 'にまとめて支給）' : '') + (rec.amount ? '\n支給額：' + yen(rec.amount) + (rec.calcAmount !== undefined && rec.calcAmount !== rec.amount ? '（基準どおりなら ' + yen(rec.calcAmount) + '）' : '') : '') + (ty === 'summer' ? '\n' + f.from + '〜' + f.to + '（平日' + rec.days + '日）\n有給の残り：' + dd(dayBal(S.me).left) + '日 → ' + dd(dayBal(S.me).left - rec.days) + '日' : ''))) return;
     const id = uid();
     try {
       if (ty === 'summer') rec.resvIds = await putSummer(rec, id);
@@ -917,7 +923,7 @@ document.addEventListener('click', async (ev) => {
   }
   if (a === 'appcancel') {
     const r = S.apps[t.dataset.id]; if (!r) return;
-    if (!confirm(nameOf(r.rid) + 'さんの「' + typeOf(r.type).l + '」を取り消しますか？' + (r.type === 'summer' ? '\nRe三郎の休暇の予定も消えます。' : ''))) return;
+    if (!confirm(nameOf(r.rid) + 'さんの「' + typeOf(r.type).l + '」を取り消しますか？' + (r.type === 'summer' ? '\nRe三郎の休暇の予定も消え、有給の残りの日数が戻ります。' : ''))) return;
     try {
       if (r.type === 'summer') await dropSummer(r);
       await update(ref(db, ROOT + '/apps/' + t.dataset.id), { status: 'cancelled', cancelledBy: S.me, cancelledAt: Date.now(), resvIds: null });
