@@ -141,8 +141,8 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 const colorName = (c) => (COLORS.find((x) => x[0] === String(c || '').toLowerCase()) || [, ''])[1];
 const kindOf = (c) => (c.kind === 'partner' ? 'partner' : c.fiscalMonth === 'individual' ? 'indiv' : 'corp');
 /* 個人の区分：biz＝事業・不動産所得あり、other＝それ以外（年金・給与・譲渡など）。未設定は「個人（未区分）」 */
-const KIND3 = [['corp', '法人'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['partner', '提携・関係先']];
-const kind3Of = (c) => (kindOf(c) === 'partner' ? 'partner' : kindOf(c) === 'corp' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other') ? c.indivType : 'indiv');
+const KIND3 = [['corp', '法人'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['souzoku', '個人（相続税）'], ['partner', '提携・関係先']];
+const kind3Of = (c) => (kindOf(c) === 'partner' ? 'partner' : kindOf(c) === 'corp' ? 'corp' : (c.indivType === 'biz' || c.indivType === 'other' || c.indivType === 'souzoku') ? c.indivType : 'indiv');
 const kindLabel = (c) => { const k = kind3Of(c); return k === 'indiv' ? '個人（未区分）' : KIND3.find((x) => x[0] === k)[1]; };
 const filingOf = (c) => { if (c.kind === 'partner') return 0; if (c.filingMonth) return Number(c.filingMonth); if (c.fiscalMonth === 'individual') return 3; const f = Number(c.fiscalMonth) || 3; return ((f - 1 + 2) % 12) + 1; };
 
@@ -222,7 +222,7 @@ function clientsHTML() {
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
   return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
-    '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人すべて'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['partner', '提携・関係先']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人すべて'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['souzoku', '個人（相続税）'], ['partner', '提携・関係先']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<select class="input" data-act="tf"><option value="">担当者：すべて</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (S.tf === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '<option value="__none"' + (S.tf === '__none' ? ' selected' : '') + '>担当未設定</option></select>' +
     (S.tf && S.tf !== '__none' ? '<select class="input" data-act="tr"><option value="">役割：すべて</option>' + TROLES.map(([k, l]) => '<option value="' + k + '"' + (S.tr === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' : '') +
     '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
@@ -304,7 +304,7 @@ async function clientSave(auto) {
     name, kana: $('#c_kana').value.trim(), fiscalMonth: partner ? null : indiv ? 'individual' : Number($('#c_fiscal').value), filingMonth: partner ? null : Number($('#c_filing').value), kind: partner ? 'partner' : null,
     industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value), feeNencho: num(($('#c_feeN') || {}).value),
     contractDate: $('#c_contract').value || null, feeRevisedAt: null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
-    indivType: (kv === 'biz' || kv === 'other') ? kv : (indiv ? (prev.indivType || null) : null),
+    indivType: (kv === 'biz' || kv === 'other' || kv === 'souzoku') ? kv : (indiv ? (prev.indivType || null) : null),
     ext, memo: $('#c_memo').value, updatedAt: Date.now(),
   });
   if (document.querySelector('input.tanto')) rec.tanto = partner ? null : tantoRead();
@@ -465,7 +465,7 @@ async function csvIn(file) {
     let fiscal = indiv ? 'individual' : (g('決算月') !== undefined ? monthOf(g('決算月')) : (prev && prev.fiscalMonth !== 'individual' ? prev.fiscalMonth : 0));
     if (!indiv && !fiscal) { if (prev && prev.fiscalMonth !== 'individual') fiscal = prev.fiscalMonth; else { errs.push(line + '行目：「' + name + '」の決算月がないので3月にしました'); fiscal = 3; } }
     const rec = Object.assign({}, prev || {}, { name, fiscalMonth: fiscal });
-    if (!indiv) rec.indivType = null; else if (kindV !== undefined && /事業|不動産/.test(kindV)) rec.indivType = 'biz'; else if (kindV !== undefined && /以外|その他/.test(kindV)) rec.indivType = 'other';
+    if (!indiv) rec.indivType = null; else if (kindV !== undefined && /相続/.test(kindV)) rec.indivType = 'souzoku'; else if (kindV !== undefined && /事業|不動産/.test(kindV)) rec.indivType = 'biz'; else if (kindV !== undefined && /以外|その他/.test(kindV)) rec.indivType = 'other';
     const fm = g('申告月'); rec.filingMonth = fm !== undefined && monthOf(fm) ? monthOf(fm) : filingOf({ fiscalMonth: fiscal });
     if (g('ふりがな') !== undefined) rec.kana = g('ふりがな');
     if (g('業種') !== undefined) rec.industry = g('業種');
