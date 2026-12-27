@@ -376,7 +376,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.faqMiss = v.faqMiss || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.faqMiss = v.faqMiss || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.gungi = v.gungi || {}; S.gread = v.gungiRead || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -770,6 +770,41 @@ const sealRowHTML = (a, b) => !b ? a : a.startsWith('<div class="hint"') ? a + '
 const sealNoteHTML = (rid, d) => '<div style="display:flex;gap:6px;margin:-2px 0 8px;max-width:440px"><input id="hcQuick" class="input" style="flex:1" placeholder="一筆添える…（本人の日報に届きます）"><button class="btn sm" data-act="hcadd" data-q="1" data-rid="' + esc(rid) + '" data-d="' + d + '" style="background:#a32d2d;color:#fff;border-color:#a32d2d">送る</button></div>';
 const SEEN_W = ['あいわかった', 'しかと見届けた', '大儀であった', 'うむ、見たぞ'];
 const seenWord = (rid, d) => { let h = 0; for (const ch of rid + d) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SEEN_W[h % SEEN_W.length]; };
+/* 軍議の書（毎月の総評）。中身は nippoGungiDoc/{月}/{人} に置き、開くときだけ読む。届いた印・開いた印は nippo/gungi・nippo/gungiRead */
+function gungiHTML(rid) {
+  const all = canViewAll(), G = S.gungi || {}, td = today();
+  const md = (ms) => { const t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0'); };
+  const yms = Object.keys(G).sort().reverse();
+  if (rid === S.me && all) {
+    const ym = yms.find((m) => Object.keys(G[m] || {}).length); if (!ym) return '';
+    const ids = Object.keys(G[ym]), rd = (S.gread || {})[ym] || {};
+    const btn = ids.map((id) => { const r = resById(id); return '<button class="btn sm" data-act="gungiopen" data-ym="' + ym + '" data-rid="' + esc(id) + '" style="margin:2px 4px 2px 0">' + esc(r ? r.name : id) + (rd[id] ? '　<span style="color:#3b6d11">開封 ' + md(rd[id]) + '</span>' : '　<span style="color:#a32d2d">未開封</span>') + '</button>'; }).join('');
+    return '<div style="margin:-4px 0 8px;padding:6px 10px;background:#faf5ea;border:1px solid #e6dcc0;border-radius:8px;font-size:13px;color:#4a2a1a"><b>📜 軍議の書　' + esc(G[ym][ids[0]].t || ym) + '</b>　開封 ' + ids.filter((id) => rd[id]).length + '/' + ids.length + '　<span style="color:#8a6d5a;font-size:12px">（本人に届くのは ' + esc(String(G[ym][ids[0]].from || '').slice(5).replace('-', '/')) + ' から）</span><div style="margin-top:4px">' + btn + '</div></div>';
+  }
+  if (rid !== S.me && !all) return '';
+  const mine = yms.filter((m) => (G[m] || {})[rid] && (all || !G[m][rid].from || G[m][rid].from <= td));
+  if (!mine.length) return '';
+  const ym = mine[0], g = G[ym][rid], rdt = ((S.gread || {})[ym] || {})[rid];
+  const past = mine.slice(1, 4).map((m) => '<button class="btn sm" data-act="gungiopen" data-ym="' + m + '" data-rid="' + esc(rid) + '">' + esc(G[m][rid].t || m) + '</button>').join(' ');
+  if (rid === S.me && !rdt) return '<div style="margin:-4px 0 8px;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#4a2a1a;color:#faf5ea;border-radius:8px"><span style="font-size:22px">📜</span><div style="flex:1"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">我が君より「軍議の書　' + esc(g.t || ym) + '」が届いております</div><div style="font-size:12px;opacity:.85">あなたの働きをまとめた総評です。打合せの前に目を通しておいてくだされ。</div></div><button class="btn" data-act="gungiopen" data-ym="' + ym + '" data-rid="' + esc(rid) + '" style="background:#faf5ea;color:#4a2a1a;font-weight:800">開く</button></div>';
+  return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a">📜 <button class="btn sm" data-act="gungiopen" data-ym="' + ym + '" data-rid="' + esc(rid) + '">軍議の書　' + esc(g.t || ym) + '</button>' + (rdt ? '　<span style="color:#8a6d5a;font-size:12px">' + (rid === S.me ? '' : '本人 ') + '開封 ' + md(rdt) + '</span>' : '　<span style="color:#a32d2d;font-size:12px">本人 未開封</span>') + (past ? '　<span style="color:#8a6d5a;font-size:12px">これまで：</span>' + past : '') + '</div>';
+}
+async function gungiOpen(ym, rid) {
+  if (!db || !rid) return;
+  if (rid !== S.me && !canViewAll()) return;
+  let html = '';
+  try { html = (await get(ref(db, 'nippoGungiDoc/' + ym + '/' + rid))).val() || ''; } catch (e) { toast('読み込めませんでした'); return; }
+  if (!html) { toast('まだ届いていません'); return; }
+  if (rid === S.me && !(((S.gread || {})[ym] || {})[rid])) update(ref(db), { [ROOT + '/gungiRead/' + ym + '/' + rid]: Date.now() }).catch(() => {});
+  const old = document.getElementById('gungiDlg'); if (old) old.remove();
+  const w = document.createElement('div'); w.id = 'gungiDlg';
+  w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(40,25,15,.55);display:flex;flex-direction:column;padding:16px';
+  w.innerHTML = '<div style="display:flex;gap:8px;align-items:center;background:#4a2a1a;color:#faf5ea;padding:8px 12px;border-radius:8px 8px 0 0"><b style="' + MINCHO + ';letter-spacing:3px">📜 軍議の書</b><span style="flex:1"></span><button class="btn sm" id="gungiPrint" style="background:#faf5ea;color:#4a2a1a">印刷・PDF保存</button><button class="btn sm" id="gungiClose" style="background:#faf5ea;color:#4a2a1a">閉じる</button></div><iframe id="gungiFrame" style="flex:1;border:0;background:#e9e4da;border-radius:0 0 8px 8px"></iframe>';
+  document.body.appendChild(w);
+  const f = w.querySelector('#gungiFrame'); f.srcdoc = html;
+  w.querySelector('#gungiClose').onclick = () => w.remove();
+  w.querySelector('#gungiPrint').onclick = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} };
+}
 function seenHTML(rid, days) {
   const own = rid === S.me, adm = isAdmin() && !own, sn = (S.seen || {})[rid] || {};
   if (adm) {
@@ -817,7 +852,7 @@ function dayHTML() {
     whoSel + '<button class="btn" data-act="import">' + (multi ? 'この期間のRe三郎の予定を取り込む' : 'Re三郎の予定を取り込む') + '</button>' + '<span class="grow"></span>' +
     '<span style="font-weight:700;color:#5c6270">' + (multi ? 'この期間の合計' : 'この日の合計') + '</span><span style="font-size:21px;font-weight:800">' + hm(total) + '</span><span style="color:#5c6270">（' + list.length + '件）</span>' + dayStatusHTML(rid, days) +
     '<button class="btn primary" data-act="new">＋ 作業を記録</button><button class="btn" data-act="heiho" style="margin-left:6px;background:#fffaeb;border-color:#e6dcc0;color:#6b5a1e;font-weight:800">📜 軍師の兵法書' + (LS.get('nippo.heiho.' + S.me, '') < HEIHO_VER ? '<span style="margin-left:6px;background:#dc2626;color:#fff;font-size:11px;border-radius:999px;padding:1px 7px">🆕 加筆あり</span>' : '') + '</button></div>' +
-    sealRowHTML(seenHTML(rid, days), multi ? '' : suishiHTML() + faqHTML()) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
+    (multi ? '' : gungiHTML(rid)) + sealRowHTML(seenHTML(rid, days), multi ? '' : suishiHTML() + faqHTML()) + dlBandHTML(rid) + (rid === S.me ? hcBannerHTML() : '') +
     '<div class="tl"><div class="tl-in"><div class="tl-head"><div class="tl-lab">' + (multi ? esc(r.name || '') + ' / 日付' : '担当 / 時間') + '</div><div class="tl-hours" style="grid-template-columns:repeat(' + (H1 - H0) + ',minmax(0,1fr))">' + hours + '</div></div>' +
     rowsHTML + '</div></div>' +
     tlRowHTML(tbandHTML(rid, days), multi ? '' : lvHTML(rid), multi ? '' : lvGunHTML(rid)) + missHTML(rid, days) +
@@ -3339,6 +3374,7 @@ document.addEventListener('click', async (ev) => {
     case 'manedit': S.manEdit = t.dataset.id || ''; S.manOpen = true; render(); break;
     case 'mansave': manSave(t.dataset.id); break;
     case 'costadd': costAdd(); break;
+    case 'gungiopen': gungiOpen(t.dataset.ym, t.dataset.rid); break;
     case 'faqask': faqAsk(); break;
     case 'faqpick': ev.preventDefault && ev.preventDefault(); S.faqId = t.dataset.id; S.faqMissQ = ''; S.faqH = null; render(); break;
     case 'faqhch': S.faqId = ''; S.faqMissQ = ''; S.faqH = +t.dataset.i; S.faqHq = ''; render(); break;
