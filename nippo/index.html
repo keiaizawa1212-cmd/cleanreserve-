@@ -909,7 +909,7 @@ async function gxData(ym, rid, d1) {
     kaitaku: ap.filter((a) => a.type === 'newclient').map((a) => [a.f.client, (a.f.contractStart || '').slice(0, 7), +a.f.feeMonthly || 0]),
     hoken: ap.filter((a) => a.type === 'insurance').map((a) => [a.f.client, a.f.company, a.f.product, a.f.contractDate, +a.f.agencyIncome || 0]),
     souzoku: ap.filter((a) => /souzoku/.test(a.type)).map((a) => [a.f.client, a.f.decedent, a.f.filedAt, +a.f.fee || 0]),
-    time: { need: T.need, cli: T.cli, ofc: T.ofc, un: T.un, reps, rd: [rdT, rdN] }, ptime: hasPT && PT.need ? { need: PT.need, cli: PT.cli, ofc: PT.ofc, un: PT.un } : null,
+    time: { need: T.need, cli: T.cli, ofc: T.ofc, un: T.un, reps, rd: [rdT, rdN] }, ptime: hasPT && PT.need && PT.cli + PT.ofc >= PT.need * 0.3 ? { need: PT.need, cli: PT.cli, ofc: PT.ofc, un: PT.un } : null,
     daily: T.daily, otCarry: pd, hasPrevOt: Object.keys(byD).some((d) => d >= pym + '-21' && d.slice(0, 7) === pym), sched, cat, dl: DL.sort((a, b) => (a[3] < b[3] ? -1 : 1)), leave, ct, off,
     nippo: gxNippo(X, d0, d1), prevAll: Object.values(PREV).length };
 }
