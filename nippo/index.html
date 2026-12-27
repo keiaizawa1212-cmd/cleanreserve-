@@ -772,22 +772,29 @@ const SEEN_W = ['あいわかった', 'しかと見届けた', '大儀であっ�
 const seenWord = (rid, d) => { let h = 0; for (const ch of rid + d) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SEEN_W[h % SEEN_W.length]; };
 /* 軍議の書（毎月の総評）。中身は nippoGungiDoc/{月}/{人} に置き、開くときだけ読む。届いた印・開いた印は nippo/gungi・nippo/gungiRead */
 function gsoHTML(rid) {
+  /* 書の鍵：月次＝YYYY-MM、四半期＝YYYY-MM-q（四半期の最後の月）、通期＝YYYY-MM-y（9月）。事業年度は10月〜翌9月 */
   const all = canViewAll(), G = S.gungi || {}, td = today();
   const md = (ms) => { const t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0'); };
-  const yms = Object.keys(G).sort().reverse();
+  const KIND = (k) => k.endsWith('-y') ? '通期' : k.endsWith('-q') ? '四半期' : '月次';
+  const fyOf = (k) => { const y = +k.slice(0, 4), m = +k.slice(5, 7); return m >= 10 ? y + 1 : y; };
+  const lbl = (k, g) => (g && g.t) || k;
+  const keys = Object.keys(G).sort().reverse();
+  const rd = (k) => ((S.gread || {})[k] || {});
+  const sel = (list, r) => { if (list.length < 2) return ''; let h = '<select class="input" data-act="gsosel" data-rid="' + esc(r) + '" style="max-width:320px;padding:4px 8px;font-size:12px"><option value="">これまでの書を開く…</option>', fy = 0; list.forEach((k) => { const f = fyOf(k); if (f !== fy) { if (fy) h += '</optgroup>'; h += '<optgroup label="' + (f - 1) + '年10月〜' + f + '年9月期">'; fy = f; } h += '<option value="' + k + '">［' + KIND(k) + '］' + esc(lbl(k, G[k][r])) + '</option>'; }); return h + '</optgroup></select>'; };
   if (rid === S.me && all) {
-    const ym = yms.find((m) => Object.keys(G[m] || {}).length); if (!ym) return '';
-    const ids = Object.keys(G[ym]), rd = (S.gread || {})[ym] || {};
-    const btn = ids.map((id) => { const r = resById(id); return '<button class="btn sm" data-act="gsoopen" data-ym="' + ym + '" data-rid="' + esc(id) + '" style="margin:2px 4px 2px 0">' + esc(r ? r.name : id) + (rd[id] ? '　<span style="color:#3b6d11">開封 ' + md(rd[id]) + '</span>' : '　<span style="color:#a32d2d">未開封</span>') + '</button>'; }).join('');
-    return '<div style="margin:-4px 0 8px;padding:6px 10px;background:#faf5ea;border:1px solid #e6dcc0;border-radius:8px;font-size:13px;color:#4a2a1a"><b>📜 軍議の書　' + esc(G[ym][ids[0]].t || ym) + '</b>　開封 ' + ids.filter((id) => rd[id]).length + '/' + ids.length + '　<span style="color:#8a6d5a;font-size:12px">（本人に届くのは ' + esc(String(G[ym][ids[0]].from || '').slice(5).replace('-', '/')) + ' から）</span><div style="margin-top:4px">' + btn + '</div></div>';
+    const top = keys.find((k) => Object.keys(G[k] || {}).length); if (!top) return '';
+    const end = top.slice(0, 7), set_ = keys.filter((k) => k.slice(0, 7) === end && Object.keys(G[k] || {}).length);
+    return set_.map((k) => { const ids = Object.keys(G[k]), r = rd(k), g0 = G[k][ids[0]] || {};
+      const btn = ids.map((id) => { const x = resById(id); return '<button class="btn sm" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(id) + '" style="margin:2px 4px 2px 0">' + esc(x ? x.name : id) + (r[id] ? '　<span style="color:#3b6d11">開封 ' + md(r[id]) + '</span>' : '　<span style="color:#a32d2d">未開封</span>') + '</button>'; }).join('');
+      return '<div style="margin:-4px 0 8px;padding:6px 10px;background:#faf5ea;border:1px solid #e6dcc0;border-radius:8px;font-size:13px;color:#4a2a1a"><b>📜 軍議の書［' + KIND(k) + '］　' + esc(lbl(k, g0)) + '</b>　開封 ' + ids.filter((id) => r[id]).length + '/' + ids.length + (g0.from && g0.from > td ? '　<span style="color:#8a6d5a;font-size:12px">（本人に届くのは ' + esc(String(g0.from).slice(5).replace('-', '/')) + ' から）</span>' : '') + '<div style="margin-top:4px">' + btn + '</div></div>'; }).join('');
   }
   if (rid !== S.me && !all) return '';
-  const mine = yms.filter((m) => (G[m] || {})[rid] && (all || !G[m][rid].from || G[m][rid].from <= td));
+  const mine = keys.filter((k) => (G[k] || {})[rid] && (all || !G[k][rid].from || G[k][rid].from <= td));
   if (!mine.length) return '';
-  const ym = mine[0], g = G[ym][rid], rdt = ((S.gread || {})[ym] || {})[rid];
-  const past = mine.slice(1, 4).map((m) => '<button class="btn sm" data-act="gsoopen" data-ym="' + m + '" data-rid="' + esc(rid) + '">' + esc(G[m][rid].t || m) + '</button>').join(' ');
-  if (rid === S.me && !rdt) return '<div style="margin:-4px 0 8px;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#4a2a1a;color:#faf5ea;border-radius:8px"><span style="font-size:22px">📜</span><div style="flex:1"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">我が君より「軍議の書　' + esc(g.t || ym) + '」が届いております</div><div style="font-size:12px;opacity:.85">あなたの働きをまとめた総評です。打合せの前に目を通しておいてくだされ。</div></div><button class="btn" data-act="gsoopen" data-ym="' + ym + '" data-rid="' + esc(rid) + '" style="background:#faf5ea;color:#4a2a1a;font-weight:800">開く</button></div>';
-  return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a">📜 <button class="btn sm" data-act="gsoopen" data-ym="' + ym + '" data-rid="' + esc(rid) + '">軍議の書　' + esc(g.t || ym) + '</button>' + (rdt ? '　<span style="color:#8a6d5a;font-size:12px">' + (rid === S.me ? '' : '本人 ') + '開封 ' + md(rdt) + '</span>' : '　<span style="color:#a32d2d;font-size:12px">本人 未開封</span>') + (past ? '　<span style="color:#8a6d5a;font-size:12px">これまで：</span>' + past : '') + '</div>';
+  const unread = mine.filter((k) => !rd(k)[rid]);
+  if (rid === S.me && unread.length) { const k = unread[0], g = G[k][rid]; return '<div style="margin:-4px 0 8px;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#4a2a1a;color:#faf5ea;border-radius:8px"><span style="font-size:22px">📜</span><div style="flex:1"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">我が君より「軍議の書　' + esc(lbl(k, g)) + '」が届いております</div><div style="font-size:12px;opacity:.85">' + (unread.length > 1 ? 'ほかに未開封が ' + (unread.length - 1) + ' 通あります。' : '') + '打合せの前に目を通しておいてくだされ。</div></div><button class="btn" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '" style="background:#faf5ea;color:#4a2a1a;font-weight:800">開く</button></div>'; }
+  const k = mine[0], rdt = rd(k)[rid];
+  return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a;display:flex;align-items:center;gap:8px;flex-wrap:wrap">📜 <button class="btn sm" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '">軍議の書　' + esc(lbl(k, G[k][rid])) + '</button>' + (rdt ? '<span style="color:#8a6d5a;font-size:12px">' + (rid === S.me ? '' : '本人 ') + '開封 ' + md(rdt) + '</span>' : '<span style="color:#a32d2d;font-size:12px">本人 未開封</span>') + sel(mine, rid) + '</div>';
 }
 async function gsoOpen(ym, rid) {
   if (!db || !rid) return;
@@ -3416,6 +3423,7 @@ document.addEventListener('input', (ev) => { if (ev.target && ev.target.id === '
 document.addEventListener('change', async (ev) => {
   const t = ev.target;
   if (t.dataset.act === 'otpay') { S.otPay = t.value; render(); return; }
+  if (t.dataset.act === 'gsosel') { const v = t.value; t.value = ''; if (v) gsoOpen(v, t.dataset.rid); return; }
   if (t.dataset.minashi !== undefined && isAdmin()) { const v = Number(String(t.value).normalize('NFKC').replace(/[^\d.]/g, '')) || 0; await set(ref(db, ROOT + '/settings/minashi/' + t.dataset.minashi), v || null); toast('みなし残業を' + (v ? v + '時間に' : 'なしに') + 'しました'); return; }
   if (t.id === 'dCat') { catFields(); mtPaint(); }
   if (t.dataset.act === 'kojohist') { S.kojoHist = t.value; render(); return; }
