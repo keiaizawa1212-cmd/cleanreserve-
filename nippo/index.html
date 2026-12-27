@@ -1083,12 +1083,13 @@ function gxDraft(D) {
   if (n.n && pc(n.on) < 95) g.push('陣中日誌は期限内率' + pc(n.on) + '%・その日のうち' + pc(n.same) + '%。その日の分はその日のうちに付けましょう。');
   const ur = X.need ? X.un / X.need : 0; if (ur >= 0.08) g.push('未入力が' + gxH(X.un) + 'h（' + Math.round(ur * 100) + '%）ございます。合間の時間も、その日のうちに記録してくだされ。');
   const red = R.filter((r) => r.p < 0 && r.fee > 0).sort((a, c) => a.p - c.p).slice(0, 2);
-  if (red.length) g.push(red.map((r) => gxShortN(r.name) + '（' + gxH(r.tot) + 'h・' + gxMan(r.p) + '）').join('・') + 'は時間が顧問料を上回っております。' + (adm ? '進め方や顧問料を見直しましょう。' : '進め方や顧問料について、我が君にご相談くだされ。'));
+  if (red.length) g.push(red.map((r) => gxShortN(r.name) + '（' + gxH(r.tot) + 'h・' + gxMan(r.p) + '）').join('・') + 'は時間が顧問料を上回っております。' + (adm ? '進め方や顧問料の見直しをご検討くださいませ。' : '進め方や顧問料について、我が君にご相談くだされ。'));
   const nt = R.filter((r) => !r.tot && r.fee); if (nt.length) g.push('時間の記録がない' + nt.length + '先（' + nt.slice(0, 3).map((r) => gxShortN(r.name)).join('・') + (nt.length > 3 ? 'など' : '') + '）は、この月の作業がなかったかご確認くだされ。');
   if (!adm && !Object.keys(X.reps).length) g.push('担当先の様子を、月に1度は「📨 我が君へご報告」でお知らせくだされ。');
   if (!adm && X.rd[0] && X.rd[1] / X.rd[0] < 0.5) g.push('献策の既読（' + Math.round(X.rd[1] / X.rd[0] * 100) + '%）もお願いいたしまする。');
-  if (g.length < 3) g.push('この調子で、次の月も記録と報連相を続けてくだされ。');
-  return [b.slice(0, 3), g.slice(0, 3)];
+  if (g.length < 3) g.push(adm ? 'この記録ぶりを、1on1でも皆の手本としてお示しくださいませ。' : 'この調子で、次の月も記録と報連相を続けてくだされ。');
+  const fx = (x) => (adm ? x.replace(/くだされ。/g, 'くださいませ。').replace(/付けましょう。/g, '付けてくださいませ。') : x);
+  return [b.slice(0, 3).map(fx), g.slice(0, 3).map(fx)];
 }
 /* 各ページの文字の大きさを、1枚（表のページは必要な枚数）にちょうど収まるよう合わせる */
 async function gxFit(tpl, P) {
@@ -1117,7 +1118,7 @@ async function gsoMake() {
   if (!isAdmin()) { toast('軍議の書を作れるのは我が君だけです'); return; }
   const old = document.getElementById('gsoMk'); if (old) old.remove();
   const w = document.createElement('div'); w.id = 'gsoMk'; w.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(40,25,15,.55);display:flex;flex-direction:column;padding:16px';
-  const pym = ymAdd(ymOf(today()), -1), ms = [0, 1, 2, 3, 4, 5].map((i) => ymAdd(ymOf(today()), -i)), staff = S.resources.filter((r) => r.id !== S.me || true);
+  const pym = ymAdd(ymOf(today()), -1), ms = [0, 1, 2, 3, 4, 5].map((i) => ymAdd(ymOf(today()), -i)), staff = S.resources.filter((r) => /[ 　]/.test(String(r.name).trim()));
   const done = (ym, rid) => !!(((S.gungi || {})[ym] || {})[rid]);
   w.innerHTML = '<div style="display:flex;gap:8px;align-items:center;background:#4a2a1a;color:#faf5ea;padding:8px 12px;border-radius:8px 8px 0 0"><b style="' + MINCHO + ';letter-spacing:3px">✍ 軍議の書を作る（月次）</b><span style="flex:1"></span><button class="btn sm" id="gxClose" style="background:#faf5ea;color:#4a2a1a">閉じる</button></div>' +
     '<div style="display:flex;flex:1;min-height:0;background:#faf5ea;border-radius:0 0 8px 8px"><div style="width:380px;padding:10px 12px;overflow:auto;font-size:13px;color:#4a2a1a;border-right:1px solid #e6dcc0">' +
@@ -1138,7 +1139,7 @@ async function gsoMake() {
   const fillR = () => { const ym = $w('#gxYm').value; $w('#gxRid').innerHTML = staff.map((r) => '<option value="' + esc(r.id) + '">' + esc(r.name) + (done(ym, r.id) ? '（届け済み）' : '') + '</option>').join(''); const ld = ym + '-' + String(gxLastDay(ym)).padStart(2, '0'); $w('#gxEnd').value = ld < today() ? ld : addDays(today(), -1); };
   fillR(); $w('#gxYm').onchange = fillR; $w('#gxClose').onclick = () => w.remove();
   const msg = (t) => { $w('#gxMsg').textContent = t; };
-  const show = async () => { msg('書を組んでいます…'); st.html = await gxBuild(st.D, $w('#gxBuko').value.split('\n'), $w('#gxGun').value.split('\n')); $w('#gxFrame').srcdoc = st.html; msg('右が見本です。文を直したら「見本を作り直す」、よければ「届ける」を押してください。'); };
+  const show = async () => { msg('書を組んでいます…'); st.html = await gxBuild(st.D, $w('#gxBuko').value.split('\n'), $w('#gxGun').value.split('\n')); $w('#gxFrame').srcdoc = st.html.replace('</head>', '<style>@media screen{html{zoom:0.62}}</style></head>'); msg('右が見本です。文を直したら「見本を作り直す」、よければ「届ける」を押してください。'); };
   $w('#gxLoad').onclick = async () => { try { msg('数字を集めています…'); const ym = $w('#gxYm').value; st.D = await gxData(ym, $w('#gxRid').value, $w('#gxEnd').value); st.D.trial = $w('#gxTrial').checked;
     const [b, g] = gxDraft(st.D); $w('#gxBuko').value = b.join('\n'); $w('#gxGun').value = g.join('\n'); await show(); } catch (e) { console.error(e); msg('作れませんでした：' + e.message); } };
   $w('#gxPrev').onclick = async () => { if (!st.D) { msg('先に「数字を集めて…」を押してください'); return; } st.D.trial = $w('#gxTrial').checked; try { await show(); } catch (e) { msg('作れませんでした：' + e.message); } };
