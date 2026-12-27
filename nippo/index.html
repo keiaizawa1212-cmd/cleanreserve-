@@ -782,9 +782,10 @@ function gsoHTML(rid) {
   const rd = (k) => ((S.gread || {})[k] || {});
   const sel = (list, r) => { if (list.length < 2) return ''; let h = '<select class="input" data-act="gsosel" data-rid="' + esc(r) + '" style="max-width:320px;padding:4px 8px;font-size:12px"><option value="">これまでの書を開く…</option>', fy = 0; list.forEach((k) => { const f = fyOf(k); if (f !== fy) { if (fy) h += '</optgroup>'; h += '<optgroup label="' + (f - 1) + '年10月〜' + f + '年9月期">'; fy = f; } h += '<option value="' + k + '">［' + KIND(k) + '］' + esc(lbl(k, G[k][r])) + '</option>'; }); return h + '</optgroup></select>'; };
   if (rid === S.me && all) {
-    const top = keys.find((k) => Object.keys(G[k] || {}).length); if (!top) return '';
+    const mk = isAdmin() ? '<div style="margin:-4px 0 6px"><button class="btn sm" data-act="gsomake" style="background:#4a2a1a;color:#faf5ea;border-color:#4a2a1a">✍ 軍議の書を作る</button></div>' : '';
+    const top = keys.find((k) => Object.keys(G[k] || {}).length); if (!top) return mk;
     const end = top.slice(0, 7), set_ = keys.filter((k) => k.slice(0, 7) === end && Object.keys(G[k] || {}).length);
-    return set_.map((k) => { const ids = Object.keys(G[k]), r = rd(k), g0 = G[k][ids[0]] || {};
+    return mk + set_.map((k) => { const ids = Object.keys(G[k]), r = rd(k), g0 = G[k][ids[0]] || {};
       const btn = ids.map((id) => { const x = resById(id); return '<button class="btn sm" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(id) + '" style="margin:2px 4px 2px 0">' + esc(x ? x.name : id) + (r[id] ? '　<span style="color:#3b6d11">開封 ' + md(r[id]) + '</span>' : '　<span style="color:#a32d2d">未開封</span>') + '</button>'; }).join('');
       return '<div style="margin:-4px 0 8px;padding:6px 10px;background:#faf5ea;border:1px solid #e6dcc0;border-radius:8px;font-size:13px;color:#4a2a1a"><b>📜 軍議の書［' + KIND(k) + '］　' + esc(lbl(k, g0)) + '</b>　開封 ' + ids.filter((id) => r[id]).length + '/' + ids.length + (g0.from && g0.from > td ? '　<span style="color:#8a6d5a;font-size:12px">（本人に届くのは ' + esc(String(g0.from).slice(5).replace('-', '/')) + ' から）</span>' : '') + '<div style="margin-top:4px">' + btn + '</div></div>'; }).join('');
   }
@@ -795,6 +796,356 @@ function gsoHTML(rid) {
   if (rid === S.me && unread.length) { const k = unread[0], g = G[k][rid]; return '<div style="margin:-4px 0 8px;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#4a2a1a;color:#faf5ea;border-radius:8px"><span style="font-size:22px">📜</span><div style="flex:1"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">我が君より「軍議の書　' + esc(lbl(k, g)) + '」が届いております</div><div style="font-size:12px;opacity:.85">' + (unread.length > 1 ? 'ほかに未開封が ' + (unread.length - 1) + ' 通あります。' : '') + '打合せの前に目を通しておいてくだされ。</div></div><button class="btn" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '" style="background:#faf5ea;color:#4a2a1a;font-weight:800">開く</button></div>'; }
   const k = mine[0], rdt = rd(k)[rid];
   return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a;display:flex;align-items:center;gap:8px;flex-wrap:wrap">📜 <button class="btn sm" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '">軍議の書　' + esc(lbl(k, G[k][rid])) + '</button>' + (rdt ? '<span style="color:#8a6d5a;font-size:12px">' + (rid === S.me ? '' : '本人 ') + '開封 ' + md(rdt) + '</span>' : '<span style="color:#a32d2d;font-size:12px">本人 未開封</span>') + sel(mine, rid) + '</div>';
+}
+/* ===== 軍議の書：自動作成（作れるのは我が君だけ。北村殿は届いた書を見るだけ）
+   gxData(月, 人, 締め日) で数字を集め、gxBuild(データ, 武功, 軍略) で10ページの書を組み、gxFit で各ページの文字の大きさを合わせる。
+   この書の見方・短期目標・年間目標のページは nippo/gungiTpl（相澤殿が直せる型）から読む */
+const GX_RATE = 3500, GX_HREAD_FROM = '2026-12-09';
+const GX_MON = ['', '睦月', '如月', '弥生', '卯月', '皐月', '水無月', '文月', '葉月', '長月', '神無月', '霜月', '師走'];
+const GX_KN = (n) => { const d = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九']; if (n <= 10) return n === 10 ? '十' : d[n]; return (n >= 20 ? d[Math.floor(n / 10)] : '') + '十' + d[n % 10]; };
+const GX_COL = { '0001': 0, '0002': 1, '0010': 1, '0011': 2, '0004': 3, '0007': 4, '0008': 4 };
+const GX_KES = new Set(['0003', '0101', '0015']);
+const GX_CAT = { '0001': '往査', '0002': '入力', '0010': '入力', '0011': '報告', '0004': '給与', '0007': '調べ相談', '0008': '調べ相談', '0100': 'レビュー', '0101': 'レビュー', '0003': '決算', '0015': '決算', '0006': '年調', '0005': '相続', '0098': 'その他', '0099': 'その他' };
+const GX_CTG = (c) => (['0001', '0002', '0010', '0011', '0004', '0007', '0008', '0100'].includes(c) ? '月次' : GX_KES.has(c) ? '決算' : c === '0006' ? '年調' : c === '0005' ? '相続' : 'その他');
+const GX_OFFN = { '1001': '営業・面談', '1002': '整理・清掃', '1003': '経理・総務', '1004': '全体会議', '1005': '研修', '1006': '仕組みづくり', '1007': '新規案件', '1099': '雑務', '9999': '全体業務', '?': '区分なし' };
+const gxPart = (rid) => /由樹子/.test(String((resById(rid) || {}).name || ''));
+const gxNm = (rid) => { const r = resById(rid); if (!r) return rid; const p = String(r.name).trim().split(/[ 　]+/), fam = p[0];
+  if (gxPart(rid)) return p[1] || fam; const dup = S.resources.some((x) => x.id !== rid && !gxPart(x.id) && String(x.name).trim().split(/[ 　]+/)[0] === fam); return dup ? fam + (p[1] || '').slice(0, 1) : fam; };
+const gxRoles = (c, k) => Object.entries(c.tanto || {}).filter(([r, v]) => v && v[k]).map(([r]) => r);
+const gxOwner = (c) => { if (/グリーンホームズ|細田興産/.test(c.name)) return 'r3'; const i = gxRoles(c, 'in'), k = gxRoles(c, 'ks'); if (i.length === 1) return i[0]; if (i.length > 1) return i.find((r) => k.includes(r)) || i[0]; return k[0] || null; };
+const gxFiling = (c) => (c.kind === 'partner' ? 0 : c.filingMonth ? +c.filingMonth : c.fiscalMonth === 'individual' ? 3 : ((+c.fiscalMonth || 3) + 1) % 12 + 1);
+const gxDur = (e, rid, d) => { let m = Math.max(0, toMin(e.end) - toMin(e.start)); if (!isOffDay(d) && !gxPart(rid)) m -= Math.max(0, Math.min(toMin(e.end), 780) - Math.max(toMin(e.start), 720)); return Math.max(0, m); };
+const gxOv = (a, b, c, d) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+const gxCut = (iv, s, e) => iv.flatMap(([x, y]) => { const o = []; if (s > x) o.push([x, Math.min(y, s)]); if (e < y) o.push([Math.max(x, e), y]); return o.filter(([a, b]) => b > a); });
+const gxLastDay = (ym) => new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate();
+
+/* 1日ごとの勤務時間の内訳（勤務時間の中の お客さん／事務所／未入力 と、17時以降） */
+function gxDaily(rid, d0, d1) {
+  const part = gxPart(rid), out = []; let need = 0, cli = 0, ofc = 0;
+  for (let d = d0; d <= d1; d = addDays(d, 1)) {
+    const w = new Date(d + 'T00:00:00').getDay(); if (w === 0 || w === 6) continue;
+    const E = dayEntries(rid, d).filter((e) => !e.tentative); let iv = part ? [[720, 960]] : [[540, 720], [780, 1020]];
+    if (part && !E.length) { out.push([+d.slice(8), 0, 0, 0, 0, 'o']); continue; }
+    const dq = Object.values(S.ydays || {}).filter((r) => r.rid === rid && ['approved', 'pending'].includes(r.status) && (r.kind === 'full' ? d >= r.from && d <= (r.to || r.from) : r.from === d));
+    if (dq.some((r) => r.kind === 'full')) { out.push([+d.slice(8), 0, 0, 0, 0, 'L']); continue; }
+    dq.forEach((r) => { iv = r.kind === 'am' ? gxCut(iv, 540, 720) : gxCut(iv, 780, 1020); });
+    Object.values(S.yhours || {}).filter((r) => r.rid === rid && r.date === d && ['approved', 'pending'].includes(r.status)).forEach((r) => { iv = gxCut(iv, r.start * 60, r.end * 60); });
+    const n = iv.reduce((a, [x, y]) => a + y - x, 0); let c = 0, o = 0, ot = 0; const oe = part ? 960 : 1020;
+    E.forEach((e) => { const m = iv.reduce((q, [x, y]) => q + gxOv(toMin(e.start), toMin(e.end), x, y), 0); if (!e.clientId || e.clientId === '__office') o += m; else c += m; ot += gxOv(toMin(e.start), toMin(e.end), oe, 1440); });
+    need += n; cli += c; ofc += o; out.push([+d.slice(8), n, c, o, ot, '']);
+  }
+  return { daily: out, need, cli, ofc, un: Math.max(0, need - cli - ofc) };
+}
+/* 先ごとの月次の時間（全員）と、その月の顧問料 */
+function gxMonthMins(ym, d1) {
+  const d0 = ym + '-01', mon = {}, kes = {}, nen = {};
+  Object.entries(S.entries || {}).forEach(([rid, byD]) => Object.entries(byD || {}).forEach(([d, o]) => { if (d < d0 || d > d1) return;
+    Object.values(o || {}).forEach((e) => { if (!e || e.tentative || !e.clientId) return; const m = gxDur(e, rid, d); if (!m) return; const c = e.catCode;
+      if (c in GX_COL) { const x = (mon[e.clientId] = mon[e.clientId] || {}); (x[rid] = x[rid] || [0, 0, 0, 0, 0])[GX_COL[c]] += m; }
+      else if (GX_KES.has(c)) kes[e.clientId] = (kes[e.clientId] || 0) + m;
+      else if (c === '0006') { const x = (nen[rid] = nen[rid] || {}); x[e.clientId] = (x[e.clientId] || 0) + m; } }); }));
+  return { mon, kes, nen };
+}
+/* 前の月の損益（先の名前 → [顧問料, 全員の月次の時間]）。日誌郎の記録と、日誌郎の前の手入力の工数 */
+function gxPrev(ym) {
+  const MON = new Set(Object.keys(GX_COL)), mins = {};
+  Object.entries(S.entries || {}).forEach(([rid, byD]) => Object.entries(byD || {}).forEach(([d, o]) => { if (d.slice(0, 7) !== ym) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative || !e.clientId || !MON.has(e.catCode)) return; mins[e.clientId] = (mins[e.clientId] || 0) + gxDur(e, rid, d); }); }));
+  Object.entries(S.manual || {}).forEach(([cid, o]) => Object.values(o || {}).forEach((m) => { if (m && m.ym === ym && MON.has(m.cat)) mins[cid] = (mins[cid] || 0) + (+m.min || 0); }));
+  const out = {}; Object.entries(mins).forEach(([id, m]) => { const c = (S.mclients || {})[id]; if (!c) return; const sp = Object.values((S.spot || {})[id] || {}).filter((s) => s.ym === ym).reduce((a, s) => a + (+s.amount || 0), 0); out[c.name] = [(c.active !== false ? feeAt(c, ym) : 0) + sp, m]; });
+  return out;
+}
+/* 陣中日誌の付け方（期限内・その日のうち・抜けなし） */
+function gxNippo(rid, d0, d1) {
+  const part = gxPart(rid), att = part ? Object.keys(S.entries[rid] || {}).filter((x) => dayEntries(rid, x).some((e) => !e.tentative)).sort() : [];
+  const dueOf = (d) => { if (!part) return kDue(d); const nx = att.find((x) => x > d); return nx ? new Date(nx + 'T17:00:00').getTime() : Infinity; };
+  let n = 0, on = 0, same = 0, clean = 0, last = '';
+  for (let d = d0; d <= d1; d = addDays(d, 1)) {
+    if (isOffDay(d) || fullLeave(rid, d)) continue;
+    const E = dayEntries(rid, d).filter((e) => !e.tentative); if (part && !E.length) continue;
+    const dl = dueOf(d), o = E.length > 0 && lvGap(rid, d, E, dl) <= K_GAP_OK; if (!o && Date.now() < dl) continue;
+    n++; last = d; if (o) on++; if (o && lvGap(rid, d, E, new Date(addDays(d, 1) + 'T00:00:00').getTime()) <= K_GAP_OK) same++; if (E.length && E.every((e) => e.clientId && e.catCode)) clean++;
+  }
+  return { n, on, same, clean, last };
+}
+async function gxData(ym, rid, d1) {
+  const d0 = ym + '-01', mEnd = ym + '-' + String(gxLastDay(ym)).padStart(2, '0'); d1 = d1 || mEnd;
+  const yk = (await get(ref(db, 'yukyu'))).val() || {}, cl = S.mclients || {}, X = rid, part = gxPart(rid);
+  const { mon, kes, nen } = gxMonthMins(ym, d1), PREV = gxPrev(ymAdd(ym, -1));
+  const spotOf = (id) => Object.values((S.spot || {})[id] || {}).filter((s) => s.ym === ym);
+  const rows = [], kl = [], corp = [], ind = [], zou = [], yug = [];
+  for (const [id, c] of Object.entries(cl)) {
+    if (!c || !c.name || c.kind === 'partner') continue; const act = c.active !== false, mm = mon[id] || {}, tot = Object.values(mm).reduce((a, v) => a + v.reduce((p, q) => p + q, 0), 0), ks = gxRoles(c, 'ks');
+    const isRow = part ? gxRoles(c, 'in').includes(X) : gxOwner(c) === X;
+    if (isRow && (act || tot)) { const sp = spotOf(id), spAmt = sp.reduce((a, s) => a + (+s.amount || 0), 0), fee = (act ? feeAt(c, ym) : 0) + spAmt;
+      if (fee || tot) { const r = gxRoles(c, 'in').includes(X) ? ['in'] : []; if (ks.includes(X)) r.push('ks'); if (!r.length && gxRoles(c, 'rv').includes(X)) r.push('rv');
+        rows.push({ name: c.name, roles: r.join(','), fee, spot: spAmt, act, self: mm[X] || [0, 0, 0, 0, 0], oth: Object.entries(mm).filter(([r2]) => r2 !== X).map(([r2, a]) => [gxNm(r2), a]), tot, pv: PREV[c.name] ? PREV[c.name][0] - Math.round(PREV[c.name][1] / 60 * GX_RATE) : null, pvRaw: PREV[c.name] || null }); }
+      if (!part) sp.forEach((s) => yug.push([c.name, s.name, +s.amount])); }
+    if (ks.includes(X) && act) { if (gxFiling(c) === +ym.slice(5, 7)) kl.push({ name: c.name, fee: +c.feeKessan || 0, min: kes[id] || 0 });
+      const yr = feeAt(c, ym) * 12 + (+c.feeKessan || 0) + (+c.feeNencho || 0); (c.fiscalMonth === 'individual' ? ind : corp).push([c.name, yr]);
+      const h = c.feeHist || {}; if (h[ym] !== undefined) { const pk = Object.keys(h).filter((k) => k < ym).sort(); const pv = pk.length ? +h[pk[pk.length - 1]] : +c.feeMonthly || 0; if (+h[ym] > pv) zou.push([c.name, pv, +h[ym]]); } }
+  }
+  const nx = nen[X] || {}, nenMin = Object.values(nx).reduce((a, b) => a + b, 0), nenTop = Object.entries(nx).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => [(cl[k] || {}).name || k, v]);
+  const ap = Object.values(yk.apps || {}).filter((a) => a && a.rid === X && a.status === 'approved' && new Date(a.approvedAt || 0).toISOString().slice(0, 7) === ym);
+  const T = gxDaily(X, d0, d1), byD = S.entries[X] || {};
+  const reps = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (e && e.rep && String(e.rep.t || '').trim()) { const k = e.rep.k || '報告'; reps[k] = (reps[k] || 0) + 1; } }); });
+  let rdT = 0, rdN = 0; Object.entries((S.hsnap || {})[X] || {}).forEach(([d, v]) => { if (d < GX_HREAD_FROM || d < d0 || d > d1) return; const w = new Date(d + 'T00:00:00').getDay(); if (w === 0 || w === 6) return; let a = []; try { a = (typeof v === 'string' ? JSON.parse(v) : v).a || []; } catch (e) {} rdT += a.length; rdN += Math.min(a.length, Object.keys(((S.hread || {})[X] || {})[d + '_1'] || {}).length); });
+  /* 前の月の時の使い方（比べる用） */
+  const pym = ymAdd(ym, -1), PT = gxDaily(X, pym + '-01', pym + '-' + String(gxLastDay(pym)).padStart(2, '0')), hasPT = Object.keys(byD).some((d) => d.slice(0, 7) === pym);
+  /* 残業：前の月の21日〜月末の分（20日締めの前半） */
+  const pd = gxDaily(X, pym + '-21', pym + '-' + String(gxLastDay(pym)).padStart(2, '0')).daily.reduce((a, x) => a + x[4], 0);
+  const sched = {}; Object.values(cl).forEach((c) => { if (!c || c.kind === 'partner' || c.active === false || !gxRoles(c, 'ks').includes(X)) return; const f = gxFiling(c); for (let i = 1; i <= 6; i++) { if (+ymAdd(ym, i).slice(5, 7) === f) (sched[i] = sched[i] || []).push([c.name, +c.feeKessan || 0, c.fiscalMonth === 'individual' ? 1 : 0]); } });
+  const cat = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative) return; const m = gxDur(e, X, d); if (m <= 0) return; const k = (!e.clientId || e.clientId === '__office') ? '結びつかない' : (GX_CAT[e.catCode] || 'その他'); cat[k] = (cat[k] || 0) + m; }); });
+  const nym = ymAdd(ym, 1), DL = []; const add = (x, kind, label, due, amt, done) => { const c = cl[x.cid]; if (!c || c.active === false || !gxRoles(c, 'ks').includes(X)) return; if (!due || due.slice(0, 7) !== nym) return; DL.push([c.name, kind, label, due, amt || 0, done ? 1 : 0]); };
+  Object.values(S.dl || {}).forEach((x) => add(x, x.kind, x.label, x.due, x.amt, x.done)); Object.entries(S.jz || {}).forEach(([id, x]) => add(x, 'jizen', x.label || '事前確定届出', x.due, 0, (S.dlDone || {})[id]));
+  const dayAdj = Object.values(yk.dayadj || {}).filter((a) => a.rid === X).reduce((s, a) => s + (+a.days || 0), 0), dr = Object.values(yk.dayreqs || {}).filter((r) => r.rid === X && ['approved', 'pending'].includes(r.status)), smr = Object.values(yk.apps || {}).filter((r) => r.type === 'summer' && r.rid === X && ['approved', 'pending'].includes(r.status)), brk = Object.values(yk.breaks || {}).filter((b) => b.rid === X);
+  const hrs = Object.values(yk.reqs || {}).filter((r) => r.rid === X && ['approved', 'pending'].includes(r.status)), credit = brk.reduce((s, b) => s + (+b.hours || 0), 0) + Object.values(yk.adj || {}).filter((a) => a.rid === X && ['adjust', 'carry'].includes(a.kind)).reduce((s, a) => s + (+a.hours || 0), 0);
+  const leave = { has: !!(dayAdj || dr.length || brk.length || hrs.length), dayLeft: dayAdj - (dr.reduce((s, r) => s + (+r.days || 0), 0) + smr.reduce((s, r) => s + (+r.days || 0), 0) + brk.length), decDay: dr.filter((r) => String(r.from).slice(0, 7) === ym).reduce((s, r) => s + (+r.days || 0), 0), hLeft: credit - hrs.reduce((s, r) => s + (+r.hours || 0), 0), decH: hrs.filter((r) => String(r.date).slice(0, 7) === ym).reduce((s, r) => s + (+r.hours || 0), 0) };
+  /* 時の行き先：本人が時間を付けた先すべて */
+  const ctm = {}, off = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative || e.catCode === '0017') return; const m = gxDur(e, X, d); if (!m) return;
+    if (!e.clientId || e.clientId === '__office') { const k = GX_OFFN[e.catCode] ? e.catCode : '?'; off[k] = (off[k] || 0) + m; return; } const g = GX_CTG(e.catCode), x = (ctm[e.clientId] = ctm[e.clientId] || {}); x[g] = (x[g] || 0) + m; }); });
+  const ct = Object.entries(ctm).map(([id, g]) => { const c = cl[id] || { name: id }, i = gxRoles(c, 'in').includes(X), k = gxRoles(c, 'ks').includes(X), v = gxRoles(c, 'rv').includes(X);
+    const lb = i && k ? '入力・決算' : i ? '入力' : k ? '決算' : v ? 'レビュー' : c.indivType === 'souzoku' ? '相続' : '応援'; return [c.name, lb, g, c.active === false ? 1 : 0]; });
+  return { ym, rid, d0, d1, nm: String((resById(rid) || {}).name || rid).replace(/[ 　]+/, ' '), part, rows, kes: kl, nenMin, nenTop, corp, ind, zou, yug,
+    kaitaku: ap.filter((a) => a.type === 'newclient').map((a) => [a.f.client, (a.f.contractStart || '').slice(0, 7), +a.f.feeMonthly || 0]),
+    hoken: ap.filter((a) => a.type === 'insurance').map((a) => [a.f.client, a.f.company, a.f.product, a.f.contractDate, +a.f.agencyIncome || 0]),
+    souzoku: ap.filter((a) => /souzoku/.test(a.type)).map((a) => [a.f.client, a.f.decedent, a.f.filedAt, +a.f.fee || 0]),
+    time: { need: T.need, cli: T.cli, ofc: T.ofc, un: T.un, reps, rd: [rdT, rdN] }, ptime: hasPT && PT.need ? { need: PT.need, cli: PT.cli, ofc: PT.ofc, un: PT.un } : null,
+    daily: T.daily, otCarry: pd, hasPrevOt: Object.keys(byD).some((d) => d >= pym + '-21' && d.slice(0, 7) === pym), sched, cat, dl: DL.sort((a, b) => (a[3] < b[3] ? -1 : 1)), leave, ct, off,
+    nippo: gxNippo(X, d0, d1), prevAll: Object.values(PREV).length };
+}
+
+/* ---------- 書を組む ---------- */
+const gxE = esc, gxH = (m) => (m / 60).toFixed(1), gxSg = (v) => (v >= 0 ? '＋' : '−') + Math.abs(Math.round(v)).toLocaleString('ja-JP') + '円', gxY = (v) => Math.round(v).toLocaleString('ja-JP') + '円';
+const gxMan = (v) => (v >= 0 ? '＋' : '−') + (Math.abs(v) / 10000).toFixed(1) + '万円';
+const gxShort = (n) => { n = String(n).replace(/(株式会社|有限会社|合同会社|一般社団法人|医療法人社団|宗教法人|弁理士法人|株式会)/g, '').replace(/　/g, ' ').trim(); return n.length <= 10 ? n : n.slice(0, 9) + '…'; };
+const gxPts = (n, on, cl) => { if (!n) return '―'; const a = on / n, b = cl / n; return a >= 0.95 && b >= 0.9 ? '四点' : a >= 0.85 && b >= 0.75 ? '三点' : a >= 0.7 ? '二点' : '一点'; };
+const gxMitate = (fee, p, t) => (p < 0 || (fee === 0 && t > 0) ? ['立て直し', '#a32d2d'] : fee && p < fee * 0.2 ? ['用心', '#a86b00'] : ['安泰', '#3b6d11']);
+const GX_BOX = 'class="box" style="border-style:solid;border-color:#e6dcc0;';
+const GX_NW = (s) => '<span style="white-space:nowrap">' + s + '</span>';
+const gxMd = (d) => (+d.slice(5, 7)) + '月' + (+d.slice(8, 10)) + '日';
+function gxCalc(D) {
+  const RL = { in: '入力', ks: '決算', rv: 'レビュー' };
+  D.rows.forEach((r) => { r.p = r.fee - Math.round(r.tot / 60 * GX_RATE); r.ms = r.self.reduce((a, b) => a + b, 0); r.nin = (r.ms ? 1 : 0) + r.oth.filter(([, a]) => a.some((x) => x)).length; r.my = r.ms ? Math.round(r.p / r.nin) : null; r.tag = r.roles.split(',').filter(Boolean).map((x) => RL[x]).join('・'); r.mt = gxMitate(r.fee, r.p, r.tot); });
+  D.rows.sort((a, b) => (a.tot ? 0 : 1) - (b.tot ? 0 : 1) || a.p - b.p);
+  return D;
+}
+function gxPages(D, buko, gunryaku, tpl) {
+  gxCalc(D); const m = +D.ym.slice(5, 7), y = +D.ym.slice(0, 4), pm = +ymAdd(D.ym, -1).slice(5, 7), nm = gxE(D.nm), rows = D.rows, n = D.nippo;
+  const made = today(), per = gxMd(D.d0) + '〜' + (+D.d1.slice(8, 10)) + '日', perY = y + '年' + per;
+  const mini = (t) => '<div class="hd" style="padding-bottom:4px"><span class="tt" style="font-size:11pt">軍議の書</span><div><b class="m" style="font-size:12pt">' + nm + ' 殿</b>　<span class="sec" style="font-size:11pt">' + t + '</span></div></div>';
+  const P = [];
+  /* 1 表紙 */
+  P.push('<div style="height:188mm;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid #8a5a3a;outline:1px solid #8a5a3a;outline-offset:3px;background:#fffdf7;position:relative">\n' +
+    (D.trial ? '<div style="position:absolute;top:10mm;right:12mm;border:2px solid #a32d2d;color:#a32d2d;padding:2px 10px;font-family:\'Noto Serif CJK JP\',\'Yu Mincho\',\'YuMincho\',\'Hiragino Mincho ProN\',serif;font-size:12pt;letter-spacing:3px;transform:rotate(-6deg)">試行版</div>\n' : '') +
+    '<div class="m" style="font-size:13pt;letter-spacing:6px;color:#8a5a3a">令和' + GX_KN(y - 2018) + '年　' + GX_MON[m] + '</div>\n<div style="background:#4a2a1a;color:#fffdf7;font-family:\'Noto Serif CJK JP\',\'Yu Mincho\',\'YuMincho\',\'Hiragino Mincho ProN\',serif;font-size:44pt;letter-spacing:22px;padding:8px 18px 8px 40px;margin:14px 0">軍議の書</div>\n<div class="m" style="font-size:20pt;letter-spacing:10px;color:#4a2a1a">' + GX_KN(m) + '月総評</div>\n<div style="width:60mm;border-top:1px solid #8a5a3a;margin:18px 0"></div>\n<div class="m" style="font-size:26pt;letter-spacing:4px;color:#4a2a1a">' + nm + '　殿</div>\n<div class="m" style="font-size:10.5pt;color:#6a5a4a;margin-top:14px">対象　' + perY + '　／　作成　' + made.slice(0, 4) + '年' + gxMd(made) + '</div>\n<div class="m" style="font-size:12pt;letter-spacing:4px;color:#4a2a1a;margin-top:30px">税理士法人 三村会計事務所</div>\n<div style="position:absolute;bottom:5mm;font-size:7.5pt;color:#8a7a6a">MIMURA TAX &amp; CONSULTING. All Rights Reserved.</div></div>');
+  /* 2 この書の見方 */
+  const tips = (tpl.tips || []).slice(); if (D.part) tips.splice(1, 0, '顧問料は、入力をともに担う決算担当の殿と重ねて載せています。決算料・国力は決算担当の分として数えます。');
+  P.push(mini('この書の見方') + (tpl.guide || '') + '<div class="sec">一、心得</div><div ' + GX_BOX + 'padding:5px 9px;font-size:8.6pt">' + tips.map((x) => '<div>・' + x + '</div>').join('') + '</div>');
+  /* 3 武功・殊勲・日誌・残業・休み・軍略 */
+  const shu = (t, s, L) => '<div ' + GX_BOX + 'padding:4px 7px;font-size:8pt"><b class="m">' + t + '</b> <small class="g">' + s + '</small><br>' + (L.length ? L.map((x) => '<div>' + x + '</div>').join('') : '<span class="g">今月はなし</span>') + '</div>';
+  const S1 = D.zou.map(([a, b, c]) => gxE(a) + '　' + gxY(b) + '→<b>' + gxY(c) + '</b>（＋' + (c - b).toLocaleString('ja-JP') + '）');
+  const S2 = D.kaitaku.map(([a, s, f]) => gxE(a) + (s ? '（' + gxE(s.replace('-', '/')) + '〜）' : '') + (f ? '　月' + gxY(f) : ''));
+  const S3 = D.hoken.map(([a, co, pr, dt, inc]) => gxE(a) + '　' + gxE(co || '') + gxE(pr || '') + (inc ? '（代理店収入 ' + gxY(inc) + '）' : ''));
+  const S4 = D.souzoku.map(([a, dc, , f]) => '相続 ' + gxE(a) + (dc ? '（' + gxE(dc) + '様）' : '') + (f ? '　報酬 ' + gxY(f) : '')).concat(D.yug.map(([a, s, v]) => gxE(gxShort(a)) + '　' + gxE(s || 'スポット') + ' ' + gxY(v)));
+  const pt = gxPts(n.n, n.on, n.clean), pc = (a) => (n.n ? Math.round(a / n.n * 100) : 0) + '%';
+  const otsvg = gxOtSvg(D), lv = D.leave;
+  const leaveH = D.part || lv.has ? '<div style="font-size:8.6pt;line-height:1.9">有給の残り <b>' + lv.dayLeft + '日</b>（' + m + '月に使った日 ' + lv.decDay + '日）<br>時間有休の残り <b>' + lv.hLeft + '時間</b>（' + m + '月に使った ' + lv.decH + '時間）<br><span class="g" style="font-size:7.5pt">申一郎の数字（申請中を含む）。夏季休暇・時間有休への取り崩しも引いた残り</span></div>' : '<div style="font-size:8.6pt;line-height:1.9" class="g">申一郎に有給・時間有休の記録はありません</div>';
+  const bl = (L) => L.filter((x) => String(x || '').trim()).map((x) => '<div>・' + gxE(String(x).trim()) + '</div>').join('');
+  P.push('<div class="hd"><span class="tt">軍議の書</span><div><h1 class="m">' + nm + ' 殿</h1><div class="sub">' + GX_MON[m] + 'の分（' + perY + '）　時間単価 ' + GX_RATE.toLocaleString() + '円　／　作成 ' + made.slice(0, 4) + '年' + gxMd(made) + '</div></div></div>\n' +
+    '<div class="sec">一、武功の記 <small>（良かったところ）</small></div><div ' + GX_BOX + 'padding:4px 9px;font-size:8.6pt">' + bl(buko) + '</div>\n' +
+    '<div class="sec">一、殊勲の記 <small>（特別な功績）</small></div><div class="grid" style="gap:6px">' + shu('増収の功', '顧問料の値上げ（決算担当）', S1) + shu('開拓の功', '新しいお客さん（申一郎）', S2) + shu('保険の功', '保険のご契約（申一郎）', S3) + shu('遊撃の功', '相続・スポット収入', S4) + '</div>\n' +
+    '<div class="sec">一、陣中日誌の働き <small>（日誌郎・' + (n.last ? gxMd(D.d0) + '〜' + (+n.last.slice(8, 10)) + '日' : per) + 'の出勤' + n.n + '日）</small></div>\n<div class="chips"><span>期限内率 <b>' + pc(n.on) + '</b>（' + n.on + '/' + n.n + '日）</span><span>その日のうち <b>' + pc(n.same) + '</b></span><span>抜けなし率 <b>' + pc(n.clean) + '</b></span><span class="k">目安 <b>' + pt + '</b></span></div><div style="font-size:7.4pt;color:#6a5a4a;margin:1px 0 2px">目安　' + GX_NW('四点') + '＝期限内率' + GX_NW('95%') + '以上かつ抜けなし率' + GX_NW('90%') + '以上／' + GX_NW('三点') + '＝期限内率' + GX_NW('85%') + '以上かつ抜けなし率' + GX_NW('75%') + '以上／' + GX_NW('二点') + '＝期限内率' + GX_NW('70%') + '以上／' + GX_NW('一点') + '＝期限内率' + GX_NW('70%') + '未満（期限内＝翌営業日' + GX_NW('17') + '時までに勤務時間を埋めた日）</div>\n' +
+    '<div class="grid"><div style="flex:1.3"><div class="sec">一、残業 <small>（17時以降の時間の累計・20日締め）</small></div><div ' + GX_BOX + 'padding:4px 6px">' + otsvg + '</div></div>\n<div style="flex:1"><div class="sec">一、休み</div><div ' + GX_BOX + 'padding:4px 9px">' + leaveH + '</div></div></div>\n' +
+    '<div class="sec">一、次なる軍略 <small>（次の軍議までの目標）</small></div><div ' + GX_BOX + 'padding:4px 9px;font-size:8.6pt">' + bl(gunryaku) + '</div>\n');
+  /* 4 時の使い方・報連相 */
+  const X = D.time, nd = X.need || 1, seg = [['売上に結びつく', X.cli, '#3b6d11'], ['結びつかない', X.ofc, '#ba7517'], ['未入力', X.un, '#a32d2d']];
+  const PTm = D.ptime, cmp = PTm ? '　<span class="g">前月 ' + [PTm.cli, PTm.ofc, PTm.un].map((v) => Math.round(v / (PTm.need || 1) * 100) + '%').join('／') + '</span>' : '';
+  const feeAll = rows.filter((r) => r.act).reduce((a, r) => a + r.fee, 0), tmAll = rows.reduce((a, r) => a + r.tot, 0);
+  const PV = rows.filter((r) => r.pvRaw).map((r) => r.pvRaw), pvm = PV.reduce((a, x) => a + x[1], 0);
+  const rp = X.reps, rpn = Object.values(rp).reduce((a, b) => a + b, 0), [rdT, rdN] = X.rd;
+  const CATO = [['往査', '#185fa5'], ['入力', '#3b6d11'], ['報告', '#0f6e56'], ['給与', '#639922'], ['調べ相談', '#97c459'], ['レビュー', '#5f5e5a'], ['決算', '#a32d2d'], ['年調', '#ba7517'], ['相続', '#993556'], ['その他', '#b4b2a9'], ['結びつかない', '#d3d1c7']], C = D.cat, ct_ = Object.values(C).reduce((a, b) => a + b, 0) || 1;
+  P.push(mini('時の使い方・報連相') + '\n<div class="sec">一、時の使い方 <small>（' + per + 'の勤務時間 ' + gxH(nd) + 'h の内訳' + (PTm ? '。右は前月の割合（結びつく／結びつかない／未入力）' : '。' + pm + '月は記録がないので比べられません') + '）</small></div>\n' +
+    '<div ' + GX_BOX + 'padding:4px 9px"><div style="display:flex;height:10px;border-radius:3px;overflow:hidden;margin:3px 0 2px">' + seg.filter((s) => s[1]).map(([, v, c]) => '<div style="width:' + (v / nd * 100).toFixed(1) + '%;background:' + c + '"></div>').join('') + '</div><div style="font-size:8.3pt">' + seg.map(([l, v, c]) => '<span class="nw"><b style="color:' + c + '">■</b> ' + l + ' <b>' + gxH(v) + 'h</b>（' + Math.round(v / nd * 100) + '%）</span>').join('　') + cmp + '</div></div>\n' +
+    '<div class="grid"><div><div class="sec">一、兵站の効率 <small>（1時間あたりの売上＝所領の顧問料 ÷ 全員の月次の時間）</small></div><div ' + GX_BOX + 'padding:4px 9px;font-size:8.6pt">' + (tmAll ? '<b class="nw">' + Math.round(feeAll / (tmAll / 60)).toLocaleString('ja-JP') + '円</b>（時間単価' + GX_RATE.toLocaleString() + '円の' + (feeAll / (tmAll / 60) / GX_RATE).toFixed(1) + '倍）' : '―（時間の記録なし）') + (PV.length && pvm ? '　<span class="g">前月 ' + Math.round(PV.reduce((a, x) => a + x[0], 0) / (pvm / 60)).toLocaleString('ja-JP') + '円（' + pm + '月に記録のある' + PV.length + '先だけ）</span>' : '　<span class="g">前月 記録なし</span>') + '</div></div>\n' +
+    '<div><div class="sec">一、報連相 <small>（' + per + '）</small></div><div ' + GX_BOX + 'padding:4px 9px;font-size:8.6pt">我が君へのご報告 ' + (rpn ? '<b>' + rpn + '件</b>（' + Object.entries(rp).map(([k, v]) => k + v).join('・') + '）' : '<b>0件</b>') + '　／　献策の既読 ' + (rdT ? '<b>' + Math.round(rdN / rdT * 100) + '%</b>（' + rdN + '/' + rdT + '札）' : '―') + (D.d0 < GX_HREAD_FROM ? ' <span class="g" style="font-size:7pt">（既読は12月9日から）</span>' : '') + '</div></div></div>\n' +
+    '<div class="sec">一、作業区分の内訳 <small>（本人の' + m + '月の時間すべて）</small></div><div ' + GX_BOX + 'padding:4px 9px"><div style="display:flex;height:14px;border-radius:3px;overflow:hidden;margin:3px 0">' + CATO.filter(([k]) => C[k]).map(([k, c]) => '<div style="width:' + (C[k] / ct_ * 100).toFixed(2) + '%;background:' + c + '"></div>').join('') + '</div><div style="font-size:8pt;line-height:1.7">' + CATO.filter(([k]) => C[k]).map(([k, c]) => '<span class="nw"><b style="color:' + c + '">■</b>' + k + ' ' + gxH(C[k]) + 'h（' + Math.round(C[k] / ct_ * 100) + '%）</span>').join('　') + '</div></div>\n' +
+    '<div class="sec">一、日ごとの記録 <small>（' + m + '月の平日。勤務時間の中の内訳と、17時以降の時間）</small></div><div ' + GX_BOX + 'padding:4px 6px">' + gxDailySvg(D.daily) + '</div>');
+  /* 5 所領の兵站 */
+  const cell = (r, i) => { const s = r.self[i] ? gxH(r.self[i]) : '―'; return '<td class="r">' + s + r.oth.filter(([, a]) => a[i]).map(([nn, a]) => '<span class="o">（' + gxE(nn) + ' <span class="nw">' + gxH(a[i]) + '）</span></span>').join('') + '</td>'; };
+  const tr = rows.map((r) => '<tr><td>' + gxE(r.name) + (r.act ? '' : '<span class="g">（休止・解約）</span>') + '<span class="tag">' + r.tag + '</span></td><td class="r">' + gxY(r.fee) + '</td>' + [0, 1, 2, 3, 4].map((i) => cell(r, i)).join('') + '<td class="r"><b>' + (r.ms ? gxH(r.ms) : '0') + '</b>' + (r.tot > r.ms ? '<span class="o">（全員 ' + gxH(r.tot) + '）</span>' : '') + '</td><td class="r ' + (r.p >= 0 ? 'p' : 'n') + '">' + gxSg(r.p) + '</td>' + (r.pv !== null ? '<td class="r ' + (r.pv >= 0 ? 'p' : 'n') + '">' + gxSg(r.pv) + '</td>' : '<td class="r g" style="font-size:7pt">記録なし</td>') + '<td class="c sh">' + (r.nin || '―') + '</td><td class="r sh ' + (r.p >= 0 ? 'p' : 'n') + '">' + (r.my !== null ? '<b>' + gxSg(r.my) + '</b>' : '―') + '</td><td class="c" style="color:' + r.mt[1] + ';font-weight:700">' + r.mt[0] + '</td></tr>').join('');
+  const cs = [0, 1, 2, 3, 4].map((i) => [rows.reduce((a, r) => a + r.self[i], 0), rows.reduce((a, r) => a + r.oth.reduce((q, [, x]) => q + x[i], 0), 0)]);
+  const MS = rows.filter((r) => r.my !== null).reduce((a, r) => a + r.my, 0), Ptot = rows.reduce((a, r) => a + r.p, 0), PVs = rows.filter((r) => r.pv !== null).map((r) => r.pv), SS = rows.reduce((a, r) => a + r.ms, 0);
+  const cnt = ['立て直し', '用心', '安泰'].map((k) => [k, rows.filter((r) => r.mt[0] === k).length]).filter(([, v]) => v).map(([k, v]) => k + v);
+  P.push(mini('所領の兵站') + '\n<div class="sec">一、所領の兵站 <small>（顧問料 ↔ 月次の仕事）</small></div>' + (rows.length ? '<table><colgroup><col style="width:18%"><col style="width:7.4%"><col style="width:6.8%"><col style="width:6.8%"><col style="width:6.8%"><col style="width:6.8%"><col style="width:6.8%"><col style="width:7.4%"><col style="width:8.2%"><col style="width:7.8%"><col style="width:3.6%"><col style="width:8.2%"><col style="width:5.4%"></colgroup><thead><tr><th style="text-align:left">担当先<span class="tag">役割</span></th><th class="r">顧問料</th><th class="r">往査</th><th class="r">入力</th><th class="r">報告</th><th class="r">給与</th><th class="r">調べ相談</th><th class="r">計</th><th class="r">損益（全体）</th><th class="r">前月の損益</th><th class="c sh">人数</th><th class="r sh">じぶん損益</th><th class="c">見立て</th></tr></thead><tbody>' + tr +
+    '<tr class="tot"><td>合計（' + rows.length + '先）</td><td class="r">' + gxY(rows.reduce((a, r) => a + r.fee, 0)) + '</td>' + cs.map(([s, o]) => '<td class="r">' + (s ? gxH(s) : '0') + (o ? '<span class="o">（他 ' + gxH(o) + '）</span>' : '') + '</td>').join('') + '<td class="r">' + gxH(SS) + '<span class="o">（全員 ' + gxH(tmAll) + '）</span></td><td class="r ' + (Ptot >= 0 ? 'p' : 'n') + '">' + gxSg(Ptot) + '</td>' + (PVs.length ? '<td class="r ' + (PVs.reduce((a, b) => a + b, 0) >= 0 ? 'p' : 'n') + '">' + gxSg(PVs.reduce((a, b) => a + b, 0)) + '<span class="o">（' + PVs.length + '先）</span></td>' : '<td class="r g">―</td>') + '<td class="c sh">―</td><td class="r sh ' + (MS >= 0 ? 'p' : 'n') + '">' + gxSg(MS) + '</td><td class="c" style="font-size:6pt;font-weight:400;white-space:normal">' + cnt.slice(0, 2).join('・') + (cnt.length > 2 ? '<br>' + cnt.slice(2).join('・') : '') + '</td></tr></tbody></table>' : '<div ' + GX_BOX + 'padding:6px 9px" class="g">顧問料がつく担当先はありません。</div>') +
+    '\n<div class="note">' + (D.part ? '担当先＝源五郎で入力担当の先。顧問料は決算担当の殿の所領と同じ先・同じ金額を重ねて表示しています。' : '担当先＝顧問料がつく先（源五郎の入力担当。入力担当が2人なら決算担当も兼ねる人、入力担当がいなければ決算担当）。') + '休止・解約の先は' + m + '月に時間がある場合だけ載せています。顧問料＝源五郎の' + m + '月の顧問料＋スポット収入。上段：本人の時間（h）　かっこ：他の人の名前と時間。損益（全体）＝顧問料 −（全員の月次の時間 × ' + GX_RATE.toLocaleString() + '円）。前月の損益＝' + pm + '月の同じ計算（' + pm + '月に記録・手入力の工数がない先は「記録なし」）。人数＝この月にその先で時間を入れた人の数。じぶん損益＝損益（全体）÷人数（自分が時間を入れていない先は―）。見立て：安泰＝黒字で顧問料の2割以上が残る／用心＝黒字だが2割未満／立て直し＝赤字</div>');
+  /* 6 見取り図 */
+  P.push(mini('所領の見取り図') + '<div class="grid"><div><div class="sec">一、顧問料と時間の分布 <small>（点＝担当先。線より下は赤字）</small></div><div ' + GX_BOX + 'padding:4px">' + gxScatter(rows, m) + '</div></div>\n<div><div class="sec">一、1時間あたりの売上 <small>（顧問料 ÷ 全員の月次の時間。長い順）</small></div><div ' + GX_BOX + 'padding:4px">' + gxBar(rows) + '</div></div></div>');
+  /* 7 時の行き先 */
+  P.push(mini('時の行き先') + gxCt(D, per));
+  /* 8 攻城と国力 */
+  const kesT = D.kes.length ? '<table><tr><th style="text-align:left">担当先</th><th class="r">決算料</th><th class="r">時間</th><th class="r">損益</th></tr>' + D.kes.map((k) => { const p = k.fee - Math.round(k.min / 60 * GX_RATE); return '<tr><td>' + gxE(k.name) + '</td><td class="r">' + gxY(k.fee) + '</td><td class="r">' + gxH(k.min) + 'h</td><td class="r ' + (p >= 0 ? 'p' : 'n') + '">' + gxSg(p) + '</td></tr>'; }).join('') + '</table><div class="note">源五郎で決算担当・' + m + '月申告の先。決算作業の時間は' + m + '月分のみ（全員の時間）</div>' : '<div ' + GX_BOX + 'padding:5px 8px" class="g">' + m + '月に申告する決算担当の先はありません</div>';
+  const nenH = D.nenMin ? '\n<div class="sec">一、年の瀬の備え <small>（年末調整）</small></div><div ' + GX_BOX + 'padding:5px 8px">' + m + '月の年末調整の時間 <b>' + gxH(D.nenMin) + 'h</b>（多い先：' + D.nenTop.map(([a, b]) => gxE(a) + ' <span class="nw">' + gxH(b) + 'h</span>').join('・') + '）<br><span class="g">年末調整収入は1月計上のため、卯月の軍議で収入と対比</span></div>' : '';
+  const kc = D.corp.reduce((a, x) => a + x[1], 0), ki = D.ind.reduce((a, x) => a + x[1], 0), kn = D.corp.length + D.ind.length, mn = (v) => '約' + Math.round(v / 10000).toLocaleString('ja-JP') + '万円';
+  const koku = kn ? '<div class="sec">一、国力　<b class="nw">' + mn(kc + ki) + '</b> <small>（決算担当の' + kn + '先の年間売上）</small></div><div ' + GX_BOX + 'padding:4px 8px;font-size:8pt">' + (D.corp.length ? '<div><b>法人</b> ' + D.corp.length + '先 <b class="nw">' + mn(kc) + '</b><span class="g" style="font-size:7.3pt">（' + D.corp.map((x) => gxE(x[0].replace(/　/g, ' '))).join('、') + '）</span></div>' : '') + (D.ind.length ? '<div><b>個人</b> ' + D.ind.length + '先 <b class="nw">' + mn(ki) + '</b><span class="g" style="font-size:7.3pt">（' + D.ind.map((x) => gxE(x[0].replace(/　/g, ' '))).join('、') + '）</span></div>' : '') + '<div class="note">年間売上＝' + m + '月の顧問料×12＋決算料＋年調報酬（源五郎）</div></div>' : '<div class="sec">一、国力</div><div ' + GX_BOX + 'padding:5px 8px" class="g">決算担当の先はありません' + (D.part ? '（決算は決算担当の殿が受け持ちます）' : '') + '</div>';
+  P.push(mini('攻城と国力') + '\n<div><div class="grid"><div style="flex:0.9"><div class="sec">一、攻城の戦果 <small>（決算料 ↔ 決算作業・' + m + '月申告）</small></div>' + kesT + nenH + '</div>\n<div style="flex:1.1">' + koku + '</div></div>\n<div class="sec">一、期限の迫る宿題 <small>（' + (+ymAdd(D.ym, 1).slice(5, 7)) + '月が期限の予定納税・届出）</small></div>' + gxDl(D) + '\n<div class="sec">一、攻城の予定 <small>（決算担当の先・向こう6か月の申告月）</small></div>' + gxSched(D) + '</div>');
+  /* 9・10 事務所全体（型から） */
+  P.push(tpl.p9 || ''); P.push(tpl.p10 || '');
+  return P;
+}
+function gxOtSvg(D) {
+  const ld = gxLastDay(D.ym), m = +D.ym.slice(5, 7), pm = +ymAdd(D.ym, -1).slice(5, 7), W = 470, H = 150, L = 34, B = 22, T = 10;
+  const cum = (P, s0) => { let s = s0; return P.map(([d, ot]) => { s += ot; return [d, s]; }); };
+  const c1 = cum(D.daily.filter((x) => x[0] <= 20).map((x) => [x[0], x[4]]), D.otCarry || 0), c2 = cum(D.daily.filter((x) => x[0] > 20).map((x) => [x[0], x[4]]), 0);
+  const ym_ = Math.max(1, Math.max(...c1.concat(c2).map((x) => x[1]), 60) / 60) * 1.15;
+  const Xf = (d) => L + (W - L - 10) * (d - 1) / (ld - 1), Yf = (v) => T + (H - T - B) * (1 - v / 60 / ym_);
+  const g = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="font-family:sans-serif">'], st = Math.max(1, Math.ceil(ym_ / 4));
+  for (let h = 0; h <= Math.floor(ym_); h += st) g.push('<line x1="' + L + '" x2="' + (W - 10) + '" y1="' + Yf(h * 60).toFixed(1) + '" y2="' + Yf(h * 60).toFixed(1) + '" stroke="#efe6cf"/><text x="' + (L - 4) + '" y="' + (Yf(h * 60) + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="#8a6d5a">' + h + 'h</text>');
+  [1, 5, 10, 15, 20, 25, ld].forEach((d) => g.push('<text x="' + Xf(d).toFixed(1) + '" y="' + (H - 6) + '" font-size="11" text-anchor="middle" fill="#8a6d5a">' + d + '日</text>'));
+  g.push('<line x1="' + Xf(20.5).toFixed(1) + '" x2="' + Xf(20.5).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#a32d2d" stroke-dasharray="4,3"/><text x="' + (Xf(20.5) + 3).toFixed(1) + '" y="' + (T + 10) + '" font-size="10" fill="#a32d2d">20日締め</text>');
+  [[c1, '#ba7517'], [c2, '#185fa5']].forEach(([C, col]) => { if (C.length) g.push('<polyline fill="none" stroke="' + col + '" stroke-width="2.5" points="' + C.map(([d, v]) => Xf(d).toFixed(1) + ',' + Yf(v).toFixed(1)).join(' ') + '"/>' + C.map(([d, v]) => '<circle cx="' + Xf(d).toFixed(1) + '" cy="' + Yf(v).toFixed(1) + '" r="3" fill="' + col + '"/>').join('')); });
+  g.push('</svg>');
+  const t1 = c1.length ? c1[c1.length - 1][1] : D.otCarry || 0, t2 = c2.length ? c2[c2.length - 1][1] : 0, nm_ = +ymAdd(D.ym, 1).slice(5, 7);
+  return g.join('') + '<div style="font-size:8.2pt">' + m + '月分（' + pm + '/21〜' + m + '/20）<b>' + gxH(t1) + 'h</b>' + (D.hasPrevOt ? '' : '　<span class="g">※' + pm + '月21日〜は日誌郎の記録がないため含まず</span>') + '<br>' + nm_ + '月分（' + m + '/21〜）<b>' + gxH(t2) + 'h</b>' + (+D.d1.slice(8, 10) < ld ? '（' + (+D.d1.slice(8, 10)) + '日まで）' : '') + '</div>';
+}
+function gxDailySvg(Dd) {
+  const W = 1000, H = 215, L = 40, B = 26, T = 10, n = Dd.length || 1, cw = (W - L - 10) / n, ymax = 9, y = (h) => T + (H - T - B) * (1 - h / ymax);
+  const g = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="font-family:sans-serif">'];
+  for (let h = 0; h < 10; h++) { g.push('<line x1="' + L + '" x2="' + (W - 10) + '" y1="' + y(h).toFixed(1) + '" y2="' + y(h).toFixed(1) + '" stroke="#efe6cf"/>'); if (h % 2 === 0) g.push('<text x="' + (L - 6) + '" y="' + (y(h) + 4).toFixed(1) + '" font-size="12" text-anchor="end" fill="#8a6d5a">' + h + 'h</text>'); }
+  const pts = { c: [], o: [], u: [] };
+  Dd.forEach(([d, need, c, o, ot, f], i) => { const x = L + cw * i + cw / 2; g.push('<text x="' + x.toFixed(1) + '" y="' + (H - 10) + '" font-size="12" text-anchor="middle" fill="#8a6d5a">' + d + '</text>');
+    if (f) { g.push('<text x="' + x.toFixed(1) + '" y="' + y(4).toFixed(1) + '" font-size="12" text-anchor="middle" fill="#a8957f">' + (f === 'L' ? '休' : '―') + '</text>'); return; }
+    if (ot) g.push('<rect x="' + (x - cw * 0.3).toFixed(1) + '" y="' + y(ot / 60).toFixed(1) + '" width="' + (cw * 0.6).toFixed(1) + '" height="' + (y(0) - y(ot / 60)).toFixed(1) + '" fill="#d8c9a3" opacity="0.7"/>');
+    pts.c.push([x, y(c / 60)]); pts.o.push([x, y(o / 60)]); pts.u.push([x, y(Math.max(0, need - c - o) / 60)]); });
+  [['c', '#3b6d11'], ['o', '#ba7517'], ['u', '#a32d2d']].forEach(([k, col]) => { if (pts[k].length) g.push('<polyline fill="none" stroke="' + col + '" stroke-width="2.5" points="' + pts[k].map(([a, b]) => a.toFixed(1) + ',' + b.toFixed(1)).join(' ') + '"/>' + pts[k].map(([a, b]) => '<circle cx="' + a.toFixed(1) + '" cy="' + b.toFixed(1) + '" r="3.5" fill="' + col + '"/>').join('')); });
+  return g.join('') + '</svg><div style="font-size:8pt;margin-top:2px"><b style="color:#3b6d11">━</b> 売上に結びつく　<b style="color:#ba7517">━</b> 結びつかない　<b style="color:#a32d2d">━</b> 未入力　<b style="color:#c9b58a">■</b> 17時以降（残業）　<span class="g">休＝有給　―＝出勤なし</span></div>';
+}
+function gxScatter(rows, m) {
+  const P = rows.filter((r) => r.tot || r.fee); if (!P.length) return '<div class="g" style="padding:6px">担当先なし</div>';
+  const W = 560, H = 640, L = 52, B = 34, T = 12, Rm = 14, xm = Math.max(1, Math.max(...P.map((r) => r.tot / 60))) * 1.1, ym = Math.max(1, Math.max(...P.map((r) => r.fee)) / 10000) * 1.1;
+  const X = (h) => L + (W - L - Rm) * h / xm, Y = (v) => T + (H - T - B) * (1 - v / ym), sx = Math.max(1, Math.ceil(xm / 6)), sy = Math.max(1, Math.ceil(ym / 6 / 5) * 5), g = ['<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="font-family:sans-serif">'];
+  for (let v = 0; v <= Math.floor(xm); v += sx) g.push('<line x1="' + X(v).toFixed(1) + '" x2="' + X(v).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#efe6cf"/><text x="' + X(v).toFixed(1) + '" y="' + (H - B + 15) + '" font-size="11" text-anchor="middle" fill="#8a6d5a">' + v + 'h</text>');
+  for (let v = 0; v <= Math.floor(ym); v += sy) g.push('<line x1="' + L + '" x2="' + (W - Rm) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#efe6cf"/><text x="' + (L - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="11" text-anchor="end" fill="#8a6d5a">' + v + '万</text>');
+  const xe = Math.min(xm, ym * 10000 / GX_RATE);
+  g.push('<line x1="' + X(0).toFixed(1) + '" y1="' + Y(0).toFixed(1) + '" x2="' + X(xe).toFixed(1) + '" y2="' + Y(xe * GX_RATE / 10000).toFixed(1) + '" stroke="#a32d2d" stroke-dasharray="6,4" stroke-width="1.5"/><text x="' + (X(xe) - 4).toFixed(1) + '" y="' + (Y(xe * GX_RATE / 10000) + 14).toFixed(1) + '" font-size="11" text-anchor="end" fill="#a32d2d">ここより下は赤字（時間×' + GX_RATE.toLocaleString() + '円）</text>');
+  P.slice().sort((a, b) => b.fee - a.fee).forEach((r) => { const h = r.tot / 60, v = r.fee / 10000, red = r.fee < h * GX_RATE, col = red ? '#a32d2d' : r.act ? '#3b6d11' : '#8a8f9c';
+    g.push('<circle cx="' + X(h).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="5" fill="' + col + '" opacity="0.85"/><text x="' + (X(h) + 7).toFixed(1) + '" y="' + (Y(v) + 4).toFixed(1) + '" font-size="10.5" fill="' + col + '">' + gxE(gxShort(r.name)) + '</text>'); });
+  return g.join('') + '<text x="' + W / 2 + '" y="' + (H - 2) + '" font-size="11" text-anchor="middle" fill="#8a6d5a">全員の月次の時間（' + m + '月）</text></svg>';
+}
+function gxBar(rows) {
+  const P = rows.filter((r) => r.tot).sort((a, b) => b.fee / b.tot - a.fee / a.tot), Z = rows.filter((r) => !r.tot && r.fee);
+  if (!P.length) return '<div class="g" style="padding:6px">時間の記録がある担当先なし</div>';
+  const W = 560, L = 150, T = 8, rh = Math.max(22, Math.min(46, 560 / P.length)), H = T + rh * P.length + 30, vm = Math.max(GX_RATE * 1.5, Math.max(...P.map((r) => r.fee / (r.tot / 60)))) * 1.08, X = (v) => L + (W - L - 70) * v / vm;
+  const g = ['<svg viewBox="0 0 ' + W + ' ' + Math.round(H) + '" width="100%" style="font-family:sans-serif">'];
+  P.forEach((r, i) => { const v = r.fee / (r.tot / 60), yy = T + rh * i, col = v >= GX_RATE * 1.2 ? '#3b6d11' : v >= GX_RATE ? '#ba7517' : '#a32d2d';
+    g.push('<text x="' + (L - 6) + '" y="' + (yy + rh * 0.68).toFixed(1) + '" font-size="12" text-anchor="end" fill="#4a2a1a">' + gxE(gxShort(r.name)) + '</text><rect x="' + L + '" y="' + (yy + 3).toFixed(1) + '" width="' + Math.max(1, X(v) - L).toFixed(1) + '" height="' + (rh - 7).toFixed(1) + '" fill="' + col + '" rx="2"/><text x="' + (X(v) + 4).toFixed(1) + '" y="' + (yy + rh * 0.68).toFixed(1) + '" font-size="10.5" fill="' + col + '">' + Math.round(v).toLocaleString('ja-JP') + '円</text>'); });
+  g.push('<line x1="' + X(GX_RATE).toFixed(1) + '" x2="' + X(GX_RATE).toFixed(1) + '" y1="' + T + '" y2="' + (T + rh * P.length).toFixed(1) + '" stroke="#a32d2d" stroke-dasharray="5,4"/><text x="' + X(GX_RATE).toFixed(1) + '" y="' + (T + rh * P.length + 16).toFixed(1) + '" font-size="11" text-anchor="middle" fill="#a32d2d">' + GX_RATE.toLocaleString() + '円（これより左は赤字）</text></svg>');
+  return g.join('') + (Z.length ? '<div class="note">時間の記録がない先：' + Z.map((r) => gxE(gxShort(r.name))).join('、') + '</div>' : '');
+}
+function gxCt(D, per) {
+  const CG = [['月次', '#3b6d11'], ['決算', '#a32d2d'], ['年調', '#ba7517'], ['相続', '#993556'], ['その他', '#b4b2a9']], hm = (m) => (m ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : '');
+  let R = D.ct.map(([n, r, g, ia]) => [Object.values(g).reduce((a, b) => a + b, 0), n, r, g, ia]).sort((a, b) => b[0] - a[0]);
+  const OFF = Object.values(D.off).reduce((a, b) => a + b, 0), T = R.reduce((a, x) => a + x[0], 0) + OFF || 1, mx = Math.max(...R.map((x) => x[0]), OFF, 1), ex = R.slice(20); R = R.slice(0, 20);
+  const bar = (g) => '<div style="display:flex">' + CG.filter(([k]) => g[k]).map(([k, c]) => '<span style="display:inline-block;height:9px;width:' + (g[k] / mx * 100).toFixed(2) + '%;background:' + c + '"></span>').join('') + '</div>';
+  let tr = R.map(([t, n, r, g, ia], i) => '<tr><td class="c">' + (i + 1) + '</td><td style="white-space:nowrap;overflow:hidden">' + gxE(n) + (ia ? '<span class=g>（休止・解約）</span>' : '') + '</td><td class="c"><span class="tag">' + r + '</span></td><td class="r"><b>' + hm(t) + '</b></td><td class="r">' + (t / T * 100).toFixed(1) + '%</td><td>' + bar(g) + '</td>' + CG.map(([k]) => '<td class="r">' + hm(g[k] || 0) + '</td>').join('') + '</tr>').join('');
+  if (ex.length) { const et = ex.reduce((a, x) => a + x[0], 0); tr += '<tr><td></td><td>ほか' + ex.length + '件</td><td></td><td class="r"><b>' + hm(et) + '</b></td><td class="r">' + (et / T * 100).toFixed(1) + '%</td><td colspan="6"></td></tr>'; }
+  if (OFF) tr += '<tr style="background:#f2f0ec"><td></td><td style="white-space:nowrap">クライアントに結びつかない業務</td><td class="c">―</td><td class="r"><b>' + hm(OFF) + '</b></td><td class="r">' + (OFF / T * 100).toFixed(1) + '%</td><td><div style="display:flex"><span style="display:inline-block;height:9px;width:' + (OFF / mx * 100).toFixed(1) + '%;background:#d3d1c7"></span></div></td><td colspan="5" class="g" style="font-size:7.5pt">' + Object.entries(D.off).sort((a, b) => b[1] - a[1]).map(([k, v]) => (GX_OFFN[k] || k) + ' ' + hm(v)).join('／') + '</td></tr>';
+  const all = R.concat(ex), tot = Object.fromEntries(CG.map(([k]) => [k, all.reduce((a, x) => a + (x[3][k] || 0), 0)]));
+  tr += '<tr style="border-top:2px solid #8a5a3a"><td></td><td><b>合計（' + all.length + '先）</b></td><td></td><td class="r"><b>' + hm(T) + '</b></td><td class="r">100%</td><td></td>' + CG.map(([k]) => '<td class="r"><b>' + hm(tot[k]) + '</b></td>').join('') + '</tr>';
+  return '<div class="sec">一、時の行き先 <small>（' + per + 'に時間を付けた先すべて。長い順）</small></div><table><colgroup><col style="width:4%"><col style="width:24%"><col style="width:8%"><col style="width:7%"><col style="width:6%"><col style="width:21%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:6%"></colgroup><thead><tr><th class="c">順</th><th style="text-align:left">先</th><th class="c">立場</th><th class="r">時間</th><th class="r">割合</th><th style="text-align:left">内訳の帯</th><th class="r">月次</th><th class="r">決算</th><th class="r">年調</th><th class="r">相続</th><th class="r">その他</th></tr></thead><tbody>' + tr + '</tbody></table><div class="note">' + CG.map(([k, c]) => '<span style="margin-right:12px"><span style="display:inline-block;width:9px;height:9px;background:' + c + '"></span> ' + k + '</span>').join('') + '　立場＝源五郎の担当（入力・決算・レビュー）。担当でない先は「応援」、相続税の案件は「相続」。帯の長さは、いちばん長い行を100としたもの。時間＝日誌郎の記録（平日の12時〜13時は除く）。</div>';
+}
+function gxDl(D) {
+  const KN = { hojin: '法人税', chiho: '地方税', shohi: '消費税', jizen: '事前確定届出', other: 'その他' }, L = D.dl, nm_ = +ymAdd(D.ym, 1).slice(5, 7);
+  if (D.part) return '<div class="box g" style="border-style:solid;padding:5px 8px">決算・期限の管理は決算担当の殿が受け持ちます</div>';
+  if (!L.length) return '<div class="box g" style="border-style:solid;padding:5px 8px">' + nm_ + '月が期限の予定納税・届出はありません</div>';
+  return '<table><tr><th>期限</th><th style="text-align:left">担当先</th><th>種類</th><th style="text-align:left">中身</th><th class="r">金額</th><th class="c">状況</th></tr>' + L.map(([n, k, l, d, amt, dn]) => '<tr><td class="nw">' + d.slice(5).replace('-', '/') + '</td><td>' + gxE(n) + '</td><td>' + (KN[k] || gxE(k)) + '</td><td>' + gxE(l) + '</td><td class="r">' + (amt ? gxY(amt) : '―') + '</td><td class="c" style="color:' + (dn ? '#3b6d11' : '#a32d2d') + ';font-weight:700">' + (dn ? '対応済み' : '未') + '</td></tr>').join('') + '</table><div class="note">源五郎の期限（決算担当の先）。対応済みは木村殿・我が君の確認済み</div>';
+}
+function gxSched(D) {
+  if (D.part) return '<div class="box g" style="border-style:solid;padding:5px 8px">決算は決算担当の殿が受け持ちます</div>';
+  const cells = []; for (let i = 1; i <= 6; i++) { const mm = +ymAdd(D.ym, i).slice(5, 7), L = D.sched[i] || [], tot = L.reduce((a, x) => a + x[1], 0), co = L.filter((x) => !x[2]), ind = L.filter((x) => x[2]);
+    const body = L.length ? co.map(([a, b]) => '<div class="nw" style="overflow:hidden;text-overflow:ellipsis">' + gxE(gxShort(a)) + ' <span class="g">' + (b >= 10000 ? Math.floor(b / 10000) : +(b / 10000).toFixed(4)) + '万</span></div>').join('') + (ind.length ? '<div>個人 ' + ind.length + '人</div>' : '') : '<div class="g">なし</div>';
+    cells.push('<td style="vertical-align:top;width:16.6%"><div style="font-weight:700">' + mm + '月</div><div style="font-size:7.5pt;color:#8a6d5a">' + L.length + '先・決算料 ' + (tot / 10000).toFixed(1) + '万円</div><div style="height:' + Math.round(Math.min(30, tot / 20000)) + 'px;background:#ba7517;opacity:.6;margin:2px 0;border-radius:2px"></div>' + body + '</td>'); }
+  return '<table style="font-size:8pt"><tr>' + cells.join('') + '</tr></table><div class="note">決算料は源五郎の金額。個人は確定申告（3月）。山の高さ＝その月の決算料の合計</div>';
+}
+/* 軍師の下書き（武功の記・次なる軍略）。数字から言えることだけを書く */
+function gxDraft(D) {
+  gxCalc(D); const R = D.rows, n = D.nippo, X = D.time, adm = D.rid === 'r4' || /相澤/.test(D.nm), b = [], g = [], pc = (a) => (n.n ? Math.round(a / n.n * 100) : 0);
+  const P = R.reduce((a, r) => a + r.p, 0), blk = R.filter((r) => r.p >= 0).length, kn = D.corp.length + D.ind.length, kv = D.corp.concat(D.ind).reduce((a, x) => a + x[1], 0), pt = gxPts(n.n, n.on, n.clean);
+  if (pt === '四点') b.push('陣中日誌は期限内率' + pc(n.on) + '%・その日のうち' + pc(n.same) + '%・抜けなし' + pc(n.clean) + '%。目安は最上の「四点」にございます。');
+  if (R.length) b.push((blk === R.length ? R.length + '先すべてが黒字で安泰。' : R.length + '先中' + blk + '先が黒字。') + '所領の損益（全体）は' + gxMan(P) + 'にございます。');
+  const top = R.filter((r) => r.p > 0).sort((a, c) => c.p - a.p).slice(0, 2);
+  if (top.length && kn) b.push(top.map((r) => gxShort(r.name) + '（' + gxMan(r.p) + '）').join('・') + 'などの先を守り、国力 約' + Math.round(kv / 10000).toLocaleString('ja-JP') + '万円（' + kn + '先）を受け持たれております。');
+  const sh = []; if (D.zou.length) sh.push('増収'); if (D.kaitaku.length) sh.push('開拓'); if (D.hoken.length) sh.push('保険'); if (D.yug.length || D.souzoku.length) sh.push('遊撃');
+  if (sh.length) b.unshift(sh.map((x) => '「' + x + 'の功」').join('・') + 'を立てられました。');
+  const cs = Object.entries(D.cat).filter(([k]) => k !== '結びつかない' && k !== 'その他').sort((a, c) => c[1] - a[1]).slice(0, 2);
+  if (cs.length) b.push(cs.map(([k, v]) => k + 'に' + gxH(v) + 'h').join('、') + 'と、' + (D.nenMin ? '年末調整も含め' : '') + '手堅く働かれました。');
+  if (n.n && pc(n.on) < 95) g.push('陣中日誌は期限内率' + pc(n.on) + '%・その日のうち' + pc(n.same) + '%。その日の分はその日のうちに付けましょう。');
+  const ur = X.need ? X.un / X.need : 0; if (ur >= 0.08) g.push('未入力が' + gxH(X.un) + 'h（' + Math.round(ur * 100) + '%）ございます。合間の時間も、その日のうちに記録してくだされ。');
+  const red = R.filter((r) => r.p < 0 && r.fee > 0).sort((a, c) => a.p - c.p).slice(0, 2);
+  if (red.length) g.push(red.map((r) => gxShort(r.name) + '（' + gxH(r.tot) + 'h・' + gxMan(r.p) + '）').join('・') + 'は時間が顧問料を上回っております。' + (adm ? '進め方や顧問料を見直しましょう。' : '進め方や顧問料について、我が君にご相談くだされ。'));
+  const nt = R.filter((r) => !r.tot && r.fee); if (nt.length) g.push('時間の記録がない' + nt.length + '先（' + nt.slice(0, 3).map((r) => gxShort(r.name)).join('・') + (nt.length > 3 ? 'など' : '') + '）は、この月の作業がなかったかご確認くだされ。');
+  if (!adm && !Object.keys(X.reps).length) g.push('担当先の様子を、月に1度は「📨 我が君へご報告」でお知らせくだされ。');
+  if (!adm && X.rd[0] && X.rd[1] / X.rd[0] < 0.5) g.push('献策の既読（' + Math.round(X.rd[1] / X.rd[0] * 100) + '%）もお願いいたしまする。');
+  if (g.length < 3) g.push('この調子で、次の月も記録と報連相を続けてくだされ。');
+  return [b.slice(0, 3), g.slice(0, 3)];
+}
+/* 各ページの文字の大きさを、1枚（表のページは必要な枚数）にちょうど収まるよう合わせる */
+async function gxFit(tpl, P) {
+  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-20000px;top:0;width:1300px;height:900px;border:0'; document.body.appendChild(f);
+  const doc = f.contentDocument; doc.open(); doc.write(tpl.head.replace(/@media screen\{[^}]*\{[^}]*\}[^}]*\}\}/, '') + '<div id="w"></div></body></html>'); doc.close();
+  try { await doc.fonts.ready; } catch (e) {}
+  const lim = 197 * 96 / 25.4, w = doc.getElementById('w'), out = [];
+  const H = (inner, z) => { w.innerHTML = '<div class="pg" style="zoom:' + z + ';width:calc(285mm / ' + z + ')">' + inner + '</div>'; return w.firstChild.getBoundingClientRect().height; };
+  for (let k = 0; k < P.length; k++) {
+    const inner = k === 0 ? P[0] : P[k] + '<div class="foot">MIMURA TAX &amp; CONSULTING. All Rights Reserved.</div><div style="text-align:center;font-size:8pt;color:#8a7a6a;margin-top:2px">' + (k + 1) + ' / ' + P.length + '</div>';
+    let z = 1;
+    if (k) { const cap = k === 4 ? 1.3 : k === 6 ? 1.5 : 1.9; let lo = 0.8, hi = cap; const h0 = H(inner, lo), tgt = h0 > lim ? Math.ceil(h0 / lim) * lim : lim;
+      if (H(inner, hi) <= tgt) lo = hi; else for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (H(inner, mid) <= tgt) lo = mid; else hi = mid; }
+      z = Math.floor((lo - 0.005) * 1000) / 1000; }
+    out.push('<div class="pg" style="zoom:' + z + ';width:calc(285mm / ' + z + ');min-height:calc(196mm / ' + z + ')">' + inner + '</div>');
+  }
+  f.remove();
+  return tpl.head + out.join('') + '</body></html>';
+}
+async function gxBuild(D, buko, gunryaku) {
+  const tpl = (await get(ref(db, ROOT + '/gungiTpl'))).val(); if (!tpl) throw new Error('書の型（gungiTpl）がありません');
+  return gxFit(tpl, gxPages(D, buko, gunryaku, tpl));
+}
+/* 作成の画面（我が君だけ） */
+async function gsoMake() {
+  if (!isAdmin()) { toast('軍議の書を作れるのは我が君だけです'); return; }
+  const old = document.getElementById('gsoMk'); if (old) old.remove();
+  const w = document.createElement('div'); w.id = 'gsoMk'; w.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(40,25,15,.55);display:flex;flex-direction:column;padding:16px';
+  const pym = ymAdd(ymOf(today()), -1), ms = [0, 1, 2, 3, 4, 5].map((i) => ymAdd(ymOf(today()), -i)), staff = S.resources.filter((r) => r.id !== S.me || true);
+  const done = (ym, rid) => !!(((S.gungi || {})[ym] || {})[rid]);
+  w.innerHTML = '<div style="display:flex;gap:8px;align-items:center;background:#4a2a1a;color:#faf5ea;padding:8px 12px;border-radius:8px 8px 0 0"><b style="' + MINCHO + ';letter-spacing:3px">✍ 軍議の書を作る（月次）</b><span style="flex:1"></span><button class="btn sm" id="gxClose" style="background:#faf5ea;color:#4a2a1a">閉じる</button></div>' +
+    '<div style="display:flex;flex:1;min-height:0;background:#faf5ea;border-radius:0 0 8px 8px"><div style="width:380px;padding:10px 12px;overflow:auto;font-size:13px;color:#4a2a1a;border-right:1px solid #e6dcc0">' +
+    '<label class="fld">月<select class="input" id="gxYm">' + ms.map((m) => '<option value="' + m + '"' + (m === pym ? ' selected' : '') + '>' + (+m.slice(0, 4)) + '年' + (+m.slice(5, 7)) + '月</option>').join('') + '</select></label>' +
+    '<label class="fld">誰の書<select class="input" id="gxRid"></select></label>' +
+    '<label class="fld">数える最後の日<input class="input" type="date" id="gxEnd"></label>' +
+    '<button class="btn primary" id="gxLoad" style="width:100%;margin:6px 0">数字を集めて、軍師の下書きを作る</button>' +
+    '<label class="fld">武功の記（1行に1つ）<textarea class="input" id="gxBuko" rows="5" style="font-size:12px"></textarea></label>' +
+    '<label class="fld">次なる軍略（1行に1つ）<textarea class="input" id="gxGun" rows="5" style="font-size:12px"></textarea></label>' +
+    '<label style="font-size:12px"><input type="checkbox" id="gxTrial"> 表紙に「試行版」の印を押す</label>' +
+    '<button class="btn" id="gxPrev" style="width:100%;margin:6px 0">直した文で見本を作り直す</button>' +
+    '<label class="fld">本人に届く日<input class="input" type="date" id="gxFrom" value="' + today() + '"></label>' +
+    '<button class="btn primary" id="gxSend" style="width:100%;margin:6px 0;background:#7a2a1f;border-color:#7a2a1f">この書を届ける</button>' +
+    '<p class="hint" id="gxMsg" style="margin-top:6px">月と人を選んで「数字を集めて…」を押してください。届けた時点の数字で書が固まります。</p></div>' +
+    '<iframe id="gxFrame" style="flex:1;border:0;background:#e9e4da;border-radius:0 0 8px 0"></iframe></div>';
+  document.body.appendChild(w);
+  const $w = (s) => w.querySelector(s), st = { D: null, html: '' };
+  const fillR = () => { const ym = $w('#gxYm').value; $w('#gxRid').innerHTML = staff.map((r) => '<option value="' + esc(r.id) + '">' + esc(r.name) + (done(ym, r.id) ? '（届け済み）' : '') + '</option>').join(''); const ld = ym + '-' + String(gxLastDay(ym)).padStart(2, '0'); $w('#gxEnd').value = ld < today() ? ld : addDays(today(), -1); };
+  fillR(); $w('#gxYm').onchange = fillR; $w('#gxClose').onclick = () => w.remove();
+  const msg = (t) => { $w('#gxMsg').textContent = t; };
+  const show = async () => { msg('書を組んでいます…'); st.html = await gxBuild(st.D, $w('#gxBuko').value.split('\n'), $w('#gxGun').value.split('\n')); $w('#gxFrame').srcdoc = st.html; msg('右が見本です。文を直したら「見本を作り直す」、よければ「届ける」を押してください。'); };
+  $w('#gxLoad').onclick = async () => { try { msg('数字を集めています…'); const ym = $w('#gxYm').value; st.D = await gxData(ym, $w('#gxRid').value, $w('#gxEnd').value); st.D.trial = $w('#gxTrial').checked;
+    const [b, g] = gxDraft(st.D); $w('#gxBuko').value = b.join('\n'); $w('#gxGun').value = g.join('\n'); await show(); } catch (e) { console.error(e); msg('作れませんでした：' + e.message); } };
+  $w('#gxPrev').onclick = async () => { if (!st.D) { msg('先に「数字を集めて…」を押してください'); return; } st.D.trial = $w('#gxTrial').checked; try { await show(); } catch (e) { msg('作れませんでした：' + e.message); } };
+  $w('#gxSend').onclick = async () => { if (!st.D || !st.html) { msg('先に見本を作ってください'); return; } const D = st.D, ym = D.ym, from = $w('#gxFrom').value || today();
+    if (done(ym, D.rid) && !confirm(D.nm + '殿の' + (+ym.slice(5, 7)) + '月の書はもう届けてあります。この内容で差し替えますか？')) return;
+    if (!confirm(D.nm + '殿に「' + GX_KN(+ym.slice(5, 7)) + '月総評」を届けます（本人に見えるのは ' + from.slice(5).replace('-', '/') + ' から）。よろしいですか？')) return;
+    try { await set(ref(db, 'nippoGungiDoc/' + ym + '/' + D.rid), st.html); await set(ref(db, ROOT + '/gungi/' + ym + '/' + D.rid), { t: GX_KN(+ym.slice(5, 7)) + '月総評' + (D.trial ? '（試行版）' : ''), from, at: Date.now(), by: S.me });
+      msg('届けました。続けて次の人を選べます。'); toast(D.nm + '殿に軍議の書を届けました'); fillR(); } catch (e) { msg('届けられませんでした：' + e.message); } };
 }
 async function gsoOpen(ym, rid) {
   if (!db || !rid) return;
@@ -3382,6 +3733,7 @@ document.addEventListener('click', async (ev) => {
     case 'mansave': manSave(t.dataset.id); break;
     case 'costadd': costAdd(); break;
     case 'gsoopen': gsoOpen(t.dataset.ym, t.dataset.rid); break;
+    case 'gsomake': gsoMake(); break;
     case 'faqask': faqAsk(); break;
     case 'faqpick': ev.preventDefault && ev.preventDefault(); S.faqId = t.dataset.id; S.faqMissQ = ''; S.faqH = null; render(); break;
     case 'faqhch': S.faqId = ''; S.faqMissQ = ''; S.faqH = +t.dataset.i; S.faqHq = ''; render(); break;
