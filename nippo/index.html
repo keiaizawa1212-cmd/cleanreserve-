@@ -861,7 +861,7 @@ function gxNippo(rid, d0, d1) {
   let n = 0, on = 0, same = 0, clean = 0, last = '';
   for (let d = d0; d <= d1; d = addDays(d, 1)) {
     if (isOffDay(d) || fullLeave(rid, d)) continue;
-    const E = dayEntries(rid, d).filter((e) => !e.tentative); if (part && !E.length) continue;
+    const E = dayEntries(rid, d).filter((e) => !e.tentative); if (!E.length) continue;
     const dl = dueOf(d), o = E.length > 0 && lvGap(rid, d, E, dl) <= K_GAP_OK; if (!o && Date.now() < dl) continue;
     n++; last = d; if (o) on++; if (o && lvGap(rid, d, E, new Date(addDays(d, 1) + 'T00:00:00').getTime()) <= K_GAP_OK) same++; if (E.length && E.every((e) => e.clientId && e.catCode)) clean++;
   }
@@ -918,6 +918,7 @@ async function gxData(ym, rid, d1) {
 const gxE = esc, gxH = (m) => (m / 60).toFixed(1), gxSg = (v) => (v >= 0 ? '＋' : '−') + Math.abs(Math.round(v)).toLocaleString('ja-JP') + '円', gxY = (v) => Math.round(v).toLocaleString('ja-JP') + '円';
 const gxMan = (v) => (v >= 0 ? '＋' : '−') + (Math.abs(v) / 10000).toFixed(1) + '万円';
 const gxShort = (n) => { n = String(n).replace(/(株式会社|有限会社|合同会社|一般社団法人|医療法人社団|宗教法人|弁理士法人|株式会)/g, '').replace(/　/g, ' ').trim(); return n.length <= 10 ? n : n.slice(0, 9) + '…'; };
+const gxShortN = (n) => String(n).replace(/(株式会社|有限会社|合同会社|一般社団法人|医療法人社団|医療法人|宗教法人|弁理士法人)/g, '').replace(/　/g, ' ').trim();
 const gxPts = (n, on, cl) => { if (!n) return '―'; const a = on / n, b = cl / n; return a >= 0.95 && b >= 0.9 ? '四点' : a >= 0.85 && b >= 0.75 ? '三点' : a >= 0.7 ? '二点' : '一点'; };
 const gxMitate = (fee, p, t) => (p < 0 || (fee === 0 && t > 0) ? ['立て直し', '#a32d2d'] : fee && p < fee * 0.2 ? ['用心', '#a86b00'] : ['安泰', '#3b6d11']);
 const GX_BOX = 'class="box" style="border-style:solid;border-color:#e6dcc0;';
@@ -1074,7 +1075,7 @@ function gxDraft(D) {
   if (pt === '四点') b.push('陣中日誌は期限内率' + pc(n.on) + '%・その日のうち' + pc(n.same) + '%・抜けなし' + pc(n.clean) + '%。目安は最上の「四点」にございます。');
   if (R.length) b.push((blk === R.length ? R.length + '先すべてが黒字で安泰。' : R.length + '先中' + blk + '先が黒字。') + '所領の損益（全体）は' + gxMan(P) + 'にございます。');
   const top = R.filter((r) => r.p > 0).sort((a, c) => c.p - a.p).slice(0, 2);
-  if (top.length && kn) b.push(top.map((r) => gxShort(r.name) + '（' + gxMan(r.p) + '）').join('・') + 'などの先を守り、国力 約' + Math.round(kv / 10000).toLocaleString('ja-JP') + '万円（' + kn + '先）を受け持たれております。');
+  if (top.length && kn) b.push(top.map((r) => gxShortN(r.name) + '（' + gxMan(r.p) + '）').join('・') + 'などの先を守り、国力 約' + Math.round(kv / 10000).toLocaleString('ja-JP') + '万円（' + kn + '先）を受け持たれております。');
   const sh = []; if (D.zou.length) sh.push('増収'); if (D.kaitaku.length) sh.push('開拓'); if (D.hoken.length) sh.push('保険'); if (D.yug.length || D.souzoku.length) sh.push('遊撃');
   if (sh.length) b.unshift(sh.map((x) => '「' + x + 'の功」').join('・') + 'を立てられました。');
   const cs = Object.entries(D.cat).filter(([k]) => k !== '結びつかない' && k !== 'その他').sort((a, c) => c[1] - a[1]).slice(0, 2);
@@ -1082,8 +1083,8 @@ function gxDraft(D) {
   if (n.n && pc(n.on) < 95) g.push('陣中日誌は期限内率' + pc(n.on) + '%・その日のうち' + pc(n.same) + '%。その日の分はその日のうちに付けましょう。');
   const ur = X.need ? X.un / X.need : 0; if (ur >= 0.08) g.push('未入力が' + gxH(X.un) + 'h（' + Math.round(ur * 100) + '%）ございます。合間の時間も、その日のうちに記録してくだされ。');
   const red = R.filter((r) => r.p < 0 && r.fee > 0).sort((a, c) => a.p - c.p).slice(0, 2);
-  if (red.length) g.push(red.map((r) => gxShort(r.name) + '（' + gxH(r.tot) + 'h・' + gxMan(r.p) + '）').join('・') + 'は時間が顧問料を上回っております。' + (adm ? '進め方や顧問料を見直しましょう。' : '進め方や顧問料について、我が君にご相談くだされ。'));
-  const nt = R.filter((r) => !r.tot && r.fee); if (nt.length) g.push('時間の記録がない' + nt.length + '先（' + nt.slice(0, 3).map((r) => gxShort(r.name)).join('・') + (nt.length > 3 ? 'など' : '') + '）は、この月の作業がなかったかご確認くだされ。');
+  if (red.length) g.push(red.map((r) => gxShortN(r.name) + '（' + gxH(r.tot) + 'h・' + gxMan(r.p) + '）').join('・') + 'は時間が顧問料を上回っております。' + (adm ? '進め方や顧問料を見直しましょう。' : '進め方や顧問料について、我が君にご相談くだされ。'));
+  const nt = R.filter((r) => !r.tot && r.fee); if (nt.length) g.push('時間の記録がない' + nt.length + '先（' + nt.slice(0, 3).map((r) => gxShortN(r.name)).join('・') + (nt.length > 3 ? 'など' : '') + '）は、この月の作業がなかったかご確認くだされ。');
   if (!adm && !Object.keys(X.reps).length) g.push('担当先の様子を、月に1度は「📨 我が君へご報告」でお知らせくだされ。');
   if (!adm && X.rd[0] && X.rd[1] / X.rd[0] < 0.5) g.push('献策の既読（' + Math.round(X.rd[1] / X.rd[0] * 100) + '%）もお願いいたしまする。');
   if (g.length < 3) g.push('この調子で、次の月も記録と報連相を続けてくだされ。');
@@ -1094,7 +1095,7 @@ async function gxFit(tpl, P) {
   const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;left:-20000px;top:0;width:1300px;height:900px;border:0'; document.body.appendChild(f);
   const doc = f.contentDocument; doc.open(); doc.write(tpl.head.replace(/@media screen\{[^}]*\{[^}]*\}[^}]*\}\}/, '') + '<div id="w"></div></body></html>'); doc.close();
   try { await doc.fonts.ready; } catch (e) {}
-  const lim = 197 * 96 / 25.4, w = doc.getElementById('w'), out = [];
+  const lim = 181 * 96 / 25.4, w = doc.getElementById('w'), out = [];
   const H = (inner, z) => { w.innerHTML = '<div class="pg" style="zoom:' + z + ';width:calc(285mm / ' + z + ')">' + inner + '</div>'; return w.firstChild.getBoundingClientRect().height; };
   for (let k = 0; k < P.length; k++) {
     const inner = k === 0 ? P[0] : P[k] + '<div class="foot">MIMURA TAX &amp; CONSULTING. All Rights Reserved.</div><div style="text-align:center;font-size:8pt;color:#8a7a6a;margin-top:2px">' + (k + 1) + ' / ' + P.length + '</div>';
