@@ -217,6 +217,7 @@ function clientsHTML() {
   const hira = (x) => norm(String(x || '').normalize('NFKC')).toLowerCase().replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
   const q = hira(S.q);
   const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!S.tf || (S.tf === '__none' ? !TROLES.some(([k]) => tantoIds(c, k).length) : TROLES.some(([k]) => (!S.tr || S.tr === k) && tantoIds(c, k).includes(S.tf)))) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)));
+  S.lastList = list;
   const extra = fieldsOf('clients').slice(0, 2);
   const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td style="white-space:nowrap"><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (feeAt(c, curYM()) ? yen(feeAt(c, curYM())) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="font-size:12px;line-height:1.45">' + tantoCell(c) + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
@@ -226,7 +227,7 @@ function clientsHTML() {
     '<select class="input" data-act="tf"><option value="">担当者：すべて</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (S.tf === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '<option value="__none"' + (S.tf === '__none' ? ' selected' : '') + '>担当未設定</option></select>' +
     (S.tf && S.tf !== '__none' ? '<select class="input" data-act="tr"><option value="">役割：すべて</option>' + TROLES.map(([k, l]) => '<option value="' + k + '"' + (S.tr === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' : '') +
     '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
-    '<button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
+    '<button class="btn" data-act="mailout" title="いま一覧に出ているお客さんのメールアドレスを、Outlookの宛先（BCC）に貼れる形でまとめます">✉ メールの宛先</button><button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
     '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>担当</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<div>' + clientFormHTML() + (S.sel && S.sel !== '__new' && !S.imp ? dlClientHTML(S.sel) + giftClientHTML(S.sel) : '') + '</div></div>';
@@ -407,6 +408,27 @@ function shimeFixMaybe() {
     .catch((e) => toast('〆太郎の月合わせに失敗：' + e.message));
 }
 
+/* ----- メールの宛先（いま一覧に出ている先のアドレスを、OutlookのBCCに貼れる形でまとめる） ----- */
+function mailOut() {
+  const list = S.lastList || clientList().filter((c) => c.active !== false);
+  const splitE = (v) => String(v || '').split(/[,;、；\s]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  const seen = new Set(), addrs = [], none = [];
+  list.forEach((c) => { const es = splitE((c.ext || {}).email); if (!es.length) { none.push(c.name); return; } es.forEach((e) => { const k = e.toLowerCase(); if (!seen.has(k)) { seen.add(k); addrs.push(e); } }); });
+  const txt = addrs.join('; ');
+  const old = document.getElementById('mailDlg'); if (old) old.remove();
+  const w = document.createElement('div'); w.id = 'mailDlg';
+  w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(20,25,40,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+  w.innerHTML = '<div class="panel pad" style="max-width:720px;width:100%;max-height:90vh;overflow:auto;background:#fff">' +
+    '<div class="row"><h2 style="margin:0">✉ メールの宛先</h2><span class="grow"></span><button class="btn" id="mailClose">閉じる</button></div>' +
+    '<p class="hint" style="margin:6px 0">いま一覧に出ている <b>' + list.length + '件</b> のうち、メールアドレスがある <b>' + (list.length - none.length) + '件</b>（アドレス <b>' + addrs.length + '件</b>。同じアドレスは1つにまとめています）。絞り込み（区分・担当者・休止も表示）を変えてから押し直すと、宛先も変わります。</p>' +
+    '<textarea class="input" id="mailTxt" rows="6" readonly style="width:100%;font-size:12px">' + esc(txt) + '</textarea>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="mailCopy">宛先をコピー</button>' + (txt && txt.length < 1800 ? '<a class="btn" href="mailto:?bcc=' + encodeURIComponent(addrs.join(',')) + '">Outlookで新しいメールを開く（BCCに入る）</a>' : '') + '</div>' +
+    '<div style="background:#fff6e5;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px">Outlookで新しいメールを作り、<b>BCC</b>の欄に貼り付けてください。<b>宛先（To）やCCに貼ると、お客さん同士にアドレスが見えてしまいます。</b>宛先（To）には事務所のアドレス（mimura@pro-tax.jp）を入れておくと安心です。</div>' +
+    (none.length ? '<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">メールアドレスがない先（' + none.length + '件）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + none.map(esc).join('、') + '</div></details>' : '') + '</div>';
+  document.body.appendChild(w);
+  w.querySelector('#mailClose').onclick = () => w.remove(); w.onclick = (e) => { if (e.target === w) w.remove(); };
+  w.querySelector('#mailCopy').onclick = async () => { const ta = w.querySelector('#mailTxt'); try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); } toast(addrs.length + '件の宛先をコピーしました。OutlookのBCCに貼り付けてください'); };
+}
 /* ----- CSVで書き出す・読み込む（Excelで入力してまとめて登録） ----- */
 const CSV_BASE = ['ID', '会社名・お名前', 'ふりがな', '区分', '決算月', '申告月', '業種', '状態', '顧問料（月額）', '決算料'];
 const CSV_APP = APPS.map(([, l]) => l);
@@ -782,6 +804,7 @@ document.addEventListener('click', async (ev) => {
   if (a === 'histdel') { const c = S.clients[S.sel]; const ym = t.dataset.ym; if (!c || !confirm((+ym.slice(5, 7)) + '月からの改定を取り消しますか？')) return; const h = Object.assign({}, c.feeHist || {}); delete h[ym]; const ks = Object.keys(h); if (ks.length === 1) delete h[ks[0]];
     update(ref(db, ROOT + '/clients/' + S.sel), { feeHist: Object.keys(h).length ? h : null, feeMonthly: feeAt({ feeHist: h, feeMonthly: c.feeMonthly }, curYM()), updatedAt: Date.now() }).then(() => toast('取り消しました')).catch((e) => toast('保存できませんでした：' + e.message)); return; }
   if (a === 'csvout') { csvOut(); return; }
+  if (a === 'mailout') { mailOut(); return; }
   if (a === 'csvin') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,text/csv'; f.onchange = () => { if (f.files[0]) csvIn(f.files[0]); }; f.click(); return; }
   if (a === 'impclose') { S.imp = null; render(); return; }
   if (a === 'impgo') { importGo(); return; }
