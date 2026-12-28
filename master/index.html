@@ -430,13 +430,28 @@ function mailOut(go) {
     '<label class="chip" style="cursor:pointer;margin:2px 0 6px"><input type="checkbox" id="mailGreet"' + (go ? ' checked' : '') + '> 年末のご挨拶が「メール」の先だけ（' + base.filter((c) => c.greet === 'mail').length + '件）</label>' +
     (gl.length ? '<details style="margin:0 0 6px"><summary class="hint" style="cursor:pointer">メール以外の先（' + gl.map(([l, L]) => l + ' ' + L.length + '件').join('・') + '）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + gl.map(([l, L]) => '<b>' + l + '</b>：' + L.map((c) => esc(c.name)).join('、')).join('<br>') + '</div></details>' : '') +
     '<textarea class="input" id="mailTxt" rows="6" readonly style="width:100%;font-size:12px">' + esc(txt) + '</textarea>' +
-    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="mailCopy">宛先をコピー</button>' + (txt && txt.length < 1800 ? '<a class="btn" href="mailto:?bcc=' + encodeURIComponent(addrs.join(',')) + '">Outlookで新しいメールを開く（BCCに入る）</a>' : '') + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="mailCopy">宛先をコピー</button><button class="btn" id="mailCheck" title="いま一覧に出ているお客さんの名前・担当・メールアドレスを、担当者が確かめて書き込める表（Excelで開けるCSV）にします">担当者の確認表を書き出す</button>' + (txt && txt.length < 1800 ? '<a class="btn" href="mailto:?bcc=' + encodeURIComponent(addrs.join(',')) + '">Outlookで新しいメールを開く（BCCに入る）</a>' : '') + '</div>' +
     '<div style="background:#fff6e5;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px">Outlookで新しいメールを作り、<b>BCC</b>の欄に貼り付けてください。<b>宛先（To）やCCに貼ると、お客さん同士にアドレスが見えてしまいます。</b>宛先（To）には事務所のアドレス（mimura@pro-tax.jp）を入れておくと安心です。</div>' +
     (none.length ? '<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">メールアドレスがない先（' + none.length + '件）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + none.map(esc).join('、') + '</div></details>' : '') + '</div>';
   document.body.appendChild(w);
   w.querySelector('#mailGreet').onchange = (e) => mailOut(e.target.checked);
+  w.querySelector('#mailCheck').onclick = () => mailCheckOut(base);
   w.querySelector('#mailClose').onclick = () => w.remove(); w.onclick = (e) => { if (e.target === w) w.remove(); };
   w.querySelector('#mailCopy').onclick = async () => { const ta = w.querySelector('#mailTxt'); try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); } toast(addrs.length + '件の宛先をコピーしました。OutlookのBCCに貼り付けてください'); };
+}
+/* 担当者の確認表：お客さんの名前・担当・登録メール・今年の送り方を並べ、担当者が○×と正しいアドレス・送り方を書き込む */
+function mailCheckOut(base) {
+  const GL = Object.fromEntries(GREET);
+  const owner = (c) => tantoNames(c, 'ks')[0] || tantoNames(c, 'in')[0] || '（担当未設定）';
+  const st = (c) => (c.mailNg ? '送信したが届かず（アドレス要確認）' : c.greet === 'mail' ? 'メールで送信済み' : c.greet ? GL[c.greet] : '');
+  const rows = base.filter((c) => c.kind !== 'partner').map((c) => [owner(c), c.name, kindLabel(c), tantoNames(c, 'in').join('・'), tantoNames(c, 'ks').join('・'), (c.ext || {}).email || '', st(c), '', '', '', '', c.kana || '']);
+  rows.sort((a, b) => a[0].localeCompare(b[0], 'ja') || a[11].localeCompare(b[11], 'ja') || a[1].localeCompare(b[1], 'ja'));
+  const head = ['担当', 'お客さん', '区分', '入力担当', '決算担当', '源五郎のメール', '今年の年末のご挨拶', '確認：メールは正しい？（○・×・なし）', '正しいメール（×・なしのとき）', '来年の年末のご挨拶（メール・LINE・チャットワーク・送らない）', '備考'];
+  const txt = '\ufeff' + [head].concat(rows.map((r) => r.slice(0, 11))).map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = '源五郎_メール確認表_' + ymd + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast(rows.length + '件の確認表を書き出しました');
 }
 /* ----- CSVで書き出す・読み込む（Excelで入力してまとめて登録） ----- */
 const CSV_BASE = ['ID', '会社名・お名前', 'ふりがな', '区分', '決算月', '申告月', '業種', '状態', '顧問料（月額）', '決算料'];
