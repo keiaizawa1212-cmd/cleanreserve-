@@ -733,7 +733,7 @@ const sealCard = (word, ms, note) => '<div style="display:flex;margin:-4px 0 8px
    「新たなる縁の兆し」は受け持ちを望む者が名乗り出る（nippo/suishi/en/{rid}）。献策は nippo/kensaku/{id} = { by, item, text, at }。我が君は献策の一覧を見る */
 const SUISHI = [['yuen', '新たなる縁', '縁を結びし方々には、いかなる折も礼を尽くし丁重に接すべし'], ['en', '新たなる縁の兆し', '伊藤明日香殿の旗揚げ（開業）、小川先生（歯科医）との縁'], ['ma', '軍議の間の移転', '正月に陣立て（配置の図）を考える'], ['jin', '人材登用', '在野に良き将あらば、登用する']];
 /* 新たなる縁（実際に顧問先になった会社）：会社名は源五郎（master/clients）の正式名称を読む。[源五郎のid, 名前（読めないとき用）, 添え書き] */
-const SUISHI_EN = [['v1fHcOFRFA1mFVw4uLgN', '株式会社ＢＥＮＣＨ', '医療法人社団TDGグループ　代表 中島智子様'], ['seTBolZv2aTY55jkbzM3', '株式会社 three ONE products', 'KPI様からのご紹介　代表 蒲生恭子様']];
+const SUISHI_EN = [['v1fHcOFRFA1mFVw4uLgN', '株式会社ＢＥＮＣＨ', '医療法人社団TDGグループ　代表 中島智子様'], ['seTBolZv2aTY55jkbzM3', '株式会社 three ONE products', 'KPI様からのご紹介　代表 蒲生恭子様'], ['mmxr7477ukf92', '株式会社リソニア', 'リーフラットグループ　代表 木村規晃様']];
 function suishiHTML() {
   const td0 = today(), UNT = ((S.suishi || {}).until) || {}, shown = (k) => !UNT[k] || UNT[k] >= td0;
   const md0 = (d) => Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
