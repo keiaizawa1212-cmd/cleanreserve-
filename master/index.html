@@ -216,18 +216,18 @@ function clientsHTML() {
   /* カタカナとひらがなを区別せずに探す（「らぽ」で「ラポール」も出る） */
   const hira = (x) => norm(String(x || '').normalize('NFKC')).toLowerCase().replace(/[\u30a1-\u30f6]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0x60));
   const q = hira(S.q);
-  const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!S.tf || (S.tf === '__none' ? !TROLES.some(([k]) => tantoIds(c, k).length) : TROLES.some(([k]) => (!S.tr || S.tr === k) && tantoIds(c, k).includes(S.tf)))) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)));
+  const list = all.filter((c) => (S.showOff || c.active !== false) && (S.kind === 'all' || kindOf(c) === S.kind || kind3Of(c) === S.kind) && (!S.tf || (S.tf === '__none' ? !TROLES.some(([k]) => tantoIds(c, k).length) : TROLES.some(([k]) => (!S.tr || S.tr === k) && tantoIds(c, k).includes(S.tf)))) && (!q || hira(c.name).includes(q) || hira(c.kana).includes(q) || hira((c.ext || {}).short).includes(q)) && otMatch(c));
   S.lastList = list;
   const extra = fieldsOf('clients').slice(0, 2);
-  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td style="white-space:nowrap"><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (feeAt(c, curYM()) ? yen(feeAt(c, curYM())) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="font-size:12px;line-height:1.45">' + tantoCell(c) + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
+  const rows = list.map((c) => '<tr class="click' + (S.sel === c.id ? ' sel' : '') + '" data-act="csel" data-id="' + esc(c.id) + '"><td style="white-space:nowrap"><b>' + esc(c.name) + '</b>' + (c.active === false ? ' <span class="chip">休止</span>' : '') + otChips(c) + '</td><td style="white-space:nowrap">' + esc(kindLabel(c)) + '</td><td class="num">' + (kindOf(c) !== 'corp' ? '―' : esc(c.fiscalMonth) + '月') + '</td><td class="num">' + (kindOf(c) === 'partner' ? '―' : filingOf(c) + '月') + '</td><td class="num">' + (feeAt(c, curYM()) ? yen(feeAt(c, curYM())) : '<span class="muted">－</span>') + '</td><td class="num">' + (c.feeKessan ? yen(c.feeKessan) : '<span class="muted">－</span>') + '</td><td style="font-size:12px;line-height:1.45">' + tantoCell(c) + '</td><td style="white-space:nowrap;font-size:12px">' + APPS.filter(([k]) => appsOf(c)[k]).map(([, l]) => l.replace('三郎', '').replace('郎', '')).join('・') + '</td>' +
     extra.map((f) => '<td>' + esc(((c.ext || {})[f.key]) || '') + '</td>').join('') + '</tr>').join('');
   return '<div class="row"><h1>お客さん</h1><span class="chip">' + list.length + '件 / 全' + all.length + '件</span><span class="grow"></span>' +
     '<input class="input" data-act="q" placeholder="会社名で検索" value="' + esc(S.q) + '" style="width:220px">' +
     '<select class="input" data-act="kind">' + [['all', '法人・個人'], ['corp', '法人のみ'], ['indiv', '個人すべて'], ['biz', '個人（事業・不動産所得）'], ['other', '個人（以外）'], ['souzoku', '個人（相続税）'], ['partner', '提携・関係先']].map(([k, l]) => '<option value="' + k + '"' + (S.kind === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<select class="input" data-act="tf"><option value="">担当者：すべて</option>' + staffList().map((r) => '<option value="' + esc(r.id) + '"' + (S.tf === r.id ? ' selected' : '') + '>' + esc(r.name) + '</option>').join('') + '<option value="__none"' + (S.tf === '__none' ? ' selected' : '') + '>担当未設定</option></select>' +
     (S.tf && S.tf !== '__none' ? '<select class="input" data-act="tr"><option value="">役割：すべて</option>' + TROLES.map(([k, l]) => '<option value="' + k + '"' + (S.tr === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' : '') +
-    '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
-    '<button class="btn" data-act="mailout" title="いま一覧に出ているお客さんのメールアドレスを、Outlookの宛先（BCC）に貼れる形でまとめます">✉ メールの宛先</button><button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
+    otSelectHTML() + '<label class="chip" style="cursor:pointer"><input type="checkbox" data-act="showoff"' + (S.showOff ? ' checked' : '') + '> 休止・解約も表示（' + all.filter((c) => c.active === false).length + '件）</label>' +
+    '<button class="btn" data-act="mailout" title="いま一覧に出ているお客さんのメールアドレスを、Outlookの宛先（BCC）に貼れる形でまとめます">✉ メールの宛先</button><button class="btn" data-act="labelout" title="いま一覧に出ているお客さんの郵便番号・住所・代表者名を、送り状や宛名シールに使える形（Excelで開けるCSV）にします">宛名ラベル用CSV</button><button class="btn" data-act="csvout" title="Excelで開いて入力できます">CSVで書き出す</button><button class="btn" data-act="csvin" title="書き出したCSVに入力して読み込むと、まとめて登録・更新します">CSVを読み込む</button>' +
     '<button class="btn primary" data-act="cnew">＋ お客さんを追加</button></div>' +
     '<div class="split"><div class="panel scroll" style="max-height:calc(100vh - 150px)"><table class="t"><thead><tr><th>会社名</th><th>区分</th><th class="num">決算月</th><th class="num">申告月</th><th class="num">顧問料（月）</th><th class="num">決算料</th><th>担当</th><th>反映先</th>' + extra.map((f) => '<th>' + esc(f.label) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
     '<div>' + clientFormHTML() + (S.sel && S.sel !== '__new' && !S.imp ? dlClientHTML(S.sel) + giftClientHTML(S.sel) : '') + '</div></div>';
@@ -430,14 +430,55 @@ function mailOut(go) {
     '<label class="chip" style="cursor:pointer;margin:2px 0 6px"><input type="checkbox" id="mailGreet"' + (go ? ' checked' : '') + '> 年末のご挨拶が「メール」の先だけ（' + base.filter((c) => c.greet === 'mail').length + '件）</label>' +
     (gl.length ? '<details style="margin:0 0 6px"><summary class="hint" style="cursor:pointer">メール以外の先（' + gl.map(([l, L]) => l + ' ' + L.length + '件').join('・') + '）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + gl.map(([l, L]) => '<b>' + l + '</b>：' + L.map((c) => esc(c.name)).join('、')).join('<br>') + '</div></details>' : '') +
     '<textarea class="input" id="mailTxt" rows="6" readonly style="width:100%;font-size:12px">' + esc(txt) + '</textarea>' +
-    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="mailCopy">宛先をコピー</button><button class="btn" id="mailCheck" title="いま一覧に出ているお客さんの名前・担当・メールアドレスを、担当者が確かめて書き込める表（Excelで開けるCSV）にします">担当者の確認表を書き出す</button>' + (txt && txt.length < 1800 ? '<a class="btn" href="mailto:?bcc=' + encodeURIComponent(addrs.join(',')) + '">Outlookで新しいメールを開く（BCCに入る）</a>' : '') + '</div>' +
+    '<div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="mailCopy">宛先をコピー</button><button class="btn" id="mailCheck" title="いま一覧に出ているお客さんの名前・担当・メールアドレスを、担当者が確かめて書き込める表（Excelで開けるCSV）にします">担当者の確認表を書き出す</button><button class="btn" id="mailCsv" title="いまの宛先のお客さんを、会社名・代表者名・メール・担当・年末のご挨拶の表（Excelで開けるCSV）にします">このメール一覧をCSVで保存</button>' + (txt && txt.length < 1800 ? '<a class="btn" href="mailto:?bcc=' + encodeURIComponent(addrs.join(',')) + '">Outlookで新しいメールを開く（BCCに入る）</a>' : '') + '</div>' +
     '<div style="background:#fff6e5;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px">Outlookで新しいメールを作り、<b>BCC</b>の欄に貼り付けてください。<b>宛先（To）やCCに貼ると、お客さん同士にアドレスが見えてしまいます。</b>宛先（To）には事務所のアドレス（mimura@pro-tax.jp）を入れておくと安心です。</div>' +
     (none.length ? '<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">メールアドレスがない先（' + none.length + '件）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + none.map(esc).join('、') + '</div></details>' : '') + '</div>';
   document.body.appendChild(w);
   w.querySelector('#mailGreet').onchange = (e) => mailOut(e.target.checked);
   w.querySelector('#mailCheck').onclick = () => mailCheckOut(base);
+  w.querySelector('#mailCsv').onclick = () => { const GL = Object.fromEntries(GREET), L = list.filter((c) => splitE((c.ext || {}).email).length);
+    csvSave('源五郎_メール一覧', ['会社名', '代表者名', 'メール', '担当', '年末のご挨拶'], L.map((c) => [c.name, (c.ext || {}).rep || '', splitE((c.ext || {}).email).join('; '), tantoNames(c, 'ks')[0] || tantoNames(c, 'in')[0] || '', c.mailNg ? '届かず（アドレス要確認）' : GL[c.greet || '']])); };
   w.querySelector('#mailClose').onclick = () => w.remove(); w.onclick = (e) => { if (e.target === w) w.remove(); };
   w.querySelector('#mailCopy').onclick = async () => { const ta = w.querySelector('#mailTxt'); try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); } toast(addrs.length + '件の宛先をコピーしました。OutlookのBCCに貼り付けてください'); };
+}
+/* ----- 「おつきあい」の絞り込み（メールの有無・年末のご挨拶・贈答の記録）。宛先・宛名ラベル・CSVはこの絞り込みのまま出る ----- */
+function csvSave(base, head, rows) {
+  const txt = '\ufeff' + [head].concat(rows).map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = base + '_' + ymd + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast(rows.length + '件を書き出しました');
+}
+const hasMail = (c) => /[^@\s]+@[^@\s]+\.[^@\s]+/.test(String((c.ext || {}).email || ''));
+const gOf = (c) => giftList().filter((g) => g.cid === c.id);
+const otYear = () => { const d = new Date(); return d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); };   /* 1月はまだ「去年の暮れ」を見たいので前の年 */
+function otOptions() {
+  const y = otYear(), o = [['', 'おつきあい：すべて'], ['em', 'メールあり'], ['noem', 'メールなし']];
+  GREET.forEach(([k, l]) => o.push(['g:' + k, '年末のご挨拶：' + l]));
+  [y, y - 1].forEach((yy) => [['oseibo', 'お歳暮'], ['ochugen', 'お中元']].forEach(([t, l]) => { o.push(['gs:' + yy + ':' + t + ':send', yy + '年' + l + 'を送った']); o.push(['gs:' + yy + ':' + t + ':recv', yy + '年' + l + 'をいただいた']); }));
+  o.push(['miss:oseibo', '去年お歳暮を送って今年まだ'], ['miss:ochugen', '去年お中元を送って今年まだ'], ['nothx', 'いただいたのにお礼状がまだ']);
+  return o;
+}
+function otSelectHTML() { return '<select class="input" data-act="ot"' + (S.ot ? ' style="border-color:#378add;color:#0c447c;background:#e6f1fb"' : '') + '>' + otOptions().map(([k, l]) => '<option value="' + esc(k) + '"' + ((S.ot || '') === k ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>'; }
+function otMatch(c) {
+  const f = S.ot || ''; if (!f) return true;
+  if (f === 'em') return hasMail(c); if (f === 'noem') return !hasMail(c);
+  if (f.startsWith('g:')) return (c.greet || '') === f.slice(2);
+  const G = gOf(c);
+  if (f.startsWith('gs:')) { const [, yy, t, d] = f.split(':'); return G.some((g) => +g.year === +yy && g.type === t && g.dir === d); }
+  if (f.startsWith('miss:')) { const t = f.slice(5), y = otYear(); return G.some((g) => +g.year === y - 1 && g.type === t && g.dir === 'send') && !G.some((g) => +g.year === y && g.type === t && g.dir === 'send'); }
+  if (f === 'nothx') return G.some((g) => g.dir === 'recv' && !g.thx && g.type !== 'nenga');
+  return true;
+}
+function otChips(c) {
+  const f = S.ot || ''; if (!/^(gs|miss|nothx)/.test(f)) return '';
+  const y = otYear(), G = gOf(c).filter((g) => g.type !== 'nenga' && +g.year >= y - 1).sort((a, b) => b.year - a.year || String(b.date || '').localeCompare(String(a.date || '')));
+  return '<div style="font-size:11.5px;font-weight:400;white-space:normal;margin-top:2px">' + G.map((g) => '<span class="chip" style="margin:1px 3px 1px 0;' + (g.dir === 'send' ? 'background:#e6f1fb;color:#0c447c;border-color:#b5d4f4' : 'background:#eaf3de;color:#27500a;border-color:#c0dd97') + '">' + g.year + ' ' + gtName(g.type).replace('お', '') + ' ' + (g.dir === 'send' ? '送' : '頂') + (g.date ? ' ' + esc(mdS(g.date)) : '') + (g.item ? ' ' + esc(g.item) : '') + (g.dir === 'send' && g.total ? ' ' + yen(g.total) + '円' : '') + (g.dir === 'recv' && !g.thx ? ' ・お礼状まだ' : '') + '</span>').join('') + '</div>';
+}
+function labelOut() {
+  const L = S.lastList || [];
+  const last = (c) => { const G = gOf(c).filter((g) => g.dir === 'send' && g.type !== 'nenga').sort((a, b) => b.year - a.year || String(b.date || '').localeCompare(String(a.date || ''))); return G[0] ? G[0].year + ' ' + gtName(G[0].type) + ' ' + (G[0].item || '') : ''; };
+  csvSave('源五郎_宛名ラベル', ['郵便番号', '住所', '会社名', '代表者名', '電話', '担当', '直近に送った品'], L.map((c) => { const e = c.ext || {}; return [e.zip || '', e.address || '', c.name, e.rep || '', e.tel || '', tantoNames(c, 'ks')[0] || tantoNames(c, 'in')[0] || '', last(c)]; }));
 }
 /* 担当者の確認表：お客さんの名前・担当・登録メール・今年の送り方を並べ、担当者が○×と正しいアドレス・送り方を書き込む */
 function mailCheckOut(base) {
@@ -829,6 +870,7 @@ document.addEventListener('click', async (ev) => {
     update(ref(db, ROOT + '/clients/' + S.sel), { feeHist: Object.keys(h).length ? h : null, feeMonthly: feeAt({ feeHist: h, feeMonthly: c.feeMonthly }, curYM()), updatedAt: Date.now() }).then(() => toast('取り消しました')).catch((e) => toast('保存できませんでした：' + e.message)); return; }
   if (a === 'csvout') { csvOut(); return; }
   if (a === 'mailout') { mailOut(); return; }
+  if (a === 'labelout') { labelOut(); return; }
   if (a === 'csvin') { const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,text/csv'; f.onchange = () => { if (f.files[0]) csvIn(f.files[0]); }; f.click(); return; }
   if (a === 'impclose') { S.imp = null; render(); return; }
   if (a === 'impgo') { importGo(); return; }
@@ -876,6 +918,7 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('change', (ev) => {
   const t = ev.target, a = t.dataset && t.dataset.act; if (!a) return;
   if (a === 'kind') { S.kind = t.value; render(); return; }
+  if (a === 'ot') { S.ot = t.value; render(); return; }
   if (a === 'tf') { S.tf = t.value; if (!S.tf || S.tf === '__none') S.tr = ''; render(); return; }
   if (a === 'tr') { S.tr = t.value; render(); return; }
   if (a === 'dlfilter') { S.dlFilter = t.value; render(); return; }
