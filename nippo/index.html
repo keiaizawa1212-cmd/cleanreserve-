@@ -772,6 +772,19 @@ const SEEN_W = ['あいわかった', 'しかと見届けた', '大儀であっ�
 const seenWord = (rid, d) => { let h = 0; for (const ch of rid + d) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return SEEN_W[h % SEEN_W.length]; };
 /* 軍議の書（毎月の総評）。中身は nippoGungiDoc/{月}/{人} に置き、開くときだけ読む。届いた印・開いた印は nippo/gungi・nippo/gungiRead */
 function gsoHTML(rid) {
+  const h = gsoHTML0(rid); if (rid !== S.me || isAdmin()) return h;
+  return h + gsoLordHTML();
+}
+/* 我が君（相澤殿）の軍議の書は、戒めとして全員がいつでも見られる（届く日が来たものだけ） */
+const gsoLordId = () => { const r = S.resources.find((x) => norm(x.name) === ADMIN); return r ? r.id : ''; };
+function gsoLordHTML() {
+  const A = gsoLordId(), G = S.gungi || {}, td = today(); if (!A) return '';
+  const ks = Object.keys(G).filter((k) => G[k] && G[k][A] && (!G[k][A].from || G[k][A].from <= td)).sort().reverse(); if (!ks.length) return '';
+  const lb = (k) => (G[k][A].t || k);
+  return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a;display:flex;align-items:center;gap:8px;flex-wrap:wrap">🪞 <button class="btn sm" data-act="gsoopen" data-ym="' + ks[0] + '" data-rid="' + esc(A) + '" title="我が君ご自身の書。戒めとして皆に開いています">我が君の軍議の書　' + esc(lb(ks[0])) + '</button>' +
+    (ks.length > 1 ? '<select class="input" data-act="gsosel" data-rid="' + esc(A) + '" style="max-width:260px;padding:4px 8px;font-size:12px"><option value="">我が君のこれまでの書…</option>' + ks.map((k) => '<option value="' + k + '">' + esc(lb(k)) + '</option>').join('') + '</select>' : '') + '<span style="color:#8a6d5a;font-size:12px">戒めとして皆に開いています</span></div>';
+}
+function gsoHTML0(rid) {
   /* 書の鍵：月次＝YYYY-MM、四半期＝YYYY-MM-q（四半期の最後の月）、通期＝YYYY-MM-y（9月）。事業年度は10月〜翌9月 */
   const all = canViewAll(), G = S.gungi || {}, td = today();
   const md = (ms) => { const t = new Date(ms); return (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0'); };
@@ -1151,7 +1164,7 @@ async function gsoMake() {
 }
 async function gsoOpen(ym, rid) {
   if (!db || !rid) return;
-  if (rid !== S.me && !canViewAll()) return;
+  if (rid !== S.me && !canViewAll() && rid !== gsoLordId()) return;
   let html = '';
   try { html = (await get(ref(db, 'nippoGungiDoc/' + ym + '/' + rid))).val() || ''; } catch (e) { toast('読み込めませんでした'); return; }
   if (!html) { toast('まだ届いていません'); return; }
