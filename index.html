@@ -686,7 +686,7 @@ ol.steps{padding-left:18px;font-size:12.5px;color:#3c4257;display:grid;gap:4px;m
         <div id="resList"></div>
         <button class="btn sm" id="resAdd">＋ 対象を追加</button>
         <div class="seclabel" style="margin-top:14px">まとめて貼り付け（1行に1件。コピーしたリストをそのまま貼れます）</div>
-        <textarea id="bulkRows" rows="3" placeholder="会議室&#10;プラウド&#10;北村&#10;相澤&#10;橋口&#10;水谷&#10;岡本&#10;木村"></textarea>
+        <textarea id="bulkRows" rows="3" placeholder="会議室&#10;プラウド&#10;北村&#10;相澤&#10;水谷&#10;岡本&#10;木村"></textarea>
         <div class="srow" style="margin-top:8px">
           <button class="btn sm" id="bulkAdd">現在の行に追加</button>
           <button class="btn sm" id="bulkReplace">貼り付けた行に入れ替え</button>
@@ -1973,7 +1973,7 @@ function resRow(r){
   i.style.cssText='width:10px;height:10px;border-radius:2px;flex:none;background:'+(r.color||RES_COLORS[0]);
   var inp=document.createElement('input');
   inp.value=r.name||''; inp.setAttribute('data-rid', r.id||('r'+uid()));
-  inp.setAttribute('data-color', r.color||RES_COLORS[0]); inp.placeholder='例：橋口 / ノートPC';
+  inp.setAttribute('data-color', r.color||RES_COLORS[0]); inp.placeholder='例：相澤 / ノートPC';
   var b=document.createElement('button'); b.className='btn sm danger'; b.textContent='削除'; b.type='button';
   b.addEventListener('click', function(){ d.remove(); });
   d.appendChild(i); d.appendChild(inp); d.appendChild(b);
