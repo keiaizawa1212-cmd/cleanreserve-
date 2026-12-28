@@ -264,6 +264,7 @@ function clientFormHTML() {
     '<label class="fld"><span>往復の移動時間（分）</span><input class="input" id="c_travel" inputmode="numeric" placeholder="例：80（事務所⇔会社の往復）" style="text-align:right" value="' + (c.travelMin ? esc(c.travelMin) : '') + '"></label>' +
     '<div class="sec full">連絡先など（項目は「項目の設定」で増やせます）</div>' +
     fieldsOf('clients').map((f) => fieldInput('cx_' + f.key, f, ext[f.key])).join('') +
+    '<label class="fld"><span>年末のご挨拶</span><select class="input" id="c_greet">' + GREET.map(([k, l]) => '<option value="' + k + '"' + ((c.greet || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
     '<label class="fld full"><span>メモ</span><textarea class="input" id="c_memo" rows="3">' + esc(c.memo || '') + '</textarea></label>' +
     '</div><div class="row" style="justify-content:flex-end;margin-top:14px">' + (isNew ? '' : '<button class="btn danger" data-act="cdel">削除</button><span class="grow"></span>') + (isNew ? '' : '<span class="hint" style="margin-right:8px">入力すると自動で保存されます</span>') + '<button class="btn" data-act="cclose">閉じる</button>' + (isNew ? '<button class="btn primary" data-act="csave">追加</button>' : '') + '</div></div>';
 }
@@ -306,7 +307,7 @@ async function clientSave(auto) {
     industry: $('#c_industry').value.trim(), active: $('#c_active').value === '1', feeMonthly: num($('#c_feeM').value), feeKessan: num($('#c_feeK').value), feeNencho: num(($('#c_feeN') || {}).value),
     contractDate: $('#c_contract').value || null, feeRevisedAt: null, bookSoft: $('#c_soft').value.trim() || null, travelMin: num($('#c_travel').value) || null,
     indivType: (kv === 'biz' || kv === 'other' || kv === 'souzoku') ? kv : (indiv ? (prev.indivType || null) : null),
-    ext, memo: $('#c_memo').value, updatedAt: Date.now(),
+    ext, memo: $('#c_memo').value, greet: ($('#c_greet') || {}).value || null, updatedAt: Date.now(),
   });
   if (document.querySelector('input.tanto')) rec.tanto = partner ? null : tantoRead();
   /* 今月の顧問料を書き換えたら、「今月から」の改定として記録する（前の月までは前の金額のまま） */
@@ -409,8 +410,13 @@ function shimeFixMaybe() {
 }
 
 /* ----- メールの宛先（いま一覧に出ている先のアドレスを、OutlookのBCCに貼れる形でまとめる） ----- */
-function mailOut() {
-  const list = S.lastList || clientList().filter((c) => c.active !== false);
+/* 年末のご挨拶の送り方（お客さんごと）。「メール」の先だけを、✉ メールの宛先でまとめられる */
+const GREET = [['', '未設定'], ['mail', 'メール'], ['line', 'LINE'], ['cw', 'チャットワーク'], ['none', '送らない']];
+function mailOut(go) {
+  const base = S.lastList || clientList().filter((c) => c.active !== false);
+  if (go === undefined) go = base.some((c) => c.greet === 'mail');
+  const list = go ? base.filter((c) => c.greet === 'mail') : base;
+  const gl = GREET.filter(([k]) => k !== 'mail').map(([k, l]) => [l, base.filter((c) => (c.greet || '') === k)]).filter(([, L]) => L.length);
   const splitE = (v) => String(v || '').split(/[,;、；\s]+/).map((x) => x.trim()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
   const seen = new Set(), addrs = [], none = [];
   list.forEach((c) => { const es = splitE((c.ext || {}).email); if (!es.length) { none.push(c.name); return; } es.forEach((e) => { const k = e.toLowerCase(); if (!seen.has(k)) { seen.add(k); addrs.push(e); } }); });
@@ -421,11 +427,14 @@ function mailOut() {
   w.innerHTML = '<div class="panel pad" style="max-width:720px;width:100%;max-height:90vh;overflow:auto;background:#fff">' +
     '<div class="row"><h2 style="margin:0">✉ メールの宛先</h2><span class="grow"></span><button class="btn" id="mailClose">閉じる</button></div>' +
     '<p class="hint" style="margin:6px 0">いま一覧に出ている <b>' + list.length + '件</b> のうち、メールアドレスがある <b>' + (list.length - none.length) + '件</b>（アドレス <b>' + addrs.length + '件</b>。同じアドレスは1つにまとめています）。絞り込み（区分・担当者・休止も表示）を変えてから押し直すと、宛先も変わります。</p>' +
+    '<label class="chip" style="cursor:pointer;margin:2px 0 6px"><input type="checkbox" id="mailGreet"' + (go ? ' checked' : '') + '> 年末のご挨拶が「メール」の先だけ（' + base.filter((c) => c.greet === 'mail').length + '件）</label>' +
+    (gl.length ? '<details style="margin:0 0 6px"><summary class="hint" style="cursor:pointer">メール以外の先（' + gl.map(([l, L]) => l + ' ' + L.length + '件').join('・') + '）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + gl.map(([l, L]) => '<b>' + l + '</b>：' + L.map((c) => esc(c.name)).join('、')).join('<br>') + '</div></details>' : '') +
     '<textarea class="input" id="mailTxt" rows="6" readonly style="width:100%;font-size:12px">' + esc(txt) + '</textarea>' +
     '<div class="row" style="gap:8px;margin-top:8px"><button class="btn primary" id="mailCopy">宛先をコピー</button>' + (txt && txt.length < 1800 ? '<a class="btn" href="mailto:?bcc=' + encodeURIComponent(addrs.join(',')) + '">Outlookで新しいメールを開く（BCCに入る）</a>' : '') + '</div>' +
     '<div style="background:#fff6e5;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:13px">Outlookで新しいメールを作り、<b>BCC</b>の欄に貼り付けてください。<b>宛先（To）やCCに貼ると、お客さん同士にアドレスが見えてしまいます。</b>宛先（To）には事務所のアドレス（mimura@pro-tax.jp）を入れておくと安心です。</div>' +
     (none.length ? '<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">メールアドレスがない先（' + none.length + '件）</summary><div style="font-size:12px;line-height:1.7;margin-top:4px">' + none.map(esc).join('、') + '</div></details>' : '') + '</div>';
   document.body.appendChild(w);
+  w.querySelector('#mailGreet').onchange = (e) => mailOut(e.target.checked);
   w.querySelector('#mailClose').onclick = () => w.remove(); w.onclick = (e) => { if (e.target === w) w.remove(); };
   w.querySelector('#mailCopy').onclick = async () => { const ta = w.querySelector('#mailTxt'); try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.select(); document.execCommand('copy'); } toast(addrs.length + '件の宛先をコピーしました。OutlookのBCCに貼り付けてください'); };
 }
