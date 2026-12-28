@@ -781,8 +781,9 @@ function gsoLordHTML() {
   const A = gsoLordId(), G = S.gungi || {}, td = today(); if (!A) return '';
   const ks = Object.keys(G).filter((k) => G[k] && G[k][A] && (!G[k][A].from || G[k][A].from <= td)).sort().reverse(); if (!ks.length) return '';
   const lb = (k) => (G[k][A].t || k);
-  return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a;display:flex;align-items:center;gap:8px;flex-wrap:wrap">🪞 <button class="btn sm" data-act="gsoopen" data-ym="' + ks[0] + '" data-rid="' + esc(A) + '" title="我が君ご自身の書。戒めとして皆に開いています">我が君の軍議の書　' + esc(lb(ks[0])) + '</button>' +
-    (ks.length > 1 ? '<select class="input" data-act="gsosel" data-rid="' + esc(A) + '" style="max-width:260px;padding:4px 8px;font-size:12px"><option value="">我が君のこれまでの書…</option>' + ks.map((k) => '<option value="' + k + '">' + esc(lb(k)) + '</option>').join('') + '</select>' : '') + '<span style="color:#8a6d5a;font-size:12px">戒めとして皆に開いています</span></div>';
+  return '<div style="margin:0 0 10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#f3ece0;border:2px solid #8a6d5a;border-radius:8px;color:#4a2a1a"><span style="font-size:24px">🪞</span><div style="flex:1;min-width:220px"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">我が君の軍議の書　' + esc(lb(ks[0])) + '</div><div style="font-size:12.5px;color:#8a6d5a">戒めとして皆に開いております。我が君ご自身の書でございます。</div></div>' +
+    '<button class="btn" data-act="gsoopen" data-ym="' + ks[0] + '" data-rid="' + esc(A) + '" style="background:#8a6d5a;color:#faf5ea;border-color:#8a6d5a;font-weight:800;padding:8px 18px">開く</button>' +
+    (ks.length > 1 ? '<select class="input" data-act="gsosel" data-rid="' + esc(A) + '" style="max-width:260px;padding:5px 8px;font-size:13px"><option value="">我が君のこれまでの書…</option>' + ks.map((k) => '<option value="' + k + '">' + esc(lb(k)) + '</option>').join('') + '</select>' : '') + '</div>';
 }
 function gsoHTML0(rid) {
   /* 書の鍵：月次＝YYYY-MM、四半期＝YYYY-MM-q（四半期の最後の月）、通期＝YYYY-MM-y（9月）。事業年度は10月〜翌9月 */
@@ -808,7 +809,8 @@ function gsoHTML0(rid) {
   const unread = mine.filter((k) => !rd(k)[rid]);
   if (rid === S.me && unread.length) { const k = unread[0], g = G[k][rid]; return '<div style="margin:-4px 0 8px;display:flex;align-items:center;gap:12px;padding:10px 14px;background:#4a2a1a;color:#faf5ea;border-radius:8px"><span style="font-size:22px">📜</span><div style="flex:1"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">我が君より「軍議の書　' + esc(lbl(k, g)) + '」が届いております</div><div style="font-size:12px;opacity:.85">' + (unread.length > 1 ? 'ほかに未開封が ' + (unread.length - 1) + ' 通あります。' : '') + '打合せの前に目を通しておいてくだされ。</div></div><button class="btn" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '" style="background:#faf5ea;color:#4a2a1a;font-weight:800">開く</button></div>'; }
   const k = mine[0], rdt = rd(k)[rid];
-  return '<div style="margin:-4px 0 8px;font-size:13px;color:#4a2a1a;display:flex;align-items:center;gap:8px;flex-wrap:wrap">📜 <button class="btn sm" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '">軍議の書　' + esc(lbl(k, G[k][rid])) + '</button>' + (rdt ? '<span style="color:#8a6d5a;font-size:12px">' + (rid === S.me ? '' : '本人 ') + '開封 ' + md(rdt) + '</span>' : '<span style="color:#a32d2d;font-size:12px">本人 未開封</span>') + sel(mine, rid) + '</div>';
+  return '<div style="margin:0 0 10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#faf5ea;border:2px solid #4a2a1a;border-radius:8px;color:#4a2a1a"><span style="font-size:24px">📜</span><div style="flex:1;min-width:220px"><div style="' + MINCHO + ';font-size:17px;letter-spacing:2px">' + (rid === S.me ? 'そなたの' : '') + '軍議の書　' + esc(lbl(k, G[k][rid])) + '</div>' + (rdt ? '<div style="color:#8a6d5a;font-size:12.5px">' + (rid === S.me ? '' : '本人 ') + '開封 ' + md(rdt) + '　いつでも読み返せます</div>' : '<div style="color:#a32d2d;font-size:12.5px">本人 未開封</div>') + '</div>' +
+    '<button class="btn" data-act="gsoopen" data-ym="' + k + '" data-rid="' + esc(rid) + '" style="background:#4a2a1a;color:#faf5ea;border-color:#4a2a1a;font-weight:800;padding:8px 18px">開く</button>' + sel(mine, rid) + '</div>';
 }
 /* ===== 軍議の書：自動作成（作れるのは我が君だけ。北村殿は届いた書を見るだけ）
    gxData(月, 人, 締め日) で数字を集め、gxBuild(データ, 武功, 軍略) で10ページの書を組み、gxFit で各ページの文字の大きさを合わせる。
