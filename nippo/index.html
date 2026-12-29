@@ -212,7 +212,7 @@ const CAT_ORDER = ['0001', '0002', '0010', '0011', '0003', '0004', '0005', '0006
 const CAT_MEMO = ['0099', '1005', '1006', '1099', '9999'];     /* メモ必須 */
 const CAT_PROS = ['1007'];                             /* 見込み客名必須 */
 /* 功績録の扱い：ex=引かない／w15=研修・仕組みづくり（月の勤務の15%まで）／w5=営業・清掃・経理総務（5%まで）／それ以外の結びつかない業務=雑務 */
-const KGRP = { '1004': 'ex', '1007': 'ex', '1008': 'ex', '9999': 'ex', '1005': 'w15', '1006': 'w15', '1001': 'w5', '1002': 'w5', '1003': 'w5' };
+const KGRP = { '1098': 'ex', '1004': 'ex', '1007': 'ex', '1008': 'ex', '9999': 'ex', '1005': 'w15', '1006': 'w15', '1001': 'w5', '1002': 'w5', '1003': 'w5' };
 const KCAP = { w15: 0.15, w5: 0.05 };
 const HEIHO_VER = '2026-12-25a';
 const DEFAULT_CATS = [
@@ -329,7 +329,9 @@ function catRefresh() {
   sel.innerHTML = catOptsHTML(off, cur); if (![...sel.options].some((o) => o.value === cur)) sel.value = '';
   catFields();
 }
-const catsSorted = () => Object.entries(S.cats).map(([k, v]) => ({ key: k, ...v })).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+/* 1098 プライベートは我が君だけの区分（ほかの人の選択肢には出さない）。軍議の書の計算からは外す */
+const PRIV = '1098';
+const catsSorted = () => Object.entries(S.cats).map(([k, v]) => ({ key: k, ...v })).filter((x) => x.code !== PRIV || isAdmin()).sort((a, b) => String(a.code).localeCompare(String(b.code)));
 
 /* 申告月（割二郎と同じ考え方） */
 function filingMonthOf(c) {
@@ -839,7 +841,8 @@ function gxDaily(rid, d0, d1) {
   const part = gxPart(rid), out = []; let need = 0, cli = 0, ofc = 0;
   for (let d = d0; d <= d1; d = addDays(d, 1)) {
     const w = new Date(d + 'T00:00:00').getDay(); if (w === 0 || w === 6) continue;
-    const E = dayEntries(rid, d).filter((e) => !e.tentative); let iv = part ? [[720, 960]] : [[540, 720], [780, 1020]];
+    const E0 = dayEntries(rid, d).filter((e) => !e.tentative), E = E0.filter((e) => e.catCode !== PRIV); let iv = part ? [[720, 960]] : [[540, 720], [780, 1020]];
+    E0.filter((e) => e.catCode === PRIV).forEach((e) => { iv = gxCut(iv, toMin(e.start), toMin(e.end)); });   /* プライベートの時間は勤務の枠から外す（働いた時間にも、記録の抜けにも数えない） */
     if (part && !E.length) { out.push([+d.slice(8), 0, 0, 0, 0, 'o']); continue; }
     const dq = Object.values(S.ydays || {}).filter((r) => r.rid === rid && ['approved', 'pending'].includes(r.status) && (r.kind === 'full' ? d >= r.from && d <= (r.to || r.from) : r.from === d));
     if (dq.some((r) => r.kind === 'full')) { out.push([+d.slice(8), 0, 0, 0, 0, 'L']); continue; }
@@ -909,14 +912,14 @@ async function gxData(ym, rid, d1) {
   /* 残業：前の月の21日〜月末の分（20日締めの前半） */
   const pd = gxDaily(X, pym + '-21', pym + '-' + String(gxLastDay(pym)).padStart(2, '0')).daily.reduce((a, x) => a + x[4], 0);
   const sched = {}; Object.values(cl).forEach((c) => { if (!c || c.kind === 'partner' || c.active === false || !gxRoles(c, 'ks').includes(X)) return; const f = gxFiling(c); for (let i = 1; i <= 6; i++) { if (+ymAdd(ym, i).slice(5, 7) === f) (sched[i] = sched[i] || []).push([c.name, +c.feeKessan || 0, c.fiscalMonth === 'individual' ? 1 : 0]); } });
-  const cat = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative) return; const m = gxDur(e, X, d); if (m <= 0) return; const k = (!e.clientId || e.clientId === '__office') ? '結びつかない' : (GX_CAT[e.catCode] || 'その他'); cat[k] = (cat[k] || 0) + m; }); });
+  const cat = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative || e.catCode === PRIV) return; const m = gxDur(e, X, d); if (m <= 0) return; const k = (!e.clientId || e.clientId === '__office') ? '結びつかない' : (GX_CAT[e.catCode] || 'その他'); cat[k] = (cat[k] || 0) + m; }); });
   const nym = ymAdd(ym, 1), DL = []; const add = (x, kind, label, due, amt, done) => { const c = cl[x.cid]; if (!c || c.active === false || !gxRoles(c, 'ks').includes(X)) return; if (!due || due.slice(0, 7) !== nym) return; DL.push([c.name, kind, label, due, amt || 0, done ? 1 : 0]); };
   Object.values(S.dl || {}).forEach((x) => add(x, x.kind, x.label, x.due, x.amt, x.done)); Object.entries(S.jz || {}).forEach(([id, x]) => add(x, 'jizen', x.label || '事前確定届出', x.due, 0, (S.dlDone || {})[id]));
   const dayAdj = Object.values(yk.dayadj || {}).filter((a) => a.rid === X).reduce((s, a) => s + (+a.days || 0), 0), dr = Object.values(yk.dayreqs || {}).filter((r) => r.rid === X && ['approved', 'pending'].includes(r.status)), smr = Object.values(yk.apps || {}).filter((r) => r.type === 'summer' && r.rid === X && ['approved', 'pending'].includes(r.status)), brk = Object.values(yk.breaks || {}).filter((b) => b.rid === X);
   const hrs = Object.values(yk.reqs || {}).filter((r) => r.rid === X && ['approved', 'pending'].includes(r.status)), credit = brk.reduce((s, b) => s + (+b.hours || 0), 0) + Object.values(yk.adj || {}).filter((a) => a.rid === X && ['adjust', 'carry'].includes(a.kind)).reduce((s, a) => s + (+a.hours || 0), 0);
   const leave = { has: !!(dayAdj || dr.length || brk.length || hrs.length), dayLeft: dayAdj - (dr.reduce((s, r) => s + (+r.days || 0), 0) + smr.reduce((s, r) => s + (+r.days || 0), 0) + brk.length), decDay: dr.filter((r) => String(r.from).slice(0, 7) === ym).reduce((s, r) => s + (+r.days || 0), 0), hLeft: credit - hrs.reduce((s, r) => s + (+r.hours || 0), 0), decH: hrs.filter((r) => String(r.date).slice(0, 7) === ym).reduce((s, r) => s + (+r.hours || 0), 0) };
   /* 時の行き先：本人が時間を付けた先すべて */
-  const ctm = {}, off = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative || e.catCode === '0017') return; const m = gxDur(e, X, d); if (!m) return;
+  const ctm = {}, off = {}; Object.entries(byD).forEach(([d, o]) => { if (d < d0 || d > d1) return; Object.values(o || {}).forEach((e) => { if (!e || e.tentative || e.catCode === '0017' || e.catCode === PRIV) return; const m = gxDur(e, X, d); if (!m) return;
     if (!e.clientId || e.clientId === '__office') { const k = GX_OFFN[e.catCode] ? e.catCode : '?'; off[k] = (off[k] || 0) + m; return; } const g = GX_CTG(e.catCode), x = (ctm[e.clientId] = ctm[e.clientId] || {}); x[g] = (x[g] || 0) + m; }); });
   const ct = Object.entries(ctm).map(([id, g]) => { const c = cl[id] || { name: id }, i = gxRoles(c, 'in').includes(X), k = gxRoles(c, 'ks').includes(X), v = gxRoles(c, 'rv').includes(X);
     const lb = i && k ? '入力・決算' : i ? '入力' : k ? '決算' : v ? 'レビュー' : c.indivType === 'souzoku' ? '相続' : '応援'; return [c.name, lb, g, c.active === false ? 1 : 0]; });
