@@ -378,7 +378,7 @@ async function boot() {
   onValue(ref(db, 'meta/resources'), (s) => { S.resources = (s.val() || []).filter(Boolean).map((r) => ({ id: String(r.id), name: String(r.name), color: r.color })); S.ready.res = true; dataRender(); });
   onValue(ref(db, ROOT), async (s) => {
     const v = s.val() || {};
-    S.entries = v.entries || {}; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.faqMiss = v.faqMiss || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.gungi = v.gungi || {}; S.gread = v.gungiRead || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
+    S.entriesRaw = v.entries || {}; S.entries = privView(); S._privMe = S.me; S._privRaw = S.entriesRaw; S.kojo = v.kojo || {}; S.pins = v.pins || {}; S.sales = v.sales || {}; S.spot = v.spot || {}; S.faqMiss = v.faqMiss || {}; S.roles = v.roles || {}; S.hrs = v.hrs || {}; S.hc = v.hcomments || {}; S.manual = v.manual || {}; S.cover = v.cover || {}; S.costs = v.costs || {}; S.holwork = v.holwork || {}; S.chokki = v.chokki || {}; S.hread = v.horenRead || {}; S.special = v.special || {}; S.seen = v.seen || {}; S.gungi = v.gungi || {}; S.gread = v.gungiRead || {}; S.lvack = v.lvack || {}; S.suishi = v.suishi || {}; S.kensaku = v.kensaku || {}; S.hsnap = v.horenSnap || {}; S.plAck = v.plAck || {}; S.mtpl = v.memoTpl || {}; S.settings = Object.assign({ rate: 5000 }, v.settings || {});
     S.cats = v.categories || {};
     if (!v.categories) { const o = {}; DEFAULT_CATS.forEach(([c, n]) => { o[uid()] = { code: c, name: n }; }); await set(ref(db, ROOT + '/categories'), o); return; }
     S.ready.nippo = true; dataRender();
@@ -413,7 +413,14 @@ function dataRender() {
   render();
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pending && !S.dlg) { const a = document.activeElement; if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) { S.pending = false; render(); } } }, 50));
+/* 1098 プライベートの記録は、我が君以外の画面には一切出さない（北村殿が全員を見るときも） */
+function privView() {
+  const raw = S.entriesRaw || {}; if (isAdmin()) return raw;
+  const out = {}; Object.entries(raw).forEach(([rid, byD]) => { const nd = {}; Object.entries(byD || {}).forEach(([d, o]) => { const keep = Object.entries(o || {}).filter(([, e]) => !e || e.catCode !== PRIV); if (keep.length) nd[d] = Object.fromEntries(keep); }); out[rid] = nd; });
+  return out;
+}
 function render() {
+  if (S._privMe !== S.me || S._privRaw !== S.entriesRaw) { S._privMe = S.me; S._privRaw = S.entriesRaw; S.entries = privView(); }
   S.pending = false; S._kc = {};
   if (!S.ready.res || !S.ready.nippo) return;
   if (S.me && !resById(S.me)) { S.me = null; LS.set('nippo.me', null); }
